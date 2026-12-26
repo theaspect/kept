@@ -2,16 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
-## D220 depbook in CI, and a weekly look at the dependencies (2026-12-26)
+## D220 — depbook in CI, and a weekly look at the dependencies (2026-12-26)
 
 CI's check job runs `depbook lint` and `depbook audit --no-gradle` (offline): a file in `.depbook/` out of order, or
 something used without an approval, fails the change that brought it. `depbook.yml` runs on Mondays (and by hand):
 `stale` (reminders due, old facts) and `advisories --used`; exit 1 fails the run and GitHub mails it, exit 2 (no source
 can tell, as for the GitHub Actions) is a warning. It uses no action and no permission: a public repository is checked
 out by a plain `git fetch`. The workflows ask for no permission by default (`permissions: {}`), each job for what it
-needs (Q230). *Why not advisories in every CI run: a new advisory would fail somebody's unrelated change.*
+needs (Q230).
+*Why:* a new advisory would fail somebody's unrelated change. Rejected: advisories in every CI run.
 
-## D219 Dependencies live in depbook, ALLOWLIST.md points there (2026-12-26)
+## D219 — Dependencies live in depbook, ALLOWLIST.md points there (2026-12-26)
 
 The user's depbook (theaspect/depbook, installed in `.claude/skills/depbook/`, group `personal`) keeps one file per
 package: its public facts in `.depbook/book/`, this project's decision in `.depbook/decisions/`, and `check` asks for a
@@ -23,9 +24,10 @@ rejected as the unchosen alternative; the two-week exceptions (TDLib, vcpkg, vcp
 glslang's OSV-2026-1137) as `accept`. The tests that check the submodule commits and the models' SHA-256 against the
 approvals read the approved decisions and their facts (`tests/approvals.py`). A new yes is recorded in depbook alone:
 kept's entries left the global `~/.claude/ALLOWLIST.md` (the user, 2026-12-26: "cleanup global allowlist from kept
-records"). *Why not keep both: two lists of approvals drift.*
+records").
+*Why:* two lists of approvals drift. Rejected: keeping both.
 
-## D218 The provider/consumer core becomes a platform package of its own, like Eclipse's (2026-12-26)
+## D218 — The provider/consumer core becomes a platform package of its own, like Eclipse's (2026-12-26)
 
 The registry mixes a reusable engine (registration in the build's order, a test's trial manifests, services, each
 module's own files, data-type families) with kept's own extension points: about 35 Manifest fields, each one a point
@@ -39,11 +41,13 @@ files changed and committed in kept, sent with `git subtree push --prefix=lib/pl
 back with `git subtree pull`. kept finds it from the source tree through `kept/__init__.py`; app\kept.zip carries it
 beside kept. It imports only the standard library (its tests check). Published on PyPI as plugpoints 0.1.0 (2026-12-26): a GitHub release runs
 its publish.yml, trusted publishing with no token kept (publish.py, the standard library). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
-declared points a group at a time, one commit each, until Manifest is gone. *Why a subtree, not a submodule: one commit per change, and
-the build's `git archive` takes it as it is. Why not only the engine: every new point would still change the
-core.*
+declared points a group at a time, one commit each, until Manifest is gone.
+Amended 2026-12-26: plugpoints keeps its own decision log (`lib/plugpoints/.claude/specs/20-DECISIONS.md`); its
+decisions go there, and this entry stays as kept's side of the move.
+*Why:* a subtree: one commit per change, and the build's `git archive` takes it as it is. Rejected: a submodule; only
+the engine, since every new point would still change the core.
 
-## D217 A chat's source says how its chats behave, never "is it Telegram?" (2026-12-26)
+## D217 — A chat's source says how its chats behave, never "is it Telegram?" (2026-12-26)
 
 The last of the places the core knew a module. The pages asked `from_telegram(chat)` to choose "syncing now" or
 "importing now", whether to show history coverage and what a retry starts; the store held X's band of chat ids
@@ -51,19 +55,20 @@ The last of the places the core knew a module. The pages asked `from_telegram(ch
 `chats` (`registry.ChatSource`): its band of ids (None: every other id, Telegram's), whether syncs read its chats
 (`synced`: coverage, retries), its "now" words and its mark. `registry.chat_source(chat)` answers for a chat;
 `items.synced`, `source_of_chat` and `telegram_only` read it. A chat's place in your Telegram (its lists) stays
-asked of Telegram's chats by name: it is Telegram's own notion. The unused "Telegram export" mark is gone. *Why not
-keep asking for Telegram:* a second synced source would have been shown as an import.
+asked of Telegram's chats by name: it is Telegram's own notion. The unused "Telegram export" mark is gone.
+*Why:* a second synced source would have been shown as an import. Rejected: still asking for Telegram.
 
-## D216 Help texts name no module: seen: from the modules, engines listed when asked (2026-12-26)
+## D216 — Help texts name no module: seen: from the modules, engines listed when asked (2026-12-26)
 
 The sixth of the places the core knew a module. The search help listed `seen:text|ocr|transcript|captions` with
 each one's words, and the command line's engine Test and checks named Whisper, Windows OCR and the vision models.
 Now a manifest's `text_words` says its kind of text in words ("text in its pictures"), `registry.seen_kinds()` lists
 them after the message's own text, and the page draws the seen: row from `window.KEPT_SEEN`. `kept models test`
-says "the engine's key": an unknown one already lists every engine, from the modules. *Why not keep the words in
-search-help.js:* the index's columns already came from the modules (D105); only their help did not.
+says "the engine's key": an unknown one already lists every engine, from the modules.
+*Why:* the index's columns already came from the modules (D105); only their help did not. Rejected: keeping the words in
+search-help.js.
 
-## D215 Modules say their part of the guide's levels and checks (2026-12-26)
+## D215 — Modules say their part of the guide's levels and checks (2026-12-26)
 
 The fifth of the places the core knew a module. guide.LEVELS spelled out each module's settings and models for
 Light, Recommended and Best, and setup.js named Whisper's checks and gave every check its plain words. Now a
@@ -71,10 +76,10 @@ manifest's `levels` holds its part of each level (its settings, its downloads) a
 guide shows (what -> plain words, and whether it matters only with models, left out on Light); `guide.levels()` and
 `guide.checks()` gather them in the build's order, and the guide's state carries the checks. The core keeps the three
 levels' names and words, and its own check (Reaching Telegram). The downloads of a level are listed in the modules'
-order now (Whisper, the picture model, the search model). *Why not keep them in the guide:* a new module with a
-model had to edit guide.py and setup.js to be offered.
+order now (Whisper, the picture model, the search model).
+*Why:* a new module with a model had to edit guide.py and setup.js to be offered. Rejected: keeping them in the guide.
 
-## D214 Modules draw their own parts of a message card (2026-12-26)
+## D214 — Modules draw their own parts of a message card (2026-12-26)
 
 The fourth of the places the core knew a module. The parts' data was already the modules' (`card-parts`,
 `transcripts-of`, `texts-by-file`), but message-body.js drew them all: Telegram's linked posts and stories, X's
@@ -82,21 +87,22 @@ threads and captions, YouTube's video, Whisper's "What is said", the text read i
 `card_parts` names a file in its `static` folder exporting `parts(kit)`, the renderers of its part types; the page
 lists them (`window.KEPT_CARD_PARTS`, `registry.card_part_scripts`) and message-body.js loads them at its end (a
 top-level await: no card is drawn before them), handing each the card's helpers (html, video, linkPreview, body...).
-A file that fails to load leaves its parts undrawn, never every card. *Why the helpers handed over, not imported:* a
-module's file importing message-body.js while it waits for that file would wait for itself. *Why not a script
-generated by the server:* the files stay real, served and checked like every other.
+A file that fails to load leaves its parts undrawn, never every card.
+*Why:* a module's file importing message-body.js while it waits for that file would wait for itself, so the helpers are
+handed over; and the files stay real, served and checked like every other. Rejected: importing the helpers; a script
+generated by the server.
 
-## D213 The places a text names: every section and module page, from the server (2026-12-26)
+## D213 — The places a text names: every section and module page, from the server (2026-12-26)
 
 The third of the places the core knew a module. places.js (D168) held every Settings section's title and anchor,
 the modules' among them (People, YouTube videos, Text in pictures), and "the People page". Now each page is told
 them in `window.KEPT_PLACES` (`viewer.places_view`): every section of `catalog.SECTIONS` by its title (the core's
 and the modules'), and every module's page by its title and by its menu's words ("the Compare page", which never
 linked before: its title is "Compare a folder"). places.js keeps only the core's own: the parts of Settings that are
-no section (Data and models, Chats), shorter names texts use (Copies, Media), and the core's pages. *Why not a
-request for them:* every page needs them at once, as it needs the stages' looks (D212).
+no section (Data and models, Chats), shorter names texts use (Copies, Media), and the core's pages.
+*Why:* every page needs them at once, as it needs the stages' looks (D212). Rejected: a request for them.
 
-## D212 Modules provide the circles of a run's strip (2026-12-26)
+## D212 — Modules provide the circles of a run's strip (2026-12-26)
 
 The second of the places the core knew a module. `progress.STAGES` named every stage (YouTube's among them), the
 page's progress.js held each one's pictogram and short name, and Telegram's sync said why text in pictures,
@@ -106,10 +112,11 @@ whether it needs files, and `off(settings, chosen)`: why it does not run, for on
 run over every chat (None). `progress.stages()` lists them in order; each page gets their looks in
 `window.KEPT_STAGES`. A chat's sync now shows YouTube's circle too (crossed out with why while off, lit while its
 step runs: it ran without a circle before), and the background run's strip crosses out any stage that cannot run,
-not only YouTube's (the "stages-off" service is gone). *Why not keep the table in the core:* every new step needed
-an edit of progress.py and progress.js to get a circle.
+not only YouTube's (the "stages-off" service is gone).
+*Why:* every new step needed an edit of progress.py and progress.js to get a circle. Rejected: keeping the table in the
+core.
 
-## D211 Modules provide each chat's own switches (2026-12-26)
+## D211 — Modules provide each chat's own switches (2026-12-26)
 
 The user, on the list of places the core still knew a module (all to be done, "one by one"). A chat's text in
 pictures, transcripts and YouTube videos switches were the core's (`chat_settings.DECLARED`), and the All chats
@@ -117,65 +124,69 @@ table named its columns. Now a manifest's `chat_settings` declares its own (labe
 its column, and `applies`: what the switch changes in the settings a sync of that chat runs with); the core keeps
 its own (in all chats, sync, files, ★, forwards, place) and `chat_settings.declared()` adds the modules' in the build's
 order. The table draws a column for each with a short header. Stored as before (`overlay_chat_settings`, by name),
-so no data changes. *Why not keep them in the core:* a new module had to edit it to get a switch per chat.
+so no data changes.
+*Why:* a new module had to edit the core to get a switch per chat. Rejected: keeping them in the core.
 
-## D210 Modules provide the tray menu's items; the tray only shows them (2026-12-26)
+## D210 — Modules provide the tray menu's items; the tray only shows them (2026-12-26)
 
 The user: "just to be sure the modules are tray menu providers and tray menu is a consumer". A manifest's `tray`
 holds its `registry.TrayItem`s (label, what a click does, and for a switch whether it is ticked, None leaving it out
 where it cannot be used); the tray reads `registry.tray_items()` each time its menu opens and draws them above Stop
 serve, in the build's order, knowing none of them. The first is Start with Windows (`extensions/startup`). Serve's
 own items (the viewer, the folders, the log, the levels, the secret store, Stop serve) stay the tray's: they are
-serve's, not a module's. *Why not the tray calling each feature:* the core would know every module's features, which
-D101 forbids.
+serve's, not a module's.
+*Why:* the core would know every module's features, which D101 forbids. Rejected: the tray calling each feature.
 
-## D209 kept starts when you sign in to Windows: a shortcut in the Startup folder (2026-12-26)
+## D209 — kept starts when you sign in to Windows: a shortcut in the Startup folder (2026-12-26)
 
 The user: "we don't have a configuration param to run the kept with the system". A third shortcut beside the Start
 menu's and the desktop's, in Windows' Startup folder (`shell:startup`), to the program's kept.exe with `serve
 --no-browser`: the tray icon and the background run, no browser tab at each sign-in. Switched in the guide's install
 step (ticked on a first install, as the Start menu's), in Settings > Start with Windows, in the tray menu (ticked
 when on, above Stop serve; the user: "should be in tray menu"), and with `kept setup startup --on|--off`; Remove kept deletes it with the others. Shown in the installed app only: from the source tree there is
-no kept.exe to start. *Why a shortcut, not the registry's Run key:* the Start menu's and the desktop's are made the
-same way, Windows' Startup apps page lists and switches either, and the removal script already deletes shortcuts;
-*why not a setting in settings.toml:* the state lives in Windows, and a copy of it could disagree.
+no kept.exe to start.
+*Why:* the Start menu's and the desktop's are made the same way, Windows' Startup apps page lists and switches either,
+and the removal script already deletes shortcuts; the state lives in Windows, and a copy of it could disagree. Rejected:
+the registry's Run key; a setting in settings.toml.
 
-## D208 A queued job's number is never given twice (2026-12-25)
+## D208 — A queued job's number is never given twice (2026-12-25)
 
 The user: "job numbers should be continious and permanent". The queue's numbers were SQLite row ids: an empty queue
 began again at 1, and a run paused for Low power went first as the smallest number minus one (0, -1). Now
 `job_queue.id` is AUTOINCREMENT (never reused) and the order is a column of its own, `place` (schema 44). The jobs
 queued at the upgrade keep their numbers; the ones given before it and gone cannot be known, so the count goes on from
-the highest still queued. *Why not count from the runs' numbers:* a queued job is not a run yet, and many never are
-(cancelled).
+the highest still queued.
+*Why:* a queued job is not a run yet, and many never are (cancelled). Rejected: counting from the runs' numbers.
 
-## D207 A failure is tried on three days, then skipped (2026-12-25)
+## D207 — A failure is tried on three days, then skipped (2026-12-25)
 
 The user: "should also be limited, after few retries mark as skipped and go on", then for Telegram's own "yes do the
 same" (Q218). A download or a link capture that fails is tried again by the next syncs, counted by day (several syncs
 on one day are one try): on the third day (`captures.TRIES`) a file becomes gone, its error "skipped after 3 tries:
 <the last error>" (the tries between say "try N: "), and a capture unavailable with that detail, neither asked again.
 The same for X's previews and files (FxEmbed, a day apart). A skipped capture says nothing about the post
-(`captures.skipped`): not a deleted post, a broken link nor an expired story. *Why by day, not by sync:* one bad
-hour (Telegram or the network down) would use up every try of everything it touched. *Why not a status of its own:*
-every query that asks what is settled already reads unavailable; only the few that read it as "deleted" check.
+(`captures.skipped`): not a deleted post, a broken link nor an expired story.
+*Why:* counted by day, since one bad hour (Telegram or the network down) would use up every try of everything it
+touched; no status of its own, since every query that asks what is settled already reads unavailable, and only the few
+that read it as "deleted" check. Rejected: counting by sync; a status of its own.
 A skipped download is tried again by hand (the user: "for download you still should be able to manually retry"):
 the Errors page lists them (Skipped after 3 tries) with Try again on each and Try all again, and `kept errors retry
 [--chat ID]`; the file waits for download again, its tries from zero (`captures.retry_skipped`), and the page starts
 a sync of its chats.
 
-Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
+## D206 — Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
 
 The user (Q217): "let's do c for now but should also stop any jobs related to that chat". A chat's `kept` switch off
 (`chat_settings.removed`): off the main page's lists, out of the Timeline and search, no work for it in any step (the
 runner drops its items, `off_sql` and the all-chats syncs pass over it); its queued jobs cancelled and its runs
 stopped (`jobs.remove_chat`). Its messages and files stay; All chats says "removed from kept" with Keep, and Keep or
 ★ brings it back (`jobs.keep_chat`). On All chats (Remove from kept, asked twice) and `kept chats remove|keep
---chat ID`. *Why not delete:* the user chose hiding for now; deleting from the only full copy needs its own design
-(a copy first, files to the Recycle Bin). *Why a list of ids in the pages' queries:* the subquery on every row cost
-a search 33% more steps with nothing removed.
+--chat ID`.
+*Why:* the user chose hiding for now; deleting from the only full copy needs its own design (a copy first, files to the
+Recycle Bin). A list of ids in the pages' queries, since the subquery on every row cost a search 33% more steps with
+nothing removed. Rejected: deleting; a subquery on every row.
 
-## D205 "In kept" for kept's chats, Telegram's lists named as Telegram's (2026-12-25)
+## D205 — "In kept" for kept's chats, Telegram's lists named as Telegram's (2026-12-25)
 
 The user: "there's terminology mix: kept archived and telegram archived. two different sets" (Q215). Kept's own
 state is "in kept" / "not in kept" (the main page's "Chats in kept", "12k messages in kept", the **Keep** button);
@@ -183,10 +194,11 @@ state is "in kept" / "not in kept" (the main page's "Chats in kept", "12k messag
 Telegram is shown apart (`viewer.telegram_place`): active (main list), Telegram's Archived, deleted in Telegram
 (kept holds it, no list has it), not in your Telegram (a channel seen in a forward; left and never joined look the
 same in its record), with your own folders as chips on All chats and the main page. All chats hides "not in your
-Telegram" until picked. *Why not keep "archived":* the same word named both sets. *Why not tell left from never
-joined:* the chat's record cannot (every one of 2,228 such channels has a read marker).
+Telegram" until picked.
+*Why:* the same word named both sets; the chat's record cannot tell left from never joined (every one of 2,228 such
+channels has a read marker). Rejected: keeping "archived"; telling left from never joined.
 
-## D204 Search by meaning: the nearest buckets at once, every bucket in the background (2026-12-24)
+## D204 — Search by meaning: the nearest buckets at once, every bucket in the background (2026-12-24)
 
 A search by meaning took 3.2 s of its 3.9 s comparing the query with every one of 411k vectors: vec1's index had
 never been trained. Past 20,000 vectors the indexing step now sorts them into buckets (`vec1_train`, about 1.6 x the
@@ -194,21 +206,23 @@ square root of their number: 1,026 for 411k, 6 minutes), and again at twice as m
 16 buckets first (72 ms, 84% of the exact 50 nearest, measured on a copy); the Search page then asks for every
 bucket (`exhaustive=1`, 5 s, exact, held 10 minutes) and says when it found closer matches, with a link to them:
 the list never reorders under the reader. A vector added after training is in its bucket at once. The user (Q213):
-"can we do a immediately and then run b in background?" *Why not exact only:* 3 to 4 s every search, 26 s cold.
-*Why not the buckets only:* a sixth of the nearest would never be seen. *Why not reorder the list in place:* the
-user's rule that the page never jumps under them.
+"can we do a immediately and then run b in background?"
+*Why:* exact only costs 3 to 4 s every search, 26 s cold; with the buckets only, a sixth of the nearest would never be
+seen; and the user's rule is that the page never jumps under them. Rejected: exact only; the buckets only; reordering
+the list in place.
 
-## D203 kept's web requests go direct unless a proxy is set in its own settings (2026-12-23)
+## D203 — kept's web requests go direct unless a proxy is set in its own settings (2026-12-23)
 
 The user, on learning kept's requests to outside sites followed this PC's HTTPS_PROXY: "it's a new information that
 kept uses proxy", "i assumed it should not if not configured explicitly". `proxy.web` now defaults to `none`
 (direct); `system` (the HTTPS_PROXY variable when set, else Windows' proxy when on) and an HTTP proxy of its own stay
 as choices, direct listed first. yt-dlp follows the same setting (`--proxy ""` for none, the address for an HTTP
 proxy, nothing for the system's), as do the model downloads. Telegram was already direct unless set (TDLib's own).
-*Why not keep `system`:* a proxy the user set for other programs carried kept's downloads unasked, and its tunnel's
-failures looked like kept's (today's cut downloads, YouTube's bot check at the tunnel's exit). Amends D058.
+Amends D058.
+*Why:* a proxy the user set for other programs carried kept's downloads unasked, and its tunnel's failures looked like
+kept's (today's cut downloads, YouTube's bot check at the tunnel's exit). Rejected: keeping `system`.
 
-## D202 The YouTube videos the chats link to, downloaded with yt-dlp (2026-12-23)
+## D202 — The YouTube videos the chats link to, downloaded with yt-dlp (2026-12-23)
 
 The archive linked to 3,413 YouTube videos; Telegram gave 235 of them as files, 315 more were queued, the rest never
 (only the link). The user: "let's think about yt-dlp library that could use session from the browser" (Q199-Q201).
@@ -227,11 +241,11 @@ A module of its own (`extensions/youtube`), off until turned on:
 - **Its downloads**, on demand and pinned (ALLOWLIST.md): yt-dlp 2026.12.06's Windows exe (bundling yt-dlp-ejs 0.9.0),
   Deno 2.9.9 (runs yt-dlp-ejs's answer to YouTube's JavaScript challenge), FFmpeg 9.0.2's `ffmpeg.exe` (joins the
   separate video and audio streams 720p comes in).
-*Why yt-dlp as a program, not a Python package:* the Python side stays on the standard library, and its exe bundles
-what it needs; *why FFmpeg of kept's own, not one found on the PATH:* 720p on any PC (Q201: "b"); *why not Chrome's
-cookies:* Windows locks them to the browser since Chrome 127.
+*Why:* with yt-dlp as a program, the Python side stays on the standard library, and its exe bundles what it needs;
+FFmpeg of kept's own gives 720p on any PC (Q201: "b"); Windows locks Chrome's cookies to the browser since Chrome 127.
+Rejected: yt-dlp as a Python package; an FFmpeg found on the PATH; Chrome's cookies.
 
-## D201 A chat's card shows what the runs do for that chat alone (2026-12-23)
+## D201 — A chat's card shows what the runs do for that chat alone (2026-12-23)
 
 The user, on two chats' cards in the background run: "why both blinking? files and ocr" (Q197: "yes, we should tell
 truth to users"). Each card drew the run's whole strip: OCR lit on a chat whose pictures it was not reading, and
@@ -243,10 +257,10 @@ truth to users"). Each card drew the run's whole strip: OCR lit on a chat whose 
   `Progress.chats` from `chat_of`, the links pass's chats in line, the archive's files to download).
 Its "left" is this chat's: its files' size to download, its pictures, its messages to check. The whole run's strip
 stays in the status bar and on the Jobs page.
-*Why not one strip for the run under the chats it works on:* it lit stages that did nothing for that chat and gave
-every chat the same figures.
+*Why:* one strip for the run lit stages that did nothing for that chat and gave every chat the same figures. Rejected:
+one strip for the run under the chats it works on.
 
-## D200 A public channel's post links to its public address too (2026-12-23)
+## D200 — A public channel's post links to its public address too (2026-12-23)
 
 The user, comparing a card's link with Telegram's "Copy link": "why telegram link is different" (Q196: "for publish
 show both"). A card's ↗ Telegram is t.me/c/<chat>/<number>, made from ids alone: it opens for members, private
@@ -254,10 +268,10 @@ chat or public, and survives a rename. A channel or group with a public username
 beside it, which opens for anyone. The username comes from TDLib's supergroup (`getSupergroup`, offline for a
 user: no request to Telegram) when the chat list is refreshed and each time a chat is synced, kept in
 `chat_usernames` (schema 43), and forgotten when the chat goes private.
-*Why a table of its own, not a column of `chats`:* 53 places write `chats` by position; *why both, not the public
-one alone:* it breaks on a rename, which t.me/c never does.
+*Why:* 53 places write `chats` by position; the public link alone breaks on a rename, which t.me/c never does. Rejected:
+a column of `chats`; the public one alone.
 
-## D199 Telegram's rich messages are drawn, searched and fetched whole (2026-12-23)
+## D199 — Telegram's rich messages are drawn, searched and fetched whole (2026-12-23)
 
 The user, on a card showing only "[RichMessage]": "why rich message wasn't loaded?". Telegram added a content type,
 `messageRichMessage`: a post made of an Instant View's page blocks (10-TELEGRAM-API). Kept stored it whole and
@@ -269,10 +283,10 @@ downloaded its photos, but knew nothing else about it.
   fetches the message again (`sync.whole_rich_message`); the start is kept when the whole cannot be had.
 - The archive kept before: schema 42 (`archive_0042_rich_text`) gives the stored versions their words (what the
   search by meaning embeds); the index's text version 2 indexes them again with their facts (kind, links), once.
-*Why the Instant View renderer, not a renderer of its own:* the blocks are the same type, and one renderer keeps
-both alike; a full rebuild of the index or the facts was rejected: 6 messages changed.
+*Why:* the blocks are the same type, and one renderer keeps both alike. Rejected: a renderer of its own; a full rebuild
+of the index or the facts: 6 messages changed.
 
-## D198 A chat's search box starts at that chat (2026-12-23)
+## D198 — A chat's search box starts at that chat (2026-12-23)
 
 The user: "when i inside chat search bar should automatically put from:chat name". A chat page's search box holds
 `in:"<chat>" ` (with the sidebar's filter after it, if one is on), the caret at its end, so typed words search that
@@ -281,7 +295,7 @@ person.
 *Why:* filled only while a sidebar filter was on, a search from a chat left it for the whole archive; a separate
 "this chat only" toggle beside the box was rejected: the query would no longer say what it searches.
 
-## D197 The strip's circles say how much is left; the details in their tips (2026-12-22)
+## D197 — The strip's circles say how much is left; the details in their tips (2026-12-22)
 
 The user, on the main page's sync row: "numbers are too big and hard to read and comprehend, i want to see just how
 much left without details under each circle" (Q195: the first layout), "why no circle for search index?", "on hover
@@ -310,8 +324,9 @@ basically no text under circles", "we moved all information".
   is the strip's own, drawn with each reading (the browser's title stays as it was while shown). Every number on a
   row is a quiet link to the chat filtered to it: messages, images, videos, files, failed, to download ("failed is
   clickable link other should be links too").
+*Why:* not recorded.
 
-## D196 Search marks the words that say something, a short one only whole (2026-12-22)
+## D196 — Search marks the words that say something, a short one only whole (2026-12-22)
 
 The user, on a result of "woman post this shit and wonder dawn of civilization" (a paraphrase, found by meaning) with
 every "This" and "and" marked: "it highlights irrelevant parts of the text". The cards marked every word of the query
@@ -319,10 +334,10 @@ from wherever a word began with it (D184): function words everywhere, and "of" i
 leaves out function words (English and Russian: `FUNCTION_WORDS`) unless the query is only them, and sends two lists:
 `starts`, marked to the word's end (the stems the search found by their beginning), and `words`, marked only whole
 (quoted, or shorter than STEM_AT_LEAST and not last: searched whole, so marked whole). The passage snippet of a result
-by meaning uses the same pattern. *Why not leave them out of the search too:* they cost nothing there, and a quoted
-phrase needs them.
+by meaning uses the same pattern.
+*Why:* they cost nothing there, and a quoted phrase needs them. Rejected: leaving them out of the search too.
 
-## D195 Messages, links and files run as three tracks in one session (2026-12-22)
+## D195 — Messages, links and files run as three tracks in one session (2026-12-22)
 
 The user, on the page showing links at work and the files crossed out: "does download runig now or waiting? it could
 run in parallel with models". The files waited for the links pass over 22 chats (hours; D133's order), not for the
@@ -334,10 +349,11 @@ and files (each a second pass after the messages' first, for what they brought).
 a track that finds its chat with another sets it aside and comes back to it, never waits. One strip on the page for
 the three (`progress.pin`): each chat's sync drew its own, over the others'. Off: one after another, as D133, the
 chats due read between two chats. The links pass no longer shows the files as "off for this run (--no-media)": "the
-files pass downloads them". *Why not more threads:* one Telegram session and one throttle either way; three tracks are
-what waits on different things (Telegram's history, the sites, the bandwidth).
+files pass downloads them".
+*Why:* one Telegram session and one throttle either way; three tracks are what waits on different things (Telegram's
+history, the sites, the bandwidth). Rejected: more threads.
 
-## D194 A model keeps the card for its turn; the background run goes in rounds (2026-12-22)
+## D194 — A model keeps the card for its turn; the background run goes in rounds (2026-12-22)
 
 The card holds one 4B model at a time (the picture reader or the search index's), and each swap loads a model in
 about 10 s. The search index went first (D176) whenever it had work, and each batch of pictures read gave it some:
@@ -354,10 +370,10 @@ is relevant only if models doesn't fit", "have an upper limit for each step run 
 - **The background run in rounds:** after Telegram's passes, it repeats: the chats due for new messages, then a
   round of the offline steps, each working a turn at most (`Runner.step_limit`), while a round keeps anything. A
   long links or downloads pass reads the chats due meanwhile between two chats, each once a period.
-*Why not one worker for all offline work (Q193 b):* bigger; the turns remove the swaps, and the jobs the user starts
-keep their own steps.
+*Why:* the turns remove the swaps, and the jobs the user starts keep their own steps. Rejected: one worker for all
+offline work (Q193 b), which is bigger.
 
-## D193 New messages are checked beside another job; a step's pace is its own work (2026-12-22)
+## D193 — New messages are checked beside another job; a step's pace is its own work (2026-12-22)
 
 The user, on chats "read 1d ago": "why messages aren't refreshed for so long? ... we decided to every hour walk over
 messages". The background run started only when nothing ran at all (D134's "if something is running now don't
@@ -366,8 +382,9 @@ each read its chat in seconds, then its pictures, transcripts and search index f
 messages were read for a day. Q190 (a): the background run also starts beside another job when chats are due
 (`sync_every_hours`), Telegram's session is free (a sync that closed its session holds it no more, D150) and the
 secret store is open; not while one runs or waits for Telegram, nor within `again_minutes` of its own last run. Its
-offline steps wait for the card behind the other job's, as any step does. *Why not a messages-only pass:* the run
-already reads messages first (D133) and gives way to any job needing Telegram; a second job would duplicate it.
+offline steps wait for the card behind the other job's, as any step does.
+*Why:* the run already reads messages first (D133) and gives way to any job needing Telegram; a second job would
+duplicate it. Rejected: a messages-only pass.
 Looking into the slow pictures (the same report) found two things saying the wrong thing:
 - A step's bar measured its pace from its creation, before it waited for the card: run 93 read 4 pictures a minute
   alone, and its log said "0/min, about 94 hours left" after six hours of waiting. The pipeline gives the bar the
@@ -377,14 +394,15 @@ Looking into the slow pictures (the same report) found two things saying the wro
   `loop` or `limit`, and the log and the OCR test page say which. Q192: the limit raised to 1,000 tokens
   (the server's context to 4,608, so a picture and the longest answer fit).
 
-## D192 The speed test's time is not checked on CI (2026-12-22)
+## D192 — The speed test's time is not checked on CI (2026-12-22)
 
 The user: "also previous build failed". CI's run of D190 failed the speed test (D170) on time alone: the timeline's
 first page took 17.5 s against its 3 s baseline, its SQLite work, statements and answer the same. A shared runner's
 time varies more than any margin allows; on CI (`GITHUB_ACTIONS`) the counts alone are compared, on a PC the time
-too. *Why not a wider margin:* any margin wide enough for the runner would never fail on a PC either.
+too.
+*Why:* any margin wide enough for the runner would never fail on a PC either. Rejected: a wider margin.
 
-## D191 A commit is checked against the archive for private content; history cleaned (2026-12-22)
+## D191 — A commit is checked against the archive for private content; history cleaned (2026-12-22)
 
 Real names had reached the public repository: a channel's name and its post's address, the user's searches and the
 post's words, used as examples in the specs, comments and tests. The user: "do the cleanup, and force push and do
@@ -395,59 +413,65 @@ by `sh scripts/hooks/install`) run `scripts/privacy_scan.py` on the staged lines
 the archive itself at each run, never written down: chat titles, people's names and @usernames, t.me and X handles,
 kept links, and any run of 8 words a message holds (6 matched common English; a run the last commit holds already is
 not new). A term judged harmless (a chat titled "Telegram") is recorded in the git-ignored `.private/decisions.tsv`.
-*Why the archive, not a term list as in gda:* the archive already knows every private name and grows; a list made
-once would miss each new chat, and kept in the repository it would itself be the leak.
+*Why:* the archive already knows every private name and grows; a list made once would miss each new chat, and kept in
+the repository it would itself be the leak. Rejected: a term list as in gda.
 
-## D190 A main page row is dragged by any part of it (2026-12-22)
+## D190 — A main page row is dragged by any part of it (2026-12-22)
 
 The user, dragging a chat from its handle at the row's right end to Hidden chats at the left: "it's not convenient
 to dragg all way to the right". The whole row is draggable now (its picture: the row, not the avatar grabbed); a
-click without a move still opens the chat; the handle stays, as a sign that rows move. *Why not a Hide button:* the
-drag also orders the ★ list, and one gesture for both is simpler than a second control.
+click without a move still opens the chat; the handle stays, as a sign that rows move.
+*Why:* the drag also orders the ★ list, and one gesture for both is simpler than a second control. Rejected: a Hide
+button.
 
-## D189 The log from the tray; this PC's places in the ☰ menu too (2026-12-21)
+## D189 — The log from the tray; this PC's places in the ☰ menu too (2026-12-21)
 
 The user, on the tray's "Open the app folder", "Open the backup folder": "i want also show log, and duplicate it
 into burger menu". The tray has a third item, "Open the log" (kept.log in this PC's viewer for text files, its
 folder when there is no log yet), and the ☰ menu a "This PC" group with the same three. The page asks
 `POST /api/open` with a place's name ("app", "backup", "log"), never a path: anything else is refused
-(`datafolder.open_place`). *Why names, not paths:* a page that could open any path on this PC would be a way for
-anything reaching the page to run things here.
+(`datafolder.open_place`).
+*Why:* names, since a page that could open any path on this PC would be a way for anything reaching the page to run
+things here. Rejected: paths.
 
-## D188 The searched words together come first (2026-12-21)
+## D188 — The searched words together come first (2026-12-21)
 
 The user, searching "green door" for a lampwick post that has it as written: "why it's not top post?", "it's only roughly
-after 15% scroll" (14th of 122: word ranking favours short texts holding both words anywhere, and the merge with
-meaning put results by meaning between). Results holding the words together, at most two words apart in any order
+after 15% scroll" (14th of 122). Results holding the words together, at most two words apart in any order
 (FTS5 NEAR), now come before every other: before those with the words apart, and before anything found by meaning
 alone. The post: 5th archive-wide, behind other texts with "green door" side by side; 1st with `in:`/`from:` lampwick.
+*Why:* word ranking favours short texts holding both words anywhere, and the merge with meaning put results by meaning
+between.
 
-## D187 A filtered search by meaning ranks the filtered messages (2026-12-21)
+## D187 — A filtered search by meaning ranks the filtered messages (2026-12-21)
 
-The user's searches by meaning with `from:"lampwick"` found nothing: the archive's nearest 100 passages (of 341,000)
-were taken, then filtered, and lampwick's post, 33rd of lampwick's own 1,792 passages, was not among the 100. With filters,
+The user's searches by meaning with `from:"lampwick"` found nothing. With filters,
 the passages of the messages they keep, and the texts found in their files, are now ranked one by one (`within`:
 a chat's 1,792 in 0.2 s); a filter keeping more than 30,000 messages falls back to the archive's nearest, twenty
 times as many, filtered after. Found then: 30th to 65th, by meaning.
+*Why:* the archive's nearest 100 passages (of 341,000) were taken, then filtered, and lampwick's post, 33rd of
+lampwick's own 1,792 passages, was not among the 100.
 
-## D186 from: is who it is from (2026-12-21)
+## D186 — from: is who it is from (2026-12-21)
 
 The user: "search quality is bad i can't find" (`from:"lampwick" ...` for lampwick's own post), "leteral match failed"
-(`green door from:"lampwick"`: 0 results). `from:` had meant forwarded from alone; a channel's own posts were never
-`from:` it. It now means who it is from, as in Telegram: the sender (a person in a group, a channel posting:
-`messages.sender_id`) or, for a forward, the original's chat or person; `-from:` leaves out both.
+(`green door from:"lampwick"`: 0 results). `from:` now means who it is from, as in Telegram: the sender (a person in a
+group, a channel posting: `messages.sender_id`) or, for a forward, the original's chat or person; `-from:` leaves out
+both.
+*Why:* `from:` had meant forwarded from alone; a channel's own posts were never `from:` it.
 
-## D185 vcpkg builds release only (2026-12-21)
+## D185 — vcpkg builds release only (2026-12-21)
 
 The user, on CI's log of a cold build ("Building x64-windows-dbg", then "-rel", for SPIRV-Tools, then shaderc):
 "build is here", "same here". vcpkg built every package twice, debug and release; kept links release alone. Our
 triplet (`scripts/triplets/x64-windows.cmake`) now sets `VCPKG_BUILD_TYPE release`, and the three parts built
 through vcpkg (TDLib, whisper on Vulkan, llama.cpp) read the triplet in their stamps, so a change to it builds them
 again (before, it would have been missed). Rebuilt here from it: the 21 DLLs and programs are the same bytes as
-before (D124). *Why not keep debug for later debugging:* nothing of kept's is debugged through vcpkg's packages, and
-a cold build (CI's first, a new PC's) took about twice as long for it.
+before (D124).
+*Why:* nothing of kept's is debugged through vcpkg's packages, and a cold build (CI's first, a new PC's) took about
+twice as long for it. Rejected: keeping debug for later debugging.
 
-## D184 Words found in their other forms; a result by meaning shows the passage it came by (2026-12-21)
+## D184 — Words found in their other forms; a result by meaning shows the passage it came by (2026-12-21)
 
 The user: "кстати хорошая идея подсвечивать то что найдено", then "188 both". (a) A searched word loses a common
 Russian ending (cases, numbers, adjectives' agreement; an English plural's s) and is found by its beginning
@@ -457,21 +481,22 @@ stay as written. The cards mark each matched word whole, from the stem to the wo
 meaning alone had nothing to mark (48 of 50 for "проект дизайн"): the search now keeps which passage of which
 text matched (the message's, a picture's text or description, a transcript) and shows it as the result's snippet,
 220 characters around the first searched word in it, the words marked, and where it was when not the message's own.
-*Why a light cut of endings, not a stemmer:* a full Russian stemmer is a dependency or a few hundred lines of rules;
-cutting the common endings and matching by the beginning finds the forms people type, and spelling variants
-("прожект") are left out: fuzzy matching is slower and noisier.
+*Why:* a light cut of endings: a full Russian stemmer is a dependency or a few hundred lines of rules; cutting the
+common endings and matching by the beginning finds the forms people type, and spelling variants ("прожект") are left
+out: fuzzy matching is slower and noisier. Rejected: a stemmer.
 
-## D183 A reply is found by the words it quotes (2026-12-21)
+## D183 — A reply is found by the words it quotes (2026-12-21)
 
 The user, beside Telegram's results for "проект дизайн": "а телеграм нашел". The post Telegram found was in
 the archive, but its words were in the part of another message it quotes (`reply_to.quote`), which the word index
 left out. A reply's quote is now part of its searchable text (`raw_messages.plain_text`); the card shows it already.
 The index's text has a version, derived.sqlite's user_version (`archive.INDEX_TEXT`, 1): an index made before is
 brought to it once when kept opens, re-indexing only the messages with a quote (141 on the user's archive, 2 s to
-find); a derived.sqlite made new carries it. *Why a version, not rebuilding the whole index:* the 141 rows change,
-the other 316,826 do not, and a full rebuild takes minutes.
+find); a derived.sqlite made new carries it.
+*Why:* a version: the 141 rows change, the other 316,826 do not, and a full rebuild takes minutes. Rejected: rebuilding
+the whole index.
 
-## D182 Times that sync wrote as Unix seconds, made ISO again (2026-12-21)
+## D182 — Times that sync wrote as Unix seconds, made ISO again (2026-12-21)
 
 Found by the type checker (D181): sync.py defined `_now` twice, and the later one (Unix seconds, for the incremental
 sync's cutoff) replaced the earlier (an ISO 8601 time), so every row sync wrote since got digits for its time: on the
@@ -479,10 +504,10 @@ user's archive 64,874 of 103,105 file rows, 3 chat pictures, 1 recovery. The rea
 as syncing from its file changes, orderings by these times mixed digits with dates, the picture check took such
 rows for old. Sync writes ISO again (`_stamp`, the cutoff keeps `_now`), and archive schema 41
 (`archive_0041_iso_times`) rewrites a value of digits alone as the ISO time it means, leaving every other value.
-*Why an upgrade, not leaving them:* the readers would go on misreading them until each row is written again,
-which for a stored file is never.
+*Why:* an upgrade: left as they are, the readers would go on misreading them until each row is written again, which for
+a stored file is never. Rejected: leaving them.
 
-## D181 Types checked by ty; every function annotated (2026-12-21)
+## D181 — Types checked by ty; every function annotated (2026-12-21)
 
 The user: "btw it's better to annotate all types and check it", "ok ty" (Q186, Q187). ty 1.2.0, pinned by hash in
 `requirements-dev.txt` like ruff (D174), checks `src`, `scripts` and `tests` (pyproject.toml `[tool.ty]`). On the
@@ -490,38 +515,39 @@ code as it was it found 392 problems (133 in src, 7 in scripts, 252 in tests: mo
 present, and dicts typed narrower than they are used). In three stages: src and scripts pass ty, and CI runs it;
 ruff's ANN rules on for src, its 516 missing annotations added (`Any` allowed, ANN401 off: JSON-shaped data is
 `dict[str, Any]` honestly); then the tests. Stages 1 and 2 done the same night (five agents, one area each):
-ty and ruff pass on src and scripts, CI runs both. *Why ty:* one binary from ruff's publisher, no dependencies; mypy
-needed five packages more (Q186).
+ty and ruff pass on src and scripts, CI runs both.
+*Why:* ty is one binary from ruff's publisher, no dependencies. Rejected: mypy, which needed five packages more (Q186).
 
-## D180 Telegram's part starts when the store is unlocked during a background run (2026-12-21)
+## D180 — Telegram's part starts when the store is unlocked during a background run (2026-12-21)
 
 The user, on "Telegram waits: the secret store is locked" (it had been unlocked meanwhile): "saying that telegrams
 waits". A background run looked at the lock once, at its start; locked, it left Telegram's part out and showed the
 note for its whole length (the search index: 28 more minutes). Now, while its offline steps still have work, it
 looks every 15 s: once the store is unlocked the note goes and Telegram's part starts in the same run; when the
-offline work runs out while still locked, the run ends as before. *Why within the run, not the next one:* the next
-starts only after it ends and the scheduler's idle wait, so an unlock could wait an hour for nothing.
+offline work runs out while still locked, the run ends as before.
+*Why:* within the run: the next starts only after it ends and the scheduler's idle wait, so an unlock could wait an hour
+for nothing. Rejected: the next run.
 
-## D179 The code formatted by ruff, once, and kept so (2026-12-21)
+## D179 — The code formatted by ruff, once, and kept so (2026-12-21)
 
 The user: "185 yes". `ruff format` (Black's style, 120 columns) rewrote 212 files in one commit of nothing else
 (654d0ef), listed in `.git-blame-ignore-revs` so `git blame` and GitHub's blame view skip it; CI checks
-`ruff format --check` beside `ruff check`. The specs' Markdown is left out (its code examples are prose). *Why once
-and all, not file by file as they change:* a mixed commit hides its real change in the formatting, and blame can
-skip one commit, not a hundred.
+`ruff format --check` beside `ruff check`. The specs' Markdown is left out (its code examples are prose).
+*Why:* once and all: a mixed commit hides its real change in the formatting, and blame can skip one commit, not a
+hundred. Rejected: file by file as they change.
 
-## D178 A release is published by CI from its tag (2026-12-21)
+## D178 — A release is published by CI from its tag (2026-12-21)
 
 The user: "yes you can buidl every commit but release should be on tag". CI builds every push (D175); a pushed tag
 vX.Y.Z also runs a release job, the only one that may write to the repository: it takes the zip this run built and
 runs `publish.py --ci-release`, which checks the tag is this version's and the zip this commit's, then makes the
 release as the script did (title, notes from releases/<version>.md, the SHA-256 section, read back). `publish.py
 --publish` now checks, builds and tests here, then tags and pushes the tag only; `--draft` stays local. Pushing a
-tag remains the user's word (publish only when told). *Why the release from CI's zip, not the one built here:* it
-is built from the tagged commit on a clean machine, from the pinned sources; the build is reproducible (D124), so
-it is the same bytes a user can make.
+tag remains the user's word (publish only when told).
+*Why:* CI's zip is built from the tagged commit on a clean machine, from the pinned sources; the build is reproducible
+(D124), so it is the same bytes a user can make. Rejected: the release built here.
 
-## D177 A search's model kept loaded (2026-12-21)
+## D177 — A search's model kept loaded (2026-12-21)
 
 The user: "prtty slow" ("Search: opening... 10 s"). The log said why: a search started `llama-embedding`, which loaded
 the 4B model for the query each time (8.4 and 11.3 s); the setting's default, "inside the viewer", was never built
@@ -532,16 +558,16 @@ serve. Measured on made-up text: its vectors and llama-embedding's agree (cosine
 tool is searched as before; loaded in 3 to 6 s, then about 1 s a query. A command still runs the tool. Through the
 embeddings module's services (`search-keep-loaded`, `search-warm`): the viewer names no module. The same experiment
 answered "does semantic search works for different languages alike?": a Russian query scored 0.82 against the same
-sentence in English, 0.86 in Russian, 0.73 in German, and 0.21 against unrelated text in either language. *Why a
-server, not the model inside the viewer (llama.dll through ctypes):* the server is built and proven (picture
-reading), a crash in it cannot take the viewer down, and it ends with serve on its own.
+sentence in English, 0.86 in Russian, 0.73 in German, and 0.21 against unrelated text in either language.
+*Why:* the server is built and proven (picture reading), a crash in it cannot take the viewer down, and it ends with
+serve on its own. Rejected: the model inside the viewer (llama.dll through ctypes).
 *Amended the same night:* it did not end with serve (only a job's process is tied to its helpers, D089; serve is
 not, so its own jobs can stop and save) and held llama's DLLs: the next install removed kept's Python, then
 stopped on them, and kept could not start until installed again. Now the server alone is put in a kill-on-close
 job object of serve's (`children.end_with_this_process`), and the install refuses, before it removes anything,
 while any program runs from the program folder (it names them).
 
-## D176 The offline steps by rank: the search index first, X's translations last (2026-12-21)
+## D176 — The offline steps by rank: the search index first, X's translations last (2026-12-21)
 
 The user: "я хочу понизить приоритет перевода линков из твиттера. если есть незагруженные сообщения или нескачанные
 файлы они более приоритетны", "также поисковый индекс важнее поиска людей и распознавания картинок". A step has a
@@ -549,11 +575,11 @@ rank (0 unless it says): text in pictures and faces 1, X's translations 2. In a 
 batches, and gives up the graphics card, while a step of a lower rank has work it has not tried (its work left, not
 whether it runs: the search index runs until text in pictures ends, as it indexes what that finds); across kept's
 processes the card's queue takes the lower rank first, then the shortest work (D089). X's translations also wait
-out the background run's Telegram passes (messages, then files): they run in its last round. *Why ranks, not the
-shortest work alone:* the search index's backlog was the longest after a big sync, so text in pictures went first
-for hours; the user's order is about what matters, not what is quick.
+out the background run's Telegram passes (messages, then files): they run in its last round.
+*Why:* ranks: the search index's backlog was the longest after a big sync, so text in pictures went first for hours; the
+user's order is about what matters, not what is quick. Rejected: the shortest work alone.
 
-## D175 The build on GitHub's Windows machines, with a cache (2026-12-21)
+## D175 — The build on GitHub's Windows machines, with a cache (2026-12-21)
 
 The user: "запиши в туду что надо будет сделать билд на гитхаб сиай", "вопрос только как сделать его для винды",
 "for ci yes we should use cache", "yes, let's target to 2025" (Q182, Q183). `.github/workflows/build.yml` on
@@ -565,10 +591,11 @@ saved after every run, a failed one too, so a long build that breaks late is not
 actions are pinned by commit (Q182); the checkout keeps no token. The build scripts found Visual Studio 2022
 Community at a fixed path: `scripts/vsdev.cmd` finds Visual Studio with vswhere and takes the MSVC 14.44 toolset by
 name, which the 2026 image has too; every part's stamp reads it. Rebuilt here through it: the 21 DLLs and programs
-are the same bytes as before (D124). *Why the newest image with the old toolset, not windows-2022:* the same
-compiler as this PC, on the image GitHub keeps longest.
+are the same bytes as before (D124).
+*Why:* the newest image with the old toolset has the same compiler as this PC, on the image GitHub keeps longest.
+Rejected: windows-2022.
 
-## D174 ruff and coverage.py, development tools only; the code passes ruff (2026-12-21)
+## D174 — ruff and coverage.py, development tools only; the code passes ruff (2026-12-21)
 
 The user: "ты покрытие тестами считаешь? используешь линтер форматтер и стайл чек стандартный для питона?" (neither:
 pyright's settings for the editor only), "which one recommended?", "ok ruff is better", "yes" (Q181, Q182). ruff
@@ -580,10 +607,11 @@ among them a loop variable shadowing the `icon` module in tray.py, 13 `zip()`s o
 lines (with the formatter, Q184), SIM108 (an if/else with a comment per branch reads better), nested `with`s in tests
 (they show which lock holds inside which). Coverage on 2026-12-21: 76% of lines and branches (18,169 statements);
 untested: the export reader (sources/telegram/exports.py, 428), ONNX's binding, the CLI's data and steps groups.
-*Why ruff, not black, flake8 and isort:* one binary with no dependencies does what those three and their plugins do
-(its formatter is Black's style), and each package more is one more trust analysis and supply-chain risk.
+*Why:* ruff is one binary with no dependencies and does what those three (black, flake8 and isort) and their plugins do
+(its formatter is Black's style), and each package more is one more trust analysis and supply-chain risk. Rejected:
+black, flake8 and isort.
 
-## D173 The home page: its state in one column at the right, how long ago it was read, the chat in Telegram (2026-12-20)
+## D173 — The home page: its state in one column at the right, how long ago it was read, the chat in Telegram (2026-12-20)
 
 The user: "align all messages to the rght so it will be aligned foreye scan and add in human readable form how long
 ago was read. like "2d ago"", "add telegram link somewhere to the right of name", "should be не сильно привлекать
@@ -593,10 +621,11 @@ column down the page; what is pending or failed stays at the left. After the cha
 under the pointer) opens it in Telegram: a person by @username (t.me) or id (tg://user), a channel or supergroup at
 its newest kept message (t.me/c); Saved Messages and basic groups have no address from their ids. The address is
 the source's to give (a `chat-link` service; the core knows no Telegram address). It costs the home page a lookup or
-two per chat (140 -> 184 statements, the speed baseline written again). *Why a ↗ and not Telegram's logo:* the
-logo is a brand mark, loud on every row; the arrow says "elsewhere" and stays out of the way.
+two per chat (140 -> 184 statements, the speed baseline written again).
+*Why:* a ↗: Telegram's logo is a brand mark, loud on every row; the arrow says "elsewhere" and stays out of the way.
+Rejected: Telegram's logo.
 
-## D172 kept's icon says the level, a run and the lock, in the tab and the tray (2026-12-20)
+## D172 — kept's icon says the level, a run and the lock, in the tab and the tray (2026-12-20)
 
 The user: "кстати почему то фавиконки нет", "в заголовке хорошо быть иконку сделать динамическую", "чтобы видно было
 залочено или нет", "запущено что-то или нет", "в трее тоже", "залочено запущено и уровень". One drawing
@@ -605,10 +634,11 @@ power all teal, Low its lower half, Off grey); a green dot at the upper right wh
 over the lower right while the secret store is locked. The tray checks every 3 s (its tooltip says the same in
 words); the page starts with the icon of the moment (`/favicon.png?level=&running=&locked=`, each state its own
 cached file, made as a PNG here) and the header's ☰ menu looks every 10 s, in view or not (`/api/glance`, which
-replaces `/api/vault/open` for it), so a tab in the background shows it too. *Why the level as a fill, not a
-colour per level:* three colours mean nothing until learned, and amber is the padlock's; a gauge reads at once.
+replaces `/api/vault/open` for it), so a tab in the background shows it too.
+*Why:* the level as a fill: three colours mean nothing until learned, and amber is the padlock's; a gauge reads at once.
+Rejected: a colour per level.
 
-## D171 Each chat's change counters, kept by triggers (2026-12-20)
+## D171 — Each chat's change counters, kept by triggers (2026-12-20)
 
 The user: "fix it" (the speed tests' first finding, D170). Whether a chat's derived results are still good was told
 by counting the chat's rows (its events, its pictures' fingerprints, its files by status) and reading the newest
@@ -618,11 +648,11 @@ messages, some 60 ms a page in the biggest real chat. Now triggers count each ch
 status, a link capture) and `derived.fingerprint_changes` (a trigger writes in its own database only); the stamp is
 a few one-row reads. A counter starts at the clock (ms) and counts up, so derived.sqlite made again never gives back
 a number a result kept on disk was stamped with. Archive schema 40 (`archive_0040_change_counters`). The newest page
-of that chat: 887 -> 65 thousand steps; the size test passes. *Why triggers, not a stamp kept by the code that
-writes:* every writer (sync, the steps, the importer, the overlays, the doctor) would have to remember it; a
-trigger cannot be forgotten.
+of that chat: 887 -> 65 thousand steps; the size test passes.
+*Why:* every writer (sync, the steps, the importer, the overlays, the doctor) would have to remember a stamp; a trigger
+cannot be forgotten. Rejected: a stamp kept by the code that writes.
 
-## D170 Speed in the tests: costs that are the same on every PC (2026-12-20)
+## D170 — Speed in the tests: costs that are the same on every PC (2026-12-20)
 
 The user: "also i want benchmarks to be in tests to catch performance degradation early". `tests/test_speed.py` runs
 every operation of scripts/benchmark.py on a made-up archive shaped like the real one (`tests/made_up_archive.py`:
@@ -631,21 +661,21 @@ seeded, recorded through the real store, cached in the temp folder by a key of t
 run, a minute when made) and compares each with `tests/speed_baseline.json`: SQLite's virtual machine instructions
 (`set_progress_handler`), statements, the answer's size, first (results made) and again; a 10% margin; time only as
 a backstop (4 times, plus 150 ms). A second test checks a chat's page costs no more in a chat twice as big; it found
-at once that it does (`chat_stamp` counts rows: 30-TODO), so it stays an expected failure until fixed. *Why counted
-work, not timed:* times differ by PC and by what else runs (kept's own background work), so a time limit tight
-enough to catch a 2x regression fails by chance, and a loose one catches nothing; instructions and statements are
-the same each run, and a full scan, a sort or a query per message shows in them at once.
+at once that it does (`chat_stamp` counts rows: 30-TODO), so it stays an expected failure until fixed.
+*Why:* counted work: times differ by PC and by what else runs (kept's own background work), so a time limit tight enough
+to catch a 2x regression fails by chance, and a loose one catches nothing; instructions and statements are the same each
+run, and a full scan, a sort or a query per message shows in them at once. Rejected: timed work.
 
-## D169 Finding people offered in the setup guide, apart from the levels (2026-12-20)
+## D169 — Finding people offered in the setup guide, apart from the levels (2026-12-20)
 
 The user: "also don't forget to add faces to initial setup". The guide's step "Photos, videos and search" ends with a
 switch, *Find people in pictures*, off until turned on; on sets `faces.enabled` and queues the Faces download (59 MB),
 as a level queues its models. A module declares what the guide offers (`registry.Offer`: its switch, its words, its
-models), so the guide (core) names no module; `kept setup offer people [--off]` does the same. *Why a switch of its
-own, not part of Recommended and Best:* faces are biometric data (D144): found only when the user asks, whatever
-else they chose.
+models), so the guide (core) names no module; `kept setup offer people [--off]` does the same.
+*Why:* a switch of its own: faces are biometric data (D144), found only when the user asks, whatever else they chose.
+Rejected: part of Recommended and Best.
 
-## D168 A place a text names is a link there (2026-12-20)
+## D168 — A place a text names is a link there (2026-12-20)
 
 The user, on the People page's "turn it on in Settings > People": "if you have a reference should be clickable right
 away, what the point of telling people without letting to navigate". The page's own texts write their links
@@ -653,10 +683,11 @@ away, what the point of telling people without letting to navigate". The page's 
 for the command line too (This PC's checks, a module's state, the Doctor's notes, the People page's state) go
 through `places.js`'s `linked`, which makes "Settings > People", "Settings, Data and models", "Data and models" and
 "the Secrets page" links (`/settings#faces`...). The Settings page scrolls to a part named after `#` while open too.
-A test keeps `places.js` naming every section of the Settings page. *Why a helper for the server's texts, not links
-in them:* the same words print on the command line, where a link is noise.
+A test keeps `places.js` naming every section of the Settings page.
+*Why:* a helper for the server's texts: the same words print on the command line, where a link is noise. Rejected: links
+in the texts.
 
-## D167 SQLite's statistics, measured first (2026-12-20)
+## D167 — SQLite's statistics, measured first (2026-12-20)
 
 The user: "ANALYZE ... can you do it?", "and benchmark in case we could find ways to improve". `scripts/benchmark.py`
 copies a data folder (the archive and derived.sqlite; media linked, read only), times what a user waits for, and
@@ -667,10 +698,11 @@ message's files were looked up through `message_files_pending` (status, chat), e
 instead of the key (chat, message). Slower with them, then fixed: the rail's file counts started from the chat's
 every message (now from the files waiting or failed, `CROSS JOIN`: 50 ms); the search by meaning (0.5 -> 0.7 s): the
 statistics are not gathered for derived.sqlite. `archive.optimize`: `PRAGMA optimize` on the archive and the media,
-sampled (`analysis_limit` 1000: 0.5 s), when serve starts and after each background run. *Why `optimize`, not
-ANALYZE once:* the statistics follow the data as it grows, gathered only where they went stale.
+sampled (`analysis_limit` 1000: 0.5 s), when serve starts and after each background run.
+*Why:* with `optimize`, the statistics follow the data as it grows, gathered only where they went stale. Rejected:
+ANALYZE once.
 
-## D166 Reading the archive through connections kept open, mapped into memory (2026-12-20)
+## D166 — Reading the archive through connections kept open, mapped into memory (2026-12-20)
 
 The user: "is it possible to cache messages? we could have settings for it to speedup even more". Serve's pages
 opened the archive anew for every request: SQLite's 2 MB page cache started cold each time, and the files were
@@ -680,14 +712,15 @@ only: a command reads once, and tests must let their archives go), and maps each
 Measured on the real archive (1.3 GB, its search index by meaning 1.8 GB): a chat's page 0.25 -> 0.15 s, the
 Timeline 0.50 -> 0.40 s, a search for a word 3.9 -> 0.76 s (meaning: 1.8 -> 0.5 s with the vectors mapped). Search's
 results take their chats' derived results as they are when recent, as the Timeline does (each chat's state looked
-at cost 35 ms a big chat). *Why mapped, not a bigger page cache:* mapped pages are Windows' file cache, shared
-by the connections and given up when another program needs memory; a page cache is each connection's own, never
-given back (each keeps 16 MB). *Why not a cache of whole pages (yet):* a page's cards depend on its chat's files,
+at cost 35 ms a big chat).
+*Why:* mapped pages are Windows' file cache, shared by the connections and given up when another program needs memory; a
+page cache is each connection's own, never given back (each keeps 16 MB). A page's cards depend on its chat's files,
 captures, tags and blocks; the connections' cache is always right, a page cache only as right as its invalidation.
+Rejected: a bigger page cache; a cache of whole pages (yet).
 *Also measured, not done:* ANALYZE (the planner has no statistics: `CROSS JOIN` fixes the one plan it got wrong);
 VACUUM (no free pages: nothing to reclaim, little to gain).
 
-## D165 A forward stands at its original's time (2026-12-20, Q175, Q176)
+## D165 — A forward stands at its original's time (2026-12-20, Q175, Q176)
 
 The user: "I tend to move it to original date's time. In that case we can join together and hide duplicates more"
 (the investigation in 30-TODO: 50,017 forwards, 90% forwarded the same day, 1% two years or more later). Each message
@@ -703,20 +736,20 @@ indexes (a chat's pages; the Timeline's) and a trigger placing every new message
 `places.refresh` places them again when a rule changes (the settings page, `kept settings set`, a sync's start
 for settings.toml), `refresh_chat` when a chat's switch does. On the real archive: the upgrade 3.4 s; a rule's
 change 0.3 s; a page 0.2 to 2.4 ms, read from the messages in place order (`CROSS JOIN`: SQLite otherwise read the
-chat's every version and sorted them, 0.4 s). *Why stored, not worked out per page:* the Timeline sorts every
-message; without an index each of its pages would sort 316,967 rows. *Why a trigger:* an import writes messages
-too, and one place decides.
+chat's every version and sorted them, 0.4 s).
+*Why:* stored: the Timeline sorts every message; without an index each of its pages would sort 316,967 rows. A trigger:
+an import writes messages too, and one place decides. Rejected: worked out per page.
 
-## D164 The Jobs page says who holds what (2026-12-20, Q174)
+## D164 — The Jobs page says who holds what (2026-12-20, Q174)
 
 `kept jobs list` printed the record's holders and waiters (Limits, Steps); the page had only the queue's "waits for".
 The Jobs page now has **Who holds what** above the queue: each named lock (Telegram's session, a chat by its title,
 the search index), whether its holder reads or writes it (D150), and each step's turn on a graphics card (its memory
 and card), each row naming the run (a link to its log) and what it does; the waiting ones under "waits for".
-`jobs.turns()` gives both the page and the command the same rows (`describe` names a chat and the index now). *Why
-above the queue:* the queue says what waits; this says for whom.
+`jobs.turns()` gives both the page and the command the same rows (`describe` names a chat and the index now).
+*Why:* above the queue: the queue says what waits; this says for whom.
 
-## D163 Quieter runs of messages: each card says what changed since the one above (2026-12-20, Q174)
+## D163 — Quieter runs of messages: each card says what changed since the one above (2026-12-20, Q174)
 
 The user (2026-12-16, with screenshots): "very distractive: if the user is the same we could hide the title
 information but allow to see it on hover; same for a chat discussion", "message numbers are even incremental". In a
@@ -728,11 +761,11 @@ stylesheet hides what they name; the list folds right after cards land, before i
 card keeps its marks (a page trimmed above it would otherwise make it grow out of sight and move the view).
 *A card names its sender now:* it never did, and in a group who said what is the point; in groups and private chats
 (`SHOWS_SENDER`), not in a channel (it is the channel) nor in Saved Messages (it is you). The neutral item has a
-`sender` ("user:ID" or "chat:ID", D060), Telegram's from `sender_id`. *Why folded, not faded:* a faded part keeps its
-space, and the run stays as tall as before. *Why the tooltip, not shown on hover:* a header growing under the mouse
-moves what is below it.
+`sender` ("user:ID" or "chat:ID", D060), Telegram's from `sender_id`.
+*Why:* folded, since a faded part keeps its space, and the run stays as tall as before; the tooltip, since a header
+growing under the mouse moves what is below it. Rejected: faded; shown on hover.
 
-## D162 The command line takes nothing from the viewer (2026-12-20, lean core item 17b, Q173)
+## D162 — The command line takes nothing from the viewer (2026-12-20, lean core item 17b, Q173)
 
 `kept status`, `kept errors list` and `kept setup ...` read the viewer's Archive, its status and errors data and the
 setup page's functions; `kept messages search` its search (`viewer/smart.py`). Now the read-only reader is the
@@ -744,10 +777,11 @@ files is `core/progress.live_states` and the log's recent warnings `core/log.pro
 the vault and the install), its page keeps `page_html`. A test fails when cli/ imports the viewer but for `kept
 serve`'s start, or core, store, runs or steps import it at all. The layers and their rules, each with the test that
 keeps it, are in DEVELOPMENT.md ("The lean core"), as the user asked ("for lean core i want some kind of architecture
-documentation"). *Why `kept/guide.py`, not core/:* the guide changes settings, the vault's Windows Hello key and the
-install: above the store, as the upgrade is. *Why the reader in the store, not core/:* it is the archive's reading.
+documentation").
+*Why:* `kept/guide.py`: the guide changes settings, the vault's Windows Hello key and the install: above the store, as
+the upgrade is. The reader in the store: it is the archive's reading. Rejected: core/ for both.
 
-## D161 The Timeline's first visit: one computation at a time, and made ahead (2026-12-20, Q173)
+## D161 — The Timeline's first visit: one computation at a time, and made ahead (2026-12-20, Q173)
 
 A chat's derived results (grouping, stored files, tags, tag counts; `remembered`) took 1.5, 0.8 and 0.85 s for the
 biggest chat (70,748 messages) alone, but 10 to 19 s in the log: the Timeline's requests computed the same result at
@@ -755,39 +789,41 @@ once (one chat's tags four times in parallel at 03:13, 2026-12-20), each slowing
 them all again (the code's stamp). Now: one computation per result at a time, a request finding it under way waiting
 for it (`_one_at_a_time`); and serve's warmer makes them ahead, 20 s after it starts and then every 5 minutes, the
 most recent chats first, skipping what is still good (a round with nothing to make: 0.2 s for 57 chats), not while
-the background work is off. *Why in serve, not the background run (the to-do's idea):* serve owns the cache and
-its code's stamp; a job of another build would make results serve throws away. *Not done:* stopping on the server a
+the background work is off. *Not done:* stopping on the server a
 request the reader left (a rail jump replaced by the next): with one computation at a time, its result is the next
-request's. *Rejected:* a cheaper chat stamp (0.2 s for every chat: not where the time goes).
+request's.
+*Why:* in serve: serve owns the cache and its code's stamp; a job of another build would make results serve throws away.
+Rejected: the background run (the to-do's idea); a cheaper chat stamp (0.2 s for every chat: not where the time goes).
 
-## D160 Stop kept from the page and the command line (2026-12-20, Q173)
+## D160 — Stop kept from the page and the command line (2026-12-20, Q173)
 
 The tray's Stop serve was the only way to end serve (D153 wants every action on both sides). Serve now writes
 `rebuildable/run/serve.json` (its process, address and the page's write token; mode 600; removed when it ends), and
 answers `GET /api/serve/stop` (the runs it started, which stop and save; the queued jobs, which wait) and `POST
 /api/serve/stop` (`confirm: true`), which ends it as the tray does. `kept stop [--yes]` reads the file, says what
 stops, asks, sends the stop and waits for the process to end; Settings > Stop kept (<kept-stop>, above Remove kept)
-does the same. *Why not through the key agent (the to-do's first idea):* the agent is another process, with no way
-to reach serve but serve's own address and token, which this file gives directly. *The run files in the data
-folder:* serve's beside its environment's data, the agent's (`agent.json`, in the profile until now) beside the
-secret store it holds: a viewer started from the source tree (dev-data) took the installed one's agent file when they
-shared the profile's, and on ending left it naming a dead process.
+does the same.
+*Why:* the agent is another process, with no way to reach serve but serve's own address and token, which this file gives
+directly. Rejected: through the key agent (the to-do's first idea).
+*The run files in the data folder:* serve's beside its environment's data, the agent's (`agent.json`, in the profile
+until now) beside the secret store it holds: a viewer started from the source tree (dev-data) took the installed one's
+agent file when they shared the profile's, and on ending left it naming a dead process.
 
-## D159 A profile picture's download is checked against its photo (2026-12-20)
+## D159 — A profile picture's download is checked against its photo (2026-12-20)
 
 The user: a group's picture in Kept was not the group's. The pictures of chats and people that messages mention
 are downloaded by the file id in their chat or user object as saved earlier; after a new login (12-18) that id
 named another file, stored under the group's photo id. `store_small_photo` now checks the answer's unique id, as
-message files' downloads do (`WrongFile`), and renews the id from the photo's remote id. *Why not
-always ask `getRemoteFile` first:* the saved id is right within a session, and the check costs nothing. Pictures
+message files' downloads do (`WrongFile`), and renews the id from the photo's remote id. Pictures
 stored before this fix are not known to be right (161 of 1,972 chat pictures are also a message's file). *Their
 repair (Q171):* the job "Check the pictures" (`kept telegram pictures`, sources/telegram/pictures.py) downloads
 every stored picture again and replaces the ones that differ; a picture now without one, or out of reach, stays. It
 notes when it began (`meta` pictures_check_from), so a stopped run goes on with the rows not written since.
-*Why not only on each chat's next sync:* the pictures of chats never synced (forward sources) and of people would
-stay wrong.
+*Why:* the saved id is right within a session, and the check costs nothing; the pictures of chats never synced (forward
+sources) and of people would stay wrong if repaired only on each chat's next sync. Rejected: always asking
+`getRemoteFile` first; only on each chat's next sync.
 
-## D130 The main page: ★ chats in the user's order; the eye merged into the star (2026-12-18)
+## D130 — The main page: ★ chats in the user's order; the eye merged into the star (2026-12-18)
 
 The user: "in all chats a button like favourite to show chat on the main page", "on the main page I want to
 manually reorder chats like I have in chat messages" (Q148: the main page shows the ★ chats; Q149: every chat
@@ -801,48 +837,51 @@ never dragged comes after the dragged ones of its list, the most recently active
 Archive stars the chat. The Timeline's switch shows the ★ chats only. The background run works through the
 chats in this order, the ★ list from the top first (the user: "higher priority chats will receive updates
 first"). *Later the same day:* no star on the main page ("main page is favourite by definition"), and the
-messages' own drag handle on each row's right edge. Archive schema 36 turns each chat hidden with the eye into one not starred; nothing else moves. *Why
-not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
-default (archived means ★) needs no row for the many, and a new archive shows at once.
+messages' own drag handle on each row's right edge. Archive schema 36 turns each chat hidden with the eye into one not
+starred; nothing else moves.
+*Why:* the user merged them; the default (archived means ★) needs no row for the many, and a new archive shows at once.
+Rejected: two switches (★ and the eye); storing ★ for every archived chat.
 
-## D158 The settings' catalog and layering in the core (2026-12-20, lean core item 17a)
+## D158 — The settings' catalog and layering in the core (2026-12-20, lean core item 17a)
 
 The settings' declarations (SECTIONS, SETTINGS), their checks, `change` (kept in `overlay_settings`), `state`, this
 PC's `health` and the known mirrors lived in viewer/settings_page.py, which the command line, the background run and
 the setup guide imported to change a setting. They are now core/catalog.py; settings_page.py only shapes them for the
 page (and names them again for the viewer's own callers). The background run imports nothing from the viewer.
-*Why core/catalog.py, not core/settings.py (the to-do's place):* settings.py reads and layers the files (436
-lines); the catalog is the page's and the command line's description of them, another 400. *Left (17b, 30-TODO):*
-cli/manage.py still takes the Status and Errors data (viewer.Archive, status_data, errors_data) and the setup
-guide's state from the viewer.
+*Why:* core/catalog.py: settings.py reads and layers the files (436 lines); the catalog is the page's and the command
+line's description of them, another 400. Rejected: core/settings.py (the to-do's place).
+*Left (17b, 30-TODO):* cli/manage.py still takes the Status and Errors data (viewer.Archive, status_data, errors_data)
+and the setup guide's state from the viewer.
 
-## D157 The build and the install know no store, vault or agent (2026-12-20, lean core item 19)
+## D157 — The build and the install know no store, vault or agent (2026-12-20, lean core item 19)
 
 core/build.py read the archive's and the vault's formats, core/install.py asked the key agent's client whether it
 still ran. Now `formats()` lives in kept/upgrade.py, which compares the data's formats and knows both already;
 the build script hands them to `build.for_release`. The install waits through `processes.agent_running()`: the
 process the agent's file names (its place, `config.agent_info()`, shared with keys/agent.py). A test keeps both
-files free of the store and the keys. *Why not the store and the vault publishing `formats` as modules do (the
-to-do's way):* they are no modules (not in installed.py, which D152 enforces), and a registration only counts
-once something imports them: the upgrade record could then miss the archive's format.
+files free of the store and the keys.
+*Why:* they are no modules (not in installed.py, which D152 enforces), and a registration only counts once something
+imports them: the upgrade record could then miss the archive's format. Rejected: the store and the vault publishing
+`formats` as modules do (the to-do's way).
 
-## D156 The Doctor asks each module what cannot run (2026-12-20, lean core item 18)
+## D156 — The Doctor asks each module what cannot run (2026-12-20, lean core item 18)
 
 runs/doctor.py read the settings by step name to say "on in Settings, but cannot run here" (OCR, Whisper for
 videos and for voice, the search index). A manifest's `doctor` hook, (settings, the step names that came) ->
 [(key, what, unit, why)], says it for the module's own steps; the Doctor asks every module and names none.
-People has one too: finding people on, its models missing (before, nothing was said). *Why not each module's
-`health`:* OCR's health checks Windows OCR alone, not whether any engine of the list runs.
+People has one too: finding people on, its models missing (before, nothing was said).
+*Why:* OCR's health checks Windows OCR alone, not whether any engine of the list runs. Rejected: each module's `health`.
 
-## D155 The manifest's shapes beside the registry (2026-12-20, lean core item 16)
+## D155 — The manifest's shapes beside the registry (2026-12-20, lean core item 16)
 
 A module took its shapes from the frames that use them: `Action` from cli/tree.py, `Job`, `Param` and `CHATS` from
 runs/jobs.py, the word readers from cli/options.py. They now live in core/shapes.py, beside the registry; the
 modules (steps, extensions, sources) import them from there, a test keeping it so. The frames import the same
-ones from core/shapes.py, so their callers (`tree.Action`, `jobs.Job`, `options.option`) keep working. *Why not
-drop those names:* the frames use the shapes themselves; only the modules had to stop reaching into them.
+ones from core/shapes.py, so their callers (`tree.Action`, `jobs.Job`, `options.option`) keep working.
+*Why:* the frames use the shapes themselves; only the modules had to stop reaching into them. Rejected: dropping those
+names.
 
-## D154 Each module declares its models (2026-12-20, lean core item 15)
+## D154 — Each module declares its models (2026-12-20, lean core item 15)
 
 steps/models.py named every module's models (Whisper, the embedding and vision models, the Faces models) and
 which settings need each. Now a manifest's `models` holds the module's Model entries, each with `needed`
@@ -850,9 +889,10 @@ which settings need each. Now a manifest's `models` holds the module's Model ent
 catalog from the registry the first time it is asked (`MODELS`, filled lazily: the modules import models.py for
 File and Model). The core's Download a model job is made with the modules' jobs, its choices from their models.
 `needed()` answers as before for 648 combinations of the settings; the six models and their pinned files are the
-same. *Why lazily, not at import:* the jobs file and models.py load before any module, and a module imports them.
+same.
+*Why:* lazily: the jobs file and models.py load before any module, and a module imports them. Rejected: at import.
 
-## D153 Every command in the UI and on the command line (2026-12-20)
+## D153 — Every command in the UI and on the command line (2026-12-20)
 
 The user: "every single command should be available both in UI and CLI, walk over it and synchronize" (D093 said
 the UI's on the command line; this adds the other way). An inventory of both sides (80-COMMAND-LINE) found:
@@ -866,27 +906,29 @@ the UI's on the command line; this adds the other way). An inventory of both sid
   sync), the models hashed again and moving a kind of file by hand (jobs: Check the models, Move files out of / into
   the database, with a job parameter of one word, `text`), where the files are (Data and models).
 What only one side can do, by its nature, is listed in 80-COMMAND-LINE; the tray's Stop serve is left (30-TODO).
-*Why jobs for the models' check and the moves:* they read gigabytes; a job has its log and its Stop.
+*Why:* jobs for the models' check and the moves: they read gigabytes; a job has its log and its Stop.
 
-## D152 Only the installed modules count (2026-12-20, lean core item 14)
+## D152 — Only the installed modules count (2026-12-20, lean core item 14)
 
 A module registered itself when imported, so one left out of installed.py still counted if anything imported it.
 `registry.modules()` now keeps the manifests registered from the packages installed.py names; any other is left
 out (logged). A test registers its made-up manifests for its length with `registry.trial`. A test keeps every
 module's code out of the core: a file outside the module packages importing one (`from kept.steps import speech`)
-fails it (Telegram's own test stays). *Why not refuse the registration itself:* `register` runs at import time,
-before the build's list is read, and a refusal there would break an import.
+fails it (Telegram's own test stays).
+*Why:* `register` runs at import time, before the build's list is read, and a refusal there would break an import.
+Rejected: refusing the registration itself.
 
-## D151 A chat not archived yet dropped into Hidden chats leaves the page (2026-12-20)
+## D151 — A chat not archived yet dropped into Hidden chats leaves the page (2026-12-20)
 
 The user, dragging a ★ chat not archived yet: "I can't drag into archived" (D147 kept such a chat among the ★,
 silently). Q170 (a): dropped on Hidden chats (the button or its rows) it loses its ★ and leaves the main page, a
 note saying it is still in All your chats, where ★ brings it back; nothing is downloaded. Hidden chats stays the
 archived chats without ★; a hidden chat dragged up gets its ★ back as before (the user: "backward move should also
-work"). *Why not archive it on the drop (b):* a drop that starts a download surprises; *nor refuse with a reason
-(c):* the user asked for the drop.
+work").
+*Why:* a drop that starts a download surprises; and the user asked for the drop. Rejected: archiving it on the drop (b);
+refusing with a reason (c).
 
-## D150 Read and write locks, held only while used (2026-12-20)
+## D150 — Read and write locks, held only while used (2026-12-20)
 
 A sync of one chat (16,779 messages, started 02:57) read Telegram for 49 minutes and downloaded until 06:00, then
 held Telegram's session for 5.5 more hours while it read text in pictures (3 a minute) and made the search index of
@@ -901,19 +943,19 @@ ended, and the queue counted a running job as holding what it declares (`Job.hol
 - **Telegram's session** (to write, as before: TDLib opens its database once) is held while Telegram is asked: a
   sync closes it when the last chat's downloads and chat refresh end; that chat's offline steps go on after. An
   earlier chat's steps stop after their batch when the next chat's turn begins and run again once the session is
-  closed (*why not let them run beside the next chat:* one runner per chat, each loading its own models onto a card
-  of 4 GB).
+  closed.
 - **`chat:<id>`:** a sync's (and a link capture's) Telegram part writes it; a step of one chat reads it for each
   batch, without waiting: when another run writes the chat, the step leaves its work to that run, whose own steps
   read what it stores.
 - **`index`:** the search index step writes it for as long as it works, without waiting: a second run's leaves the
   passages to the first, which looks for new ones until it ends (a second one embedded the same passages). What it
-  leaves when it ends, the background run does. Searching takes nothing: SQLite gives a reader its snapshot (*why
-  not a read lock for search:* a search would wait behind an index of hours).
-*Why not a longer session hold with the steps elsewhere (a separate job for them):* the user's rule is about the lock,
-and a chat's steps still begin beside its downloads.
+  leaves when it ends, the background run does. Searching takes nothing: SQLite gives a reader its snapshot.
+*Why:* the user's rule is about the lock, and a chat's steps still begin beside its downloads. Rejected: a longer
+session hold with the steps elsewhere (a separate job for them); letting an earlier chat's steps run beside the next
+chat: one runner per chat, each loading its own models onto a card of 4 GB; a read lock for search: a search would wait
+behind an index of hours.
 
-## D149 A faster Timeline, and a bottom line saying what loads (2026-12-20)
+## D149 — A faster Timeline, and a bottom line saying what loads (2026-12-20)
 
 The user: "timeline open is really slow, can we make it faster? also when we're loading something I want some
 signal that content is loading", "a status line in the bottom ... showing what exactly is loading and how much time
@@ -929,9 +971,10 @@ A first visit to chats changed meanwhile still takes seconds (6 to 9 s while the
 `<kept-activity>`, on every page: "⏳ Timeline: older messages… 1.4 s" while loading, then "Timeline: older messages
 · 340 ms · 60 KB", kept until the next; an error stays with its reason. The list's pages, the main page, All chats
 and People report themselves (`track`); polls and background refreshes stay quiet.
-*Why not caching the Timeline's page itself:* new messages and the user's own changes would wait for it to expire.
+*Why:* new messages and the user's own changes would wait for it to expire. Rejected: caching the Timeline's page
+itself.
 
-## D148 Each module's commands go by its own name (2026-12-20)
+## D148 — Each module's commands go by its own name (2026-12-20)
 
 Q165: a module's command group is named after the module, and only it uses that name: `kept ocr read` (was `kept
 steps ocr`), `kept whisper transcribe` (was `kept steps transcribe`), `kept compare folder` (was `kept folder
@@ -939,9 +982,9 @@ compare`), `kept people list | name | merge | hide | show` (new), as `kept teleg
 keeps `kept steps run` (every module's steps at once) and `kept models`. The Read text in pictures and Transcribe
 jobs moved into their modules under the same job names (saved schedules keep working). A test checks every
 module's groups against its name. Several modules sharing one name is the user's to evaluate later.
-*Why not merging module actions into a core group:* the user: "much cleaner" with one name per module.
+*Why:* the user: "much cleaner" with one name per module. Rejected: merging module actions into a core group.
 
-## D147 A chat dragged between the ★ list and Hidden chats (2026-12-20)
+## D147 — A chat dragged between the ★ list and Hidden chats (2026-12-20)
 
 The user: "I want to be able to drag chat into archived and back". The main page's handle now drops on either list:
 a ★ chat dragged into Hidden chats loses its ★ and lands where it is dropped; a hidden one dragged up gets its ★
@@ -949,18 +992,19 @@ back, at its place among the ★. The folded Hidden chats button takes a drop (t
 under the pointer; during a drag it shows even with none hidden. A chat starred but not archived yet stays among
 the ★ (hidden, it would leave the page). `/api/home/order` takes `moved` and `on` with the list's order: the star
 and the place in one transaction.
-*Why not a ★ button on each row again:* the user dragged; D130 left the star to All chats.
+*Why:* the user dragged; D130 left the star to All chats. Rejected: a ★ button on each row again.
 
-## D146 The secret store stays open 24 hours unused, a setting (2026-12-20)
+## D146 — The secret store stays open 24 hours unused, a setting (2026-12-20)
 
 It locked itself after 15 unused minutes, silently: the background run then waited all night for an unlock (the
 user: "without it I could not run it for the night ... otherwise mend job is unusable", Q164). Now `[secrets]
 forget_after_hours` (24; 0: only kept stopping or Lock), on the settings page (Secret store), read again at most once
 a minute, so a change applies without a restart. The store keeps its last use and compares at each check. Every
 change to the store is logged with who asked, the idle lock too (469e335, D124).
-*Why not no limit by default:* a PC left unlocked for days still forgets the key; a night of work fits in 24 hours.
+*Why:* a PC left unlocked for days still forgets the key; a night of work fits in 24 hours. Rejected: no limit by
+default.
 
-## D145 The lean core, first part: items 1 to 12 of the structure analysis (2026-12-20)
+## D145 — The lean core, first part: items 1 to 12 of the structure analysis (2026-12-20)
 
 The user: "remodularizator wrote few recommendations into todo, analyze it and implement". The twelve agreed items
 of 30-TODO's lean core, one commit each, the suite passing after each:
@@ -980,9 +1024,9 @@ of 30-TODO's lean core, one commit each, the suite passing after each:
 Checked on a copy of the real archive, upgraded to schema 38: the main page, the biggest chat's newest page, a
 search, the Timeline, People and Settings draw with no script error; `kept messages get` shows the texts read and
 heard (bug pattern 5). Items 13 to 19 wait for the user's choice (Q165-Q167).
-*Why one commit per item:* each is a small change of its own, as the analysis asked; a regression points at one.
+*Why:* one commit per item: each is a small change of its own, as the analysis asked; a regression points at one.
 
-## D144 People: faces found by YuNet, told apart by SFace, on ONNX Runtime, grouped on this PC (2026-12-20)
+## D144 — People: faces found by YuNet, told apart by SFace, on ONNX Runtime, grouped on this PC (2026-12-20)
 
 The user: "can you identify person faces like Synology does? So I could merge photos into one person or extract",
 "we should use model, not windows one", then Q163 ("approve", "start implementation and testing"). A module of its
@@ -1005,11 +1049,11 @@ own, `kept.extensions.people`, off until the user turns it on (Settings > People
 - **The page:** /people (🧑 People in the menu): people seen in two pictures or more, ticked ones merged; a person's
   faces (its name, Hide, "Not them", Move to a named person), each linking to its message. A face is cut out of its
   picture by CSS, so no crops are stored.
-*Why not the GPU (30-TODO had it):* these models are small; the processor keeps the graphics card for the vision
-and Whisper models, and the CPU build has no CUDA or DirectML to fetch. *Why not InsightFace's stronger models:*
-non-commercial only (Q163). *Why not Windows' FaceDetector:* the user: a model; it gives boxes only, no fingerprint.
+*Why:* these models are small; the processor keeps the graphics card for the vision and Whisper models, and the CPU
+build has no CUDA or DirectML to fetch. Rejected: the GPU (30-TODO had it); InsightFace's stronger models,
+non-commercial only (Q163); Windows' FaceDetector (the user: a model; it gives boxes only, no fingerprint).
 
-## D143 What a component drew, only it writes; pages drawn from data (2026-12-19)
+## D143 — What a component drew, only it writes; pages drawn from data (2026-12-19)
 
 The main page's rows broke when a syncing chat was moved: chat.js rewrote a row's badge inside `<kept-home>` and the
 next render stopped halfway (fde603c, bug pattern 5c). The user: "why it rewrites? isn't it reactive?", then
@@ -1024,10 +1068,10 @@ New components: `<kept-status-bar>`, `<kept-menu>`, `<kept-rail>`, `<kept-chat-h
 `<kept-run-log>`; block editing is `block-edit.js`, started by the list. `?part=rail` answers JSON. Lists whose
 rows move are keyed (`repeat`). chat.js went from 937 lines to 110: page-wide helpers only. Left on the server:
 a message's history and an Instant View, plain pages no script writes into (30-TODO).
-*Why not keep chat.js and guard each write:* two owners of one element is the bug itself; a guard per write
-would be needed again for every new one.
+*Why:* two owners of one element is the bug itself; a guard per write would be needed again for every new one. Rejected:
+keeping chat.js and guarding each write.
 
-## D142 The locked store shows itself: a padlock on the tray icon and in the header (2026-12-19)
+## D142 — The locked store shows itself: a padlock on the tray icon and in the header (2026-12-19)
 
 After an install restarted kept, the background run said "Telegram waits: the secret store is locked" and the tray's
 item was a greyed "Secret store: locked". The user: "I want to be able to unlock via UI, have some kind of lock
@@ -1040,10 +1084,11 @@ icon that user will see, and in the tray".
   /api/vault/open`: exists, open, has a Hello unlock; nothing more), looked at every 10 s while the page is in view.
   A click unlocks with Windows Hello in place; cancelled or refused, it opens the Secrets page. The ☰ menu has a
   row under Secrets that unlocks (🔒) or locks (🔓) the store, as it stands (the user: "put here lock unlock too").
-*Why not unlock at start, unasked:* a Hello prompt popping up at every boot, before the user asked for anything;
-*why not keep the key across restarts:* it would be on disk (D072 keeps it in the agent's memory only).
+*Why:* unlocking at start means a Hello prompt popping up at every boot, before the user asked for anything; a key kept
+across restarts would be on disk (D072 keeps it in the agent's memory only). Rejected: unlocking at start, unasked;
+keeping the key across restarts.
 
-## D141 X posts and likes translated, as tabs beside their text (2026-12-19)
+## D141 — X posts and likes translated, as tabs beside their text (2026-12-19)
 
 "I want translation for this, twitter definitely supports it" (a German liked post), Q161: "every non-ru post like
 should get one". FxEmbed's post API takes the target language (`/2/status/{id}?lang=ru`, docs.fxembed.com, read
@@ -1059,10 +1104,11 @@ translation when X has one, else FxEmbed's translation service (checked live on 
   (1.5 s over the archive's 133,000 X items; the pipeline asks after every post).
 - **Shown:** tabs over the post's text, "Original" open, one per language, the tip saying from which language and
   by whom. The translation joins the word index (the X module's `captions` column), so a Russian search finds it.
-*Why not a Translate button only:* the user chose every post; *why not Telegram's preview of FxEmbed's `/ru`
-page* (D040, for linked posts): a Telegram request per post, on the user's account, for 30,000 posts.
+*Why:* the user chose every post; Telegram's preview of FxEmbed's `/ru` page (D040, for linked posts) costs a Telegram
+request per post, on the user's account, for 30,000 posts. Rejected: a Translate button only; Telegram's preview of
+FxEmbed's `/ru` page.
 
-## D140 Faster pages while the background run writes (2026-12-19)
+## D140 — Faster pages while the background run writes (2026-12-19)
 
 "Can we make the UI even faster?" Measured on the user's archive (197,000 messages) while the background run
 downloaded: the Timeline's first page 8.4 s cold, 2.2 s warm; the main page 0.4 to 2 s for its frame and 0.6 to 2 s
@@ -1074,17 +1120,18 @@ for its list. Four causes, four changes:
 - **The chat list's numbers** (`archived_chats`, 0.38 s) were never kept: now from the status's held aggregates.
 - **A chat's state looked at twice per request** (16 ms each, a dozen chats a Timeline page), and its stored
   files listed anew (26 ms): once per request, and the files with the chat's other derived results.
-*Why not a background cache filler:* a thread recounting for pages nobody opens; the counts are kept where asked.
+*Why:* a background cache filler is a thread recounting for pages nobody opens; the counts are kept where asked.
+Rejected: a background cache filler.
 
-## D139 The Timeline has the date rail too (2026-12-18)
+## D139 — The Timeline has the date rail too (2026-12-18)
 
 "Where's the time machine on the global timeline?" The chat page's rail, over every chat the Timeline shows (the
 chats without a star left out with them): its ticks count every chat's messages and files per period, a tick opens
 the Timeline at that period's first message (`after=<second before>_<max>_<max>`, a place before every message of
-that second). Dragging and clicking work as on a chat's page. *Why not a date picker:* one way to move through time
-on every page.
+that second). Dragging and clicking work as on a chat's page.
+*Why:* one way to move through time on every page. Rejected: a date picker.
 
-## D138 Liked X posts previewed: FxEmbed's answer, the files from X (2026-12-18)
+## D138 — Liked X posts previewed: FxEmbed's answer, the files from X (2026-12-18)
 
 Q127's plan, built (Q156: "everything, videos too"; Q157: "try X and allow FX in configuration"). Two
 background steps of the X module (network: low power, D132; paced by its limits, one request at a time; a
@@ -1101,11 +1148,11 @@ whose syncs now take Telegram's chats only. Settings: *Previews of liked X posts
 (off). The stored files go through text in pictures, transcripts and the search index like any other. FxEmbed's
 answer shape read in its documentation (docs.fxembed.com, 2026-12-18): `{code, status}`, `status` a post
 (`author.name`, `screen_name`, `media.photos[]` `url`/`width`/`height`, `media.videos[]` with `formats[]`
-`container`/`bitrate`/`url`, `filesize`) or a tombstone (`type: tombstone`, `reason`). *Why not Telegram's link
-preview first:* 70,000 requests on the user's Telegram account; *why not FxEmbed's copy first:* the user chose
-X first.
+`container`/`bitrate`/`url`, `filesize`) or a tombstone (`type: tombstone`, `reason`).
+*Why:* Telegram's link preview first means 70,000 requests on the user's Telegram account; the user chose X first.
+Rejected: Telegram's link preview first; FxEmbed's copy first.
 
-## D137 Remove kept from this PC (2026-12-18)
+## D137 — Remove kept from this PC (2026-12-18)
 
 The guide installs kept with shortcuts (D128); removing it took deleting them by hand. Settings ends with
 *Remove kept from this PC* (the installed app only): it says what goes (the program folder, the Start-menu and
@@ -1114,33 +1161,33 @@ again by a later install), and waits for a tick. Then serve ends (its jobs stop 
 left in the temp folder waits for it, deletes the program folder (retried while its key agent and jobs end)
 and the shortcuts, then itself. Refused unless the folder is a kept program folder (kept.exe, app), or when
 it holds the data. The script calls Windows' `find.exe` by its path: Git's `find` on the PATH never matched,
-so nothing waited (caught by the test that runs the script). *Why not delete the data too:* the archive
-cannot be made again; the user deletes that folder knowingly.
+so nothing waited (caught by the test that runs the script).
+*Why:* the archive cannot be made again; the user deletes that folder knowingly. Rejected: deleting the data too.
 
-## D136 A cheap look before the full count (2026-12-18)
+## D136 — A cheap look before the full count (2026-12-18)
 
 D134's look for work every minute ran the full count of what the archive lacks (doctor.check: 15 to 40 s at low
 priority on the user's archive) each time: an idle kept counted half the time. Now the scheduler first takes a
 fingerprint in a few quick queries (the level and the background settings, the secret store open, how many
 chats are due for new messages, the newest message, the files by state, the newest link capture); unchanged
 since the last background run, which ended by itself, means nothing new to find, and no run starts. A run
-stopped or failed, an unlock, or any change in the fingerprint lets the next look run in full. *Why not count
-less often:* the user wants a minute's cadence; *why not keep a running count:* every writer would have to
-update it, the fingerprint needs no one's help.
+stopped or failed, an unlock, or any change in the fingerprint lets the next look run in full.
+*Why:* the user wants a minute's cadence; with a running count every writer would have to update it, while the
+fingerprint needs no one's help. Rejected: counting less often; keeping a running count.
 
-## D135 The offline steps beside Telegram's passes, from the top chat (2026-12-18)
+## D135 — The offline steps beside Telegram's passes, from the top chat (2026-12-18)
 
-The user switched to Full power while the background run was in its links pass and the models did not start:
-D133 ran the offline steps after all three passes (hours, with 24 GB to download), and each chat's sync ran its
-own steps inline (the messages pass even embedded the whole archive's texts in its first chat). Now the
+The user switched to Full power while the background run was in its links pass and the models did not start. Now the
 background run's syncs run no step (`sync_chat(with_steps=False)`); the run itself runs the offline steps
 beside its Telegram passes (they share nothing with Telegram), a round on what is there, then again every
 minute while the passes go on (new files, or Full power chosen meanwhile: the models start within a minute), and
 a last round when they end; Stop ends it at once. Each step's work goes in the main page's order ("the LLM
 track should also start from the top chat"): a step says each item's chat (`chat_of`), a file counting under
 the highest of its chats. A sync the user starts still runs its own chat's steps beside its downloads.
+*Why:* D133 ran the offline steps after all three passes (hours, with 24 GB to download), and each chat's sync ran its
+own steps inline (the messages pass even embedded the whole archive's texts in its first chat).
 
-## D134 Two cadences: can it run every minute, new messages every hour (2026-12-18)
+## D134 — Two cadences: can it run every minute, new messages every hour (2026-12-18)
 
 The user: "there's two different cadences: re-check for messages and re-check if you can run; for downloading
 new messages you check 1 hour, for can you run a job 1 minute", "both configurable", "if something is running
@@ -1149,8 +1196,9 @@ the next starts this long after it ended (was a fixed 30 minutes), only when not
 user started, *Start after* (5) still applies. *New messages: check each chat every* (`sync_every_hours`, 1;
 was 6). An unlock of the secret store starts the run at once (its Telegram part waited for it). Each look
 counts what the archive lacks (15 to 40 s at low priority on the user's archive): the setting says so.
+*Why:* not recorded.
 
-## D133 The background mend: messages, then links, then downloads, each over every chat (2026-12-18)
+## D133 — The background mend: messages, then links, then downloads, each over every chat (2026-12-18)
 
 The user: "each job should also prioritize: getting messages should be higher priority than downloading
 videos", "messages > links > downloads", "in background mend I want all chats download messages, then check
@@ -1159,10 +1207,10 @@ the main screen". The mend's Telegram part is three passes in one session: every
 not checked for a while, synced without its files and links; then every chat with links never asked about
 (their files left for later); then every chat with files to fetch. Each pass in the main page's order (D130),
 then the most to do first; the second and third passes are planned again after the ones before them (new
-messages bring links and files). Then the offline steps, as the power level allows (D132). *Why not one chat
-at a time (as before):* a big chat's videos held up every other chat's new messages for hours.
+messages bring links and files). Then the offline steps, as the power level allows (D132).
+*Why:* a big chat's videos held up every other chat's new messages for hours. Rejected: one chat at a time (as before).
 
-## D132 Three power levels: Off, Low power, Full power; every job and step marked (2026-12-18)
+## D132 — Three power levels: Off, Low power, Full power; every job and step marked (2026-12-18)
 
 The user: "three levels of background jobs both in tray and on the site: disabled, low power consumption, high
 power consumption", "you should mark all jobs with power consumption level" (Q153: the split below; Q154:
@@ -1176,10 +1224,11 @@ high part after a low one). Every step too: reading pictures, transcribing and t
 change reaches a run going now, and says so once in its log); a job that is only high waits in the queue, and
 one running is paused as D131's are. The jobs the user starts follow the level too, unless *Jobs you start
 follow the power level* is off (`background.own_jobs`). The Jobs page marks each job (⚡ / ⚡⚡) and says why a
-queued one waits. *Why steps, not only jobs:* a sync's reading of what arrived is the heavy part, and the
-user's split keeps the sync itself going at Low power.
+queued one waits.
+*Why:* steps: a sync's reading of what arrived is the heavy part, and the user's split keeps the sync itself going at
+Low power. Rejected: only jobs.
 
-## D131 Background work off pauses every job (2026-12-18)
+## D131 — Background work off pauses every job (2026-12-18)
 
 Q151: the user unticked the background run in the tray and found a sync and llama still running (a job queued
 from the page, not the mend): "you should pause processes", choosing "background off pauses all". The
@@ -1187,11 +1236,11 @@ switch (`background.enabled`, now *Background work*) is the pause: off, serve's 
 it started as Stop would (its log says it was paused) and puts it back at the front of the queue with the same
 values (the background run itself is not queued: it restarts by itself); the queue and the schedules hold, and a
 job started from a page joins the queue, saying it is paused. On again: the queue runs in order, the paused jobs
-first, each continuing where it stopped. A command typed in a terminal is not paused. *Why not freezing the
-processes:* a frozen llama keeps its 3.5 GB on the graphics card, and Telegram drops a frozen connection; *why
-not a separate Pause button:* the user chose the one switch.
+first, each continuing where it stopped. A command typed in a terminal is not paused.
+*Why:* a frozen llama keeps its 3.5 GB on the graphics card, and Telegram drops a frozen connection; the user chose the
+one switch. Rejected: freezing the processes; a separate Pause button.
 
-## D129 A Windows Hello step in the guide, also when a key is there (2026-12-18)
+## D129 — A Windows Hello step in the guide, also when a key is there (2026-12-18)
 
 The user: "have a step for windows hello or whatever is instead even if we have it", "just say we detected
 a [key]", "do you want to recreate it or use it". A step before the lock says what this PC has: Windows Hello
@@ -1200,8 +1249,9 @@ or **kept's key found from an earlier install**: *Use it* (recommended: an earli
 *Recreate it* (the key deleted, so the lock makes a new one; an earlier kept's lock then opens with its recovery
 key only, so the button waits for a tick saying the user has that key or does not need it). Refused once this
 kept's own lock exists. What Windows says is asked once per serve, never with a prompt.
+*Why:* not recorded.
 
-## D128 The guide installs kept: a program folder, Start menu and desktop shortcuts (2026-12-18)
+## D128 — The guide installs kept: a program folder, Start menu and desktop shortcuts (2026-12-18)
 
 The user: "have a step to install start menu, desktop link and choose of the folder during guide" (Q146: both
 folders; Q147: right after Welcome). A new step, *Install on this PC*: the program folder (default
@@ -1212,10 +1262,10 @@ and a desktop one. Install copies the unzipped program there (an older kept ther
 and the page reloads itself when kept answers. The folder you unzipped can then be deleted. *Where your archive
 lives* lets a fresh install choose the archive's folder there (Browse..., *Use this folder*): the move is noted
 and kept restarts the same way, moving the still-empty data as it starts; once the lock exists, Settings does it.
-*Why right after Welcome:* a restart then interrupts nothing (no store unlocked, no download). *Why kept copies
-itself, not an installer (MSI):* no tool to add (CLAUDE.md), and the zip stays the one thing to download.
+*Why:* right after Welcome: a restart then interrupts nothing (no store unlocked, no download). kept copies itself: no
+tool to add (CLAUDE.md), and the zip stays the one thing to download. Rejected: an installer (MSI).
 
-## D127 Stopping serve stops its jobs, after a grace period (2026-12-18)
+## D127 — Stopping serve stops its jobs, after a grace period (2026-12-18)
 
 Q136, answered "b with some graceful period": twice the user stopped serve and found its jobs still running
 (a sync, llama-embedding, a model download). When serve stops (the tray's Stop serve, Ctrl+C), each run it
@@ -1223,10 +1273,11 @@ started (the page, a schedule, the background run, a queued job it dispatched: `
 stop as the Jobs page's Stop does (its log says kept was stopped); serve waits up to 30 s (`GRACE_SECONDS`), then
 ends what still runs by force with its children (`taskkill /T`), recording the run as ended by force. Queued jobs
 stay queued for the next start. A run typed in a terminal is the user's, so it goes on. The jobs stop before the key
-agent, which a stopping job may still ask. *Why not (a), the jobs going on:* the user expects Stop to leave
-nothing running; *why not (c), the tray asking:* the user chose (b).
+agent, which a stopping job may still ask.
+*Why:* the user expects Stop to leave nothing running, and chose (b). Rejected: (a), the jobs going on; (c), the tray
+asking.
 
-## D126 The setup guide, from a fresh install (2026-12-18)
+## D126 — The setup guide, from a fresh install (2026-12-18)
 
 The user ran a full install from nothing (the data folder renamed aside) and found what the guide got wrong:
 - **Connected means signed in.** The guide ticked Connect Telegram once TDLib's files existed, which a login
@@ -1248,8 +1299,9 @@ The user ran a full install from nothing (the data folder renamed aside) and fou
   telegram app here and click send").
 - **Every action is logged** (each POST, however fast; the user: "you should log important actions no matter
   if it's less than 100ms"); reads stay at TRACE unless slow.
+*Why:* not recorded.
 
-## D125 The program is one zip: app\kept.zip (2026-12-18)
+## D125 — The program is one zip: app\kept.zip (2026-12-18)
 
 The user: "compile and zip a module" (Q143, Q144). The app's `app\` holds one file, `kept.zip`, instead of 973
 (121 modules, the viewer's ~850 web files). Python imports kept from it (`python314._pth` names it), as it does its
@@ -1259,15 +1311,17 @@ own library from `python314.zip`:
   *unchecked-hash* (PEP 552): no timestamp, loaded without checking the source; the zip's entries sorted and
   stamped with the commit's time, so it keeps D124's same bytes.
 - **The source goes in too** (Q144): a traceback in a log or a bug report shows the line that failed, and anyone
-  can read what runs. 0.42 MB of a 64 MB release. *Why not .pyc alone:* it saves almost nothing and loses both.
+  can read what runs. 0.42 MB of a 64 MB release.
 - **Everything in it** (Q143): `build.json`, the viewer's and the extensions' web files, read through
   `importlib.resources` (`config.package_file`, `registry.static_dir`); static files are found by their name parts,
-  never stepping out of their folder. *Why not the web files loose beside it:* one file is the whole program.
+  never stepping out of their folder.
 - `config.ARCHIVE` is the zip (None in the source tree); the program's folder is the zip's folder's parent. The
   viewer's cache stamp is the zip's time. The build ends with a smoke check: the app's Python runs kept from the
   zip, reads a file inside it, and shows a source line in a traceback.
+*Why:* one file is the whole program. Rejected: .pyc alone, which saves almost nothing and loses both (the line that
+failed in a traceback, and reading what runs); the web files loose beside it.
 
-## D124 A release builds again to the same bytes (2026-12-18)
+## D124 — A release builds again to the same bytes (2026-12-18)
 
 The user: "release should be binary reproducible, with the same hash from the specific tag". Building a release's
 tag again, from nothing, makes a zip with the published SHA-256. Three layers:
@@ -1296,21 +1350,22 @@ Vulkan shaders were not only different but could be wrong. vcpkg's glslang is bu
 (`scripts/ports/glslang`, an overlay port), which makes every such read 0.0, as the correct build had it.
 **Proven (2026-12-18, the third night build):** a new clone of ac7c8ba in another folder, built from nothing, made
 the same zip as this checkout's build, SHA-256 fd00e9cc…78bf, every test passing in both.
-*Why a fixed drive:* not the compiler's undocumented path trimming (`/d1trimfile`), which vcpkg's and CMake's builds
-would each need passed through; a drive letter maps every tool's paths at once.
+*Why:* a fixed drive: a drive letter maps every tool's paths at once. Rejected: the compiler's undocumented path
+trimming (`/d1trimfile`), which vcpkg's and CMake's builds would each need passed through.
 
-## D123 Check for a newer kept, when asked (2026-12-18)
+## D123 — Check for a newer kept, when asked (2026-12-18)
 
 The user: "a button check version to check github and propose update, could be a separate command". The Status page
 shows this kept's build and a *Check for updates* button; `kept version check` does the same. It asks GitHub's API
 for the newest published release of theaspect/kept (drafts and pre-releases are not "latest"), compares the tags by
 Semantic Versioning, and proposes the update: what changed (the release's description), the
 `kept-<version>-<commit>-win64.zip` to download, how to put it in place. A failure is said in words (GitHub's hourly
-limit, no network). *Why only on request:* not a check at every start: nothing leaves the PC unasked, and the
-request tells GitHub this PC's address. *Why not installing it:* replacing the running program needs it stopped
-first; downloading and swapping folders could come later.
+limit, no network).
+*Why:* only on request: nothing leaves the PC unasked, and the request tells GitHub this PC's address. Not installing
+it: replacing the running program needs it stopped first; downloading and swapping folders could come later. Rejected: a
+check at every start; installing it.
 
-## D122 The name is lowercase: kept (2026-12-18)
+## D122 — The name is lowercase: kept (2026-12-18)
 
 The user: "i propose to have lowercase kept everywhere". Every place the name is written says "kept": the pages and
 the tray, messages and logs, the docs and specs (not the decision and question logs, which quote), the files
@@ -1320,37 +1375,40 @@ paths ignore case, so the data and the program stay where they are: nothing move
 recognized by its old heading ("Kept's data"). Not changed: the Windows Hello key's name (`telegram-sync.vault.v1`,
 never "Kept"), a passkey's site (only its display name said "Kept"). On Linux, where case matters, the data folder
 would be `~/.local/share/kept`; there is no install there to move.
+*Why:* not recorded.
 
-## D121 The first release is 1.0.0; the zip names its commit (2026-12-18)
+## D121 — The first release is 1.0.0; the zip names its commit (2026-12-18)
 
 The user (Q141): "let's have 1.0.0-hash-win64 [...] you should propose version number yourself", "using semantic
-version". The first public release is **1.0.0**: the archive's formats, commands and settings are what users will
-upgrade from, which SemVer's 1.0.0 says. The commit stays build metadata (`1.0.0+20261218.<commit>`, `kept version`),
-not a pre-release (`1.0.0-<commit>` would rank below 1.0.0); only the zip's name spells it:
-`Kept-1.0.0-<commit>-win64.zip` (`-dirty` when built from uncommitted changes), since a GitHub asset name cannot hold
-`+`. From here Claude proposes each release's number by the rules of 70-RELEASES (PATCH fixes, MINOR features and
+version". The first public release is **1.0.0**. The commit stays build metadata (`1.0.0+20261218.<commit>`, `kept
+version`); only the zip's name spells it: `Kept-1.0.0-<commit>-win64.zip` (`-dirty` when built from uncommitted
+changes). From here Claude proposes each release's number by the rules of 70-RELEASES (PATCH fixes, MINOR features and
 forward-only data changes, MAJOR a dropped upgrade path or a broken command or setting). The transitional modules
 written before it (schema 33 to 35) stay: the installed archive still needs them.
+*Why:* the archive's formats, commands and settings are what users will upgrade from, which SemVer's 1.0.0 says; only
+the zip's name spells the commit, since a GitHub asset name cannot hold `+`. Rejected: the commit as a pre-release,
+since `1.0.0-<commit>` would rank below 1.0.0.
 
-## D120 Chats hidden from the home page (2026-12-18)
+## D120 — Chats hidden from the home page (2026-12-18)
 
 The user: "hide or archive irrelevant chats so it will be hidden from main screen but still be accessible somehow and
 appear in search", "something like eye icon". A chat setting `hidden` (D080's overlay, so it survives a rebuild):
 the eye on a home row hides it (the covered eyes on a hidden one bring it back); hidden chats are listed folded under
 "Hidden chats (N)" at the end of the home page, marked "hidden" on All chats, and stay in search and in the Timeline,
-whose header link leaves them out (`/all?hidden=0`, Q139). *Why a setting:* not Telegram's own archive folder (a
-chat archived there is still one you follow, and Kept does not write to Telegram); not removal (the messages stay).
+whose header link leaves them out (`/all?hidden=0`, Q139).
+*Why:* a chat archived in Telegram's own archive folder is still one you follow, and Kept does not write to Telegram;
+with a setting, the messages stay. Rejected: Telegram's own archive folder; removal.
 
-## D119 Every source read, heard and indexed as Telegram is (2026-12-18)
+## D119 — Every source read, heard and indexed as Telegram is (2026-12-18)
 
 The user: "all sources should be ocred transcribed and indexed". An X import (D115) wrote the word index itself, and
 the meaning index covers every chat, but its pictures, videos and voice reached OCR and Whisper only through the
 background run. `kept x import` now runs every offline step for the X chats when it ends (`steps.work` with their
 titles), as a sync does for the chat it syncs; `--no-steps` leaves them to later. A new source does the same.
-*Why after the import:* not beside it as a sync's steps are (woken by each stored file): the import stores files
-from a zip in minutes, the steps take hours, and running them once at the end needs no producer wiring.
+*Why:* after the import: the import stores files from a zip in minutes, the steps take hours, and running them once at
+the end needs no producer wiring. Rejected: beside it as a sync's steps are (woken by each stored file).
 
-## D118 One registry of limits (2026-12-17)
+## D118 — One registry of limits (2026-12-17)
 
 The user: "we need some kind of semaphore registration so jobs or actions will limit themselves". `core/limits.py`
 is the one registry of the named resources Kept's work shares (Q134, Q135):
@@ -1361,8 +1419,7 @@ is the one registry of the named resources Kept's work shares (Q134, Q135):
 - **Taken where the resource is used:** opening Telegram's session takes `source:telegram` until it is closed,
   whoever opens it (a job, a command in a terminal, the background run, the mirror Test); the Secrets page's login
   takes it for its length. `jobs.HELD_HERE` and the busy checks written again in weblogin.py and mirror_check.py
-  are gone. *Why at the resource:* not each caller declaring what it takes (a route's `takes=`, planned first): a
-  caller that forgets would open TDLib's database twice, which a declaration cannot prevent.
+  are gone.
 - **Across processes:** a record (`rebuildable/limits.json`, under a lock file shared with the GPU record's code,
   `core/filelock.py`), counted with the running jobs that declare the name (`Job.holds`), each holder once, a job's
   own run never against itself. A job is queued while its names are full, whoever holds them (a command typed in a
@@ -1375,8 +1432,10 @@ is the one registry of the named resources Kept's work shares (Q134, Q135):
   paces requests inside a session, it admits no holder). The steps' semaphores inside one process
   (pipeline.Resources) are sized by the registry (`sized()`). `kept jobs turns` lists the record's holders and
   waiters beside the cards'.
+*Why:* taken at the resource, since a caller that forgets would open TDLib's database twice, which a declaration cannot
+prevent. Rejected: each caller declaring what it takes (a route's `takes=`, planned first).
 
-## D117 Articles kept whole (2026-12-17)
+## D117 — Articles kept whole (2026-12-17)
 
 The user: "links to telegra.ph sites, we should download it as whole too; it's backup copies of some articles". An
 article site (settings `links.articles`, telegra.ph by default) is kept whole: every link to one of its pages (not
@@ -1384,7 +1443,8 @@ its files, `telegra.ph/file/...`, which are pictures) gets Telegram's Instant Vi
 whatever the message shows (a caption, a preview turned off, a second link). Telegram's copy only (Q132).
 - **An article shared twice** is asked once; the second message gets a copy of the capture (detail "the same page as
   capture N") so its card links it too, its files found in the archive by Telegram's permanent id (not downloaded
-  again). *Why:* not a lookup by address on every card; the card stays one message's captures. Every Instant View
+  again).
+*Why:* not a lookup by address on every card; the card stays one message's captures. Every Instant View
   benefits, not only articles.
 - **The doctor** counts a message whose article link has no Instant View of its own as "links never asked about",
   so the links job fills the gaps of the earlier code (found 2026-12-17: 7 articles asked about by no capture).
@@ -1395,7 +1455,7 @@ whatever the message shows (a caption, a preview turned off, a second link). Tel
   hash), so a periodic look by the mend stays possible (30-TODO).
 - The button is a generic `<kept-job-button>` (any job with fixed values).
 
-## D116 A folder compared with the archive, as an extension (2026-12-17)
+## D116 — A folder compared with the archive, as an extension (2026-12-17)
 
 The user: "I put you a folder on this machine and you check by hash codes if there are duplicates" (Q128-Q131).
 `kept folder compare PATH` and the page /compare compare a folder with the archive and with itself: each file is
@@ -1409,13 +1469,14 @@ Hashes are kept by path, size and time (`folder_files`, derived): a second look 
 - **An extension, not the core** (the user: "it looks like an extension that we could keep separately, same as the
   mend job"): it lives in `src/kept/extensions/compare/` with its manifest; the core gained what any such module
   needs: a manifest's `jobs` (added to the Jobs table), `pages` (a page and its header link, drawn as the module's
-  component) and `static` (its browser files at `/static/modules/<name>/`). The core names none of it. *Why:* not a
+  component) and `static` (its browser files at `/static/modules/<name>/`). The core names none of it.
+*Why:* not a
   route and a page written into viewer.py, which every further tool of this kind would grow.
 - *Why the EXIF thumbnail:* not decoding each picture (a pure-Python JPEG decoder runs seconds a file) nor a
   dependency (Pillow; the Python side stays on the standard library). A JPEG without one is compared by its bytes
   alone.
 
-## D115 X data exports: the second source (2026-12-17)
+## D115 — X data exports: the second source (2026-12-17)
 
 D060 step 5. An X export (Settings → Your account → Download an archive of your data: a ZIP of `data/*.js`, each
 `window.YTD… = [ … ]`, and media folders) is imported beside the Telegram chats (Q124-Q127): the account's posts,
@@ -1447,7 +1508,7 @@ conversations in 2 min 23 s without media; every item drawn; the same export aga
 search, tags and the Timeline would each need a second path); X's ids as message ids (the browser would round them);
 the order of imports deciding the latest version (an old export brought in last would undo every edit since).
 
-## D114 No MCP server: the command line is the assistants' way in (2026-12-17)
+## D114 — No MCP server: the command line is the assistants' way in (2026-12-17)
 
 The user: "you can drop MCP for now, CLI should be enough, record that there was MCP and how it was implemented".
 `kept mcp`, `src/kept/assistants/`, its settings (`[mcp]`, the settings page's *AI assistants*), the per-chat
@@ -1460,7 +1521,7 @@ an `[mcp]` section and the page's `mcp.*` changes are ignored, the chat setting 
 keep in step, not two. Rejected: keeping MCP on top of the command line's reader (a second surface nobody asked to
 keep).
 
-## D113 What the viewer computes again only when its data changed (2026-12-17)
+## D113 — What the viewer computes again only when its data changed (2026-12-17)
 
 The user: "the lists blazingly fast". Measured first on the real archive (Saved Messages: 28,600 messages, 12,303
 pictures with fingerprints): the status poll every page makes every 3 s took 0.2 to 0.6 s, recounting tables that
@@ -1476,7 +1537,7 @@ finding pictures that look alike. Now:
 viewer's results depend on settings and on the user's own blocks too; a cache checked against its inputs stays
 right without the writers knowing about it).
 
-## D112 Telegram's raw store is Telegram's (2026-12-17)
+## D112 — Telegram's raw store is Telegram's (2026-12-17)
 
 What made `store/versions.py` read TDLib's JSON moved to `sources/telegram/raw_messages.py`: recording a TDLib
 message as a version (its canonical form, content hash, state, placeholders for self-destructing messages, sender)
@@ -1488,7 +1549,7 @@ Telegram's package: the archive's raw tables, the assistants (to be removed), th
 *Why:* D060: only the adapter knows its raw format; the raw layer is the adapter's. Rejected: a generic raw store
 taking any source's records (each source decides what counts as a new version of its own data).
 
-## D111 Stable ids, and the user's overlay keyed by them (2026-12-17)
+## D111 — Stable ids, and the user's overlay keyed by them (2026-12-17)
 
 D060 steps 3 and 4. The archive (backed up, never rebuilt) holds a registry: `sources` (one per account: Telegram's
 is noted by the account's own id, its Saved Messages chat id), `registry_containers` (source, external id ->
@@ -1507,7 +1568,7 @@ source or a second Telegram account cannot collide with them. Rejected: moving e
 (the order, paging and grouping logic all assume the source's order, which the views keep); ordering by time
 (same-second messages would swap, undated pictures would have no place).
 
-## D110 Every wait for a lock has an end and a varied pause (2026-12-17)
+## D110 — Every wait for a lock has an end and a varied pause (2026-12-17)
 
 The user: "make sure all the locks are timed, with a variable delay between retries". A wait for something another
 thread or process holds looks again after a pause from `core/waiting.jittered` (the pause, give or take half of it)
@@ -1529,7 +1590,7 @@ progress (2026-12-17).
 that look on the same beat keep colliding. Rejected: a timeout on every `with lock:`, including the in-memory
 guards (noise around code that cannot block).
 
-## D109 The messages' facts are the stored neutral item row (2026-12-16)
+## D109 — The messages' facts are the stored neutral item row (2026-12-16)
 
 The user: "migrate". D060's step 1, without a new table: `message_facts` (derived.sqlite) is each message's
 neutral row, made from its Item (D108), never from a source's JSON: `time`, `kind` (text, photo, video, round,
@@ -1548,7 +1609,7 @@ requests. Stable item ids and the overlay re-keyed to them are D060's steps 3 an
 them the neutral layer without a second table to keep in step. Rejected: a new `items` table beside them (two rows
 per message, rebuilt together).
 
-## D108 The core reads messages as Items before the neutral tables exist (2026-12-16)
+## D108 — The core reads messages as Items before the neutral tables exist (2026-12-16)
 
 D060's order put the neutral tables first and the consumers after. The consumers move first: `store/items.py` holds
 the core's view of a message, an `Item` (time, edit time, kind, text, link preview title, album, `Reply`,
@@ -1560,19 +1621,20 @@ consumers do not change. A test lists the files outside Telegram's package still
 *Why:* each consumer moved is a step that keeps the archive working, without first a migration and a rebuild over
 every message. Rejected: the tables first (nothing gains until every consumer is moved anyway).
 
-## D107 Forwards one by one join as an automatic group (2026-12-16)
+## D107 — Forwards one by one join as an automatic group (2026-12-16)
 
 "Perfectly mergeable going one by one" (two forwards of one person's posts, a minute apart). Neighbouring messages
 join an automatic group (dashed, ✂ breaks it, a break is kept forever: D010) also when the same sender forwarded them
 from the same origin (person, chat or channel, a channel's signing author apart since D109; a hidden sender by name), within `[duplicates]
 forwards_within_minutes` (5, Q11's gap; 0: never) of each other both when forwarded and when first posted. The rule
 judges each boundary, so a chain goes on as long as each next forward is close; another message (one's own words
-after the forwards) ends it. The group says "forwarded one by one, 23:44–23:45 · same sender, same source". *Why:*
+after the forwards) ends it. The group says "forwarded one by one, 23:44–23:45 · same sender, same source".
+*Why:*
 the forward-in-one-action rule (same second) missed messages forwarded singly; the spec's "same source and close
 original times" signal was never built. Rejected: the time gap alone (REQUIREMENTS: weak alone; unrelated messages
 would join), only proposing (D010: rules propose by showing joined, the user breaks).
 
-## D106 The archive mends itself in the background (2026-12-16)
+## D106 — The archive mends itself in the background (2026-12-16)
 
 "If you start the app you know what's pending; work in low priority in the background over pending tasks" (Q121: "a,
 make it configurable, so ideally the database heals itself over time"; then "if you have nothing pending you can start
@@ -1587,12 +1649,13 @@ a page change; off also stops a run going now).
 Telegram only while serve's key agent holds the secret store open: a background run never asks for Windows Hello (it
 says Telegram's part waits). It yields (Job.yields): any job needing what it holds (Telegram's session), from the page,
 a schedule, the queue or the command line, asks it to stop and starts once it has (it ends within seconds, D089); it
-comes back when Kept is idle again, going on from what it kept. *Why:* the user should not have to start syncs and
+comes back when Kept is idle again, going on from what it kept.
+*Why:* the user should not have to start syncs and
 fixes for an archive to become whole; a run the user starts must never wait behind one they did not. Rejected: a
 schedule per chat (the user would set up what Kept can work out), background work beside the user's own (one process
 may hold TDLib's database).
 
-## D105 The word index knows where each text came from: `seen:` (2026-12-16)
+## D105 — The word index knows where each text came from: `seen:` (2026-12-16)
 
 "To search in OCR or in transcripts" (Q119: `seen:`). The word index (FTS5) has a column per kind of text: `text`
 (the message's own text, caption and link preview), then one per module adding text to messages, named by the type it
@@ -1601,21 +1664,23 @@ module); Telegram's own transcript of a voice message counts as a transcript. `c
 in text read in pictures; `seen:speech` is `seen:transcript`; several `seen:` widen, `-seen:ocr` leaves one out; a
 `seen:` without words is said to be a mistake. Every result says where its words were found ("in its text, what is
 said"), in the viewer and to the assistants (`words_found_in`). An index made with other columns (an older build's one
-column, a module added or removed) is made again on the next start (archive._ensure_search_columns). *Why:* a word read
+column, a module added or removed) is made again on the next start (archive._ensure_search_columns).
+*Why:* a word read
 wrong in a picture or misheard can now be told from one written. Rejected: prefixes on the words (`ocr:cats`), one
 filter per kind of text, and none for leaving one out.
 
-## D104 Files by kind and type in the search (2026-12-16)
+## D104 — Files by kind and type in the search (2026-12-16)
 
 The user asked "do you have file type?" (Q120: "both"). `has:document`, `has:audio` and `has:file` (any file) join
 `has:video`, `has:photo` and `has:voice` (which worked but was not in the list), as tags in the sidebar too; a kind
 counts a file of the message or of its link previews. `type:pdf` (or `type:.pdf`) finds messages with a file of that
 type: a stored file by its extension, any file by its MIME type (Telegram gives every one; MIME_OF maps the extensions
 whose type is named otherwise: mp3 is audio/mpeg, docx is wordprocessingml). Telegram's file names are not in the
-files table, so a type is not matched by name. *Why:* the archive kept the type of every file; only the search could
+files table, so a type is not matched by name.
+*Why:* the archive kept the type of every file; only the search could
 not ask for it. Rejected: `has:` kinds only (no way to ask for PDFs).
 
-## D103 A sync downloads its files while it reads its messages (2026-12-16)
+## D103 — A sync downloads its files while it reads its messages (2026-12-16)
 
 The Saved Messages sync read for an hour and a half (its history not wholly archived) while 8,444 files (9.8 GB)
 waited for the reading to end; an interrupted run downloaded none of them. The user: "probably it makes sense to run
@@ -1630,11 +1695,12 @@ any (the user: "will it break file ids? we don't want to try incorrect files"): 
 gave for the file (the reading's, a renewal's), else looks it up again by its permanent remote id (getRemoteFile,
 offline), else, with the old id, asks a small first part (64 KB) and checks it is the file before the rest; a wrong
 file was never kept (its unique id is checked), now it is not fetched either. An
-error in the downloads ends the sync after its reading. *Why:* the download and the reading use different limits
+error in the downloads ends the sync after its reading.
+*Why:* the download and the reading use different limits
 (bytes, requests), so neither needs to wait for the other. Rejected: downloading the pending files first, then reading
 (new messages would wait hours behind 9.8 GB).
 
-## D102 Two jobs writing at once wait for each other; the GPU's shortest work first (2026-12-16)
+## D102 — Two jobs writing at once wait for each other; the GPU's shortest work first (2026-12-16)
 
 The Saved Messages sync died with "database is locked" (run 17): its page's transaction, deferred, had written the
 archive and read derived.sqlite (the text read in pictures), then the offline steps' OCR committed to derived, and the
@@ -1645,11 +1711,12 @@ transaction) and every wait is logged ("archive locked by another job's write: .
 3.5 s"); the sync's records, link captures and kept downloads, and the runner's keeps, go through it. The user:
 "looks like you need retries and log contention". And the GPU queue (D089) serves the shortest pending work first
 (each step asks with its pending items times its pace, measured in the run or its default), ties first come, first
-served: "transcripts much faster and could go first". *Why:* a sync must not die because the offline steps write;
+served: "transcripts much faster and could go first".
+*Why:* a sync must not die because the offline steps write;
 hours of OCR must not hold minutes of transcripts back. Rejected: one process for every job (the jobs are processes
 for Stop and the job object, D089).
 
-## D101 A lean core; modules declare what they publish, consume, accept and produce (2026-12-16)
+## D101 — A lean core; modules declare what they publish, consume, accept and produce (2026-12-16)
 
 Q116 (a). The user's architecture, written in 20-technical/90-MODULES (draft): the core holds the type catalog, the
 registry, the scheduler, provenance and the settings' layering, and knows no implementation; each module's manifest
@@ -1657,14 +1724,15 @@ has four parts: services it publishes (search, card parts, commands, pages, find
 (its dependencies, found by what they publish), data it accepts and results it produces (run by the scheduler, each
 result with its provenance), and settings it publishes; everything published is drawn dynamically (the settings page,
 the command tree, the card's parts, the Doctor). A module's storage is its own, reached only through its services:
-its own tables in the shared databases (Q117, "use shared db"; a cross-module query stays one SQLite query). The data exchanged are D060's neutral kinds. *Why:* new sources, engines and views
+its own tables in the shared databases (Q117, "use shared db"; a cross-module query stays one SQLite query). The data exchanged are D060's neutral kinds.
+*Why:* new sources, engines and views
 without touching the core or the UI. The move: D100 finished with card parts as typed contributions, then the offline
 steps as the pilot, then search providers, sources, commands and pages. Rejected for now: restructuring before the
 card's migration ends (Q116 b). *Steps 2 to 5 done (2026-12-16):* the offline steps, search, the sources' services,
 and the commands and routes modules publish (`commands`, `routes` in the manifest); outside Telegram's package only
 the build's list names it. What is left is D100 (the card from data) and the frontend's Telegram login component.
 
-## D100 The message card drawn in the browser from its data (2026-12-16)
+## D100 — The message card drawn in the browser from its data (2026-12-16)
 
 Q115: "go on, I want Python as small as possible"; then "I love the idea about drawing from CLI JSON" and "it will
 force us to keep the UI up". The card is `<kept-message>` (web/components/message.js): the server emits it with its
@@ -1683,11 +1751,12 @@ entities: `viewer/message_data.py` shapes the body, and `kept messages get` prin
 `<kept-message data-card>` tag. Left: the card's data still read from TDLib's message shape (render.py,
 message_data.py), for the neutral items of D060. Tests read the
 view models (`tests/cards.py`: `cards`, and `unfold` for the HTML still made on the server); the markup is checked in
-headless Edge. *Why:* the user wants Python small and one data format for the page, the command line and the
+headless Edge.
+*Why:* the user wants Python small and one data format for the page, the command line and the
 assistants. Rejected: Jinja2 templates on the server (a dependency, and the page would still not share the command
 line's JSON); leaving the card in Python (Q115 c).
 
-## D099 One message list for the chat page, the Timeline and search (2026-12-16)
+## D099 — One message list for the chat page, the Timeline and search (2026-12-16)
 
 Q114: "a, also search results should be the same, with modifications relevant to search: highlighting, and the
 reason it came up". `<kept-message-list>` (web/components/message-list.js) owns the list of cards on all three: it
@@ -1698,11 +1767,12 @@ on a chat page follows the address bar, grows the ends while a sync runs and red
 chat page's rail and block editing stay in chat.js and drive the list through its methods. In search, results come
 in rank order and load on while scrolling (no more pager); each card has the query's words highlighted in it, under
 the reason it came up (words, meaning or both, and the snippet where the words matched). The cards stay server-made
-HTML until `<kept-message>` (D095's last step). *Why:* the scrolling was written once for the chat page and the
+HTML until `<kept-message>` (D095's last step).
+*Why:* the scrolling was written once for the chat page and the
 Timeline and parsed whole HTML pages for every load; one list over JSON serves all three. Rejected: the Timeline
 alone first with a copy of the scrolling (b), stopping the migration (c).
 
-## D098 Our own Instant View templates, through their rhash (2026-12-16)
+## D098 — Our own Instant View templates, through their rhash (2026-12-16)
 
 The user: "yes try, because Thread Reader could have deleted tweets" (FxEmbed cannot bring a deleted post back;
 Thread Reader keeps the thread's text). Telegram has no Instant View for threadreaderapp.com, so we wrote one
@@ -1717,13 +1787,14 @@ whole page (checked). In Kept it is a built-in mirror rule, "Thread Reader Insta
 mirror, so its preview and Instant View are captured as any mirror's (role `mirror_preview.instant_view.*`, files
 kept), shown in its own tab, with a Test on the settings page; the Doctor counts older Thread Reader links never
 asked about it. A template's "no Instant View" does not mark the post deleted (`links.tells_deleted`): a page has
-none when one picture cannot be fetched. Asking again after the template changes: Q111. *Why:* the thread's text
+none when one picture cannot be fetched. Asking again after the template changes: Q111.
+*Why:* the thread's text
 survives at Thread Reader; a mirror rule needed no new setting, capture path or tab (rejected: a site-to-rhash
 setting of its own). Limits: one picture Telegram cannot fetch means no Instant View for the page (so no avatar in
 it, Q113); the template lives on the user's account.
 Rejected: fetching Thread Reader's page ourselves (a second outside site, HTML to keep up with).
 
-## D097 Thread Reader links bring their X thread; `site:` takes any site (2026-12-16)
+## D097 — Thread Reader links bring their X thread; `site:` takes any site (2026-12-16)
 
 Q110. A Thread Reader page (threadreaderapp.com/thread/<post id>.html) unrolls an X thread, but Telegram's preview of
 it holds only a picture, the title and the start of the first post, and there is no Instant View for the site. Now:
@@ -1736,18 +1807,19 @@ host names in the message's links; a query whose only filter is wrong shows what
 second outside site seeing what is archived, and HTML to parse), and an Instant View template of our own (Telegram's
 platform; worth a test, 10-TELEGRAM-API).
 
-## D096 The Doctor reports what near-copies of videos would free (2026-12-16)
+## D096 — The Doctor reports what near-copies of videos would free (2026-12-16)
 
 Q109. `store/near_copies.py` finds videos kept more than once at different encodings: inside one message the same
 length (a post's video and its preview's, mirror's or translation's copy), across messages a post's own video with
 the same preview fingerprint (within 2 bits) and length (within a second). The Doctor's new finding "videos kept
 again at another encoding" counts the extra copies by chat and says what keeping the best copy of each (the highest
 resolution, then the biggest file) would free; so `kept doctor check` prints it and the Doctor page lists it. Nothing
-is removed: that is a to-do (30-TODO). The real archive (2026-12-16): 169 clips, 184 extra copies, 1.15 GB. *Why:*
+is removed: that is a to-do (30-TODO). The real archive (2026-12-16): 169 clips, 184 extra copies, 1.15 GB.
+*Why:*
 the user wants to see the saving now, and the removal later. Rejected: merging them under the exact-copy rule (their
 bytes differ, and the match by look and length can be wrong).
 
-## D095 The pages become components over JSON, page by page (2026-12-16)
+## D095 — The pages become components over JSON, page by page (2026-12-16)
 
 Q107, Q108. The server-drawn pages (home, chat, Timeline, search, status, errors) become web components (Lit, as the
 settings, jobs, doctor and setup pages already are) drawing JSON that the Python side answers with the same functions
@@ -1765,7 +1837,7 @@ results as one message list (D099), and the home page (`<kept-home>` over /api/h
 a web framework (Flask, FastAPI: routing and sessions Kept does not need) and Jinja2 alone (a dependency, and the
 pages would still not share their data with the command line).
 
-## D093 Everything the UI does, the command line does too (2026-12-16)
+## D093 — Everything the UI does, the command line does too (2026-12-16)
 
 The user: "everything we have in UI should be possible to do via CLI". The rule, with its inventory: 20-technical/
 80-COMMAND-LINE (each page and control, its command, done or to do). First (Q106): `kept settings list|get|set|reset`
@@ -1773,11 +1845,12 @@ The user: "everything we have in UI should be possible to do via CLI". The rule,
 checks), `kept models test NAME` (a module's Test: an engine reads three of your pictures), `kept links list CHAT ID`
 (a message's links, clean, their mirrors and what was captured), `kept links expand URL`, `kept links mirrors`,
 `kept links test MIRROR [--url]` (`cli/manage.py`). The commands that answer share `cli/answers.py` (options,
---output, paging, JSON input, help; a command that changes the archive gets a writable connection). *Why:* an agent,
+--output, paging, JSON input, help; a command that changes the archive gets a writable connection).
+*Why:* an agent,
 a script or a person over ssh can do what the page does, and every feature is testable without a browser. Rejected:
 calling the viewer's HTTP API from the command line (it needs serve running and its write token).
 
-## D092 The command line as a tree, shaped like the AWS CLI (2026-12-16)
+## D092 — The command line as a tree, shaped like the AWS CLI (2026-12-16)
 
 Q104, Q105. `kept GROUP ACTION [options]` (`cli/tree.py`): `telegram` (login, logout, keys, whoami, proxy-secret,
 chats, sync, capture-links, verify-files), the archive's reading commands `chats list`, `messages search|get|list`,
@@ -1792,11 +1865,12 @@ every archived chat (Q105 b: the sharing switches are MCP's) through the assista
 the same to both; `files get` saves any attachment, not only pictures. The jobs' commands follow (`telegram sync`,
 `steps run`, `doctor check|fix`...); runs and schedules are stored by job name, so nothing stored changes. The old
 names (`kept sync`, `kept work`, `kept tool`...) are gone, not aliased: "no one uses them yet". This replaces D091's
-`kept tool`. *Why:* one shape for every command, readable by people and by agents. Rejected: flat names (`kept
+`kept tool`.
+*Why:* one shape for every command, readable by people and by agents. Rejected: flat names (`kept
 search`, `kept message`) beside the existing `kept chats` (two meanings of "chats"), and MCP's tool names on the
 command line (snake_case operations, one flat namespace).
 
-## D091 The assistants' tools on the command line (2026-12-16)
+## D091 — The assistants' tools on the command line (2026-12-16)
 
 Q102. `kept tool` (`cli/tool.py`) runs the MCP server's tools (`assistants/mcp.py`) from the command line, for agents
 and scripts that run commands rather than speak MCP: `kept tool` lists them with their options (from each tool's
@@ -1805,12 +1879,13 @@ all as `--args JSON`; the answer reads as text (each message: number, date, send
 its pictures, transcripts, tags, the viewer link) or, with `--json`, exactly as an assistant receives it;
 `get_picture --save FILE` writes the picture. It goes through `mcp.call`, so the same limits hold: nothing while the
 archive is not shared with assistants, only the chats shared one by one, changes and pictures only when allowed, and
-every call is logged as the assistants' are; logging stays off the console (stdout is the answer). *Why:* one set of
+every call is logged as the assistants' are; logging stays off the console (stdout is the answer).
+*Why:* one set of
 tools and one set of switches for every kind of agent. Rejected: separate `show`/`search` commands with their own
 rules (a second policy to keep in step) and reading every chat from the command line (the sharing switches would mean
 nothing to an agent with a shell).
 
-## D090 Every engine's reading of a picture is kept; the best one counts (2026-12-16)
+## D090 — Every engine's reading of a picture is kept; the best one counts (2026-12-16)
 
 The user: "preserve what was done by different model: if I ran Windows OCR and then switched model I want you to
 still have the OCR results, but turned off per image if a better version is available", "so even if the LLM has done
@@ -1820,12 +1895,13 @@ changed is what counts. `store/readings.py`: per picture, the reading of the bes
 (`vectors.documents`), the chat page and the assistants (`ocr.texts_of`) use; before, every engine's text was used
 at once. The chat page shows the best reading and folds the others inside it ("also read by Windows OCR"); a best
 reading that found no text says so, with the others still folded. A new reading rebuilds the message's search text
-also when it is empty and another engine's exists. *Why:* a better engine reaches an archive over hours; until it
+also when it is empty and another engine's exists.
+*Why:* a better engine reaches an archive over hours; until it
 reaches a picture, the earlier reading keeps it searchable, and after, the earlier one no longer adds its mistakes.
 Rejected: deleting the earlier reading (the user asked to keep it), and the newest reading wins (a switch back to a
 weaker engine would hide the better text).
 
-## D089 Steps take turns across jobs; Stop stops (2026-12-16)
+## D089 — Steps take turns across jobs; Stop stops (2026-12-16)
 
 The doctor queued a sync of three chats and the Offline steps; both started at once and each ran text in pictures,
 Whisper and the search index: 32 videos were transcribed by both (32 transcripts written, 64 reported), and two
@@ -1851,7 +1927,7 @@ don't fit into GPU, run one after another", "if Whisper fits and the LLM fits, y
 time for all of Kept (a sync's own steps would wait for a long reading, holding Telegram's session), and per-item
 claims (they stop duplicates but not two models on one card).
 
-## D088 Known mirrors and a mirror Test on the settings page (2026-12-16)
+## D088 — Known mirrors and a mirror Test on the settings page (2026-12-16)
 
 The user: "record all working options with descriptions", "I meant in the UI", "don't forget to add test", "like we
 have for image recognition". `KNOWN_MIRRORS` (core/settings.py): every mirror service Kept knows, with the links it
@@ -1862,11 +1938,12 @@ a rule of the list shows its catalog description, and each has a Test (`/api/mir
 (or of the link typed in the tester), and each answer is shown as the OCR engines' Test shows pictures: the kind of
 media, its length and size, the title and caption, the tiny picture Telegram sends. A site that does not answer is
 asked once (two minutes). The Test borrows Telegram's session as the web login does (`jobs.HELD_HERE`), refused while
-a run holds it. *Why:* mirror services come and go; a list of what was tried, and a Test on the user's own links,
+a run holds it.
+*Why:* mirror services come and go; a list of what was tried, and a Test on the user's own links,
 says which still work without reading the specs. Rejected: a Test on made-up links (a mirror answers only for real
 posts) and a background check of every mirror (it would ask Telegram unasked).
 
-## D087 The 4B vision model reads pictures by default (2026-12-16)
+## D087 — The 4B vision model reads pictures by default (2026-12-16)
 
 The user: "make bigger model default for image ocr and annotation". `ocr.engines` defaults to `vision-4b`, then
 `windows`: the Qwen3.5 4B model reads the text of each picture and describes it (the annotation); Windows OCR reads
@@ -1874,10 +1951,11 @@ while the model is not downloaded or cannot run here (the first engine that can 
 Recommended level uses it too (its downloads: Whisper, the 0.6B embedding, the 4B vision model, about 4.6 GB); Best
 adds the 4B embedding. The built-in defaults now match Best, so the guide ticks its step only once a level is chosen
 there (meta `setup_level`) or the matching models are present. An archive whose settings page set the engines keeps
-them. *Why:* the 4B model reads screenshots and memes far better and only it describes pictures. Rejected: the 0.8B
+them.
+*Why:* the 4B model reads screenshots and memes far better and only it describes pictures. Rejected: the 0.8B
 model as the default (faster, less careful) and Windows OCR first (instant, no descriptions).
 
-## D086 Instagram links through uuinstagram.com (InstaFix) (2026-12-16)
+## D086 — Instagram links through uuinstagram.com (InstaFix) (2026-12-16)
 
 Q97, Q101: a built-in mirror rule `InstaFix`: a link to an Instagram post, reel or IGTV video (instagram.com,
 www./m., and the ddinstagram/kkinstagram front-ends; `/p/`, `/reel/`, `/reels/`, `/tv/`, with or without a user
@@ -1889,12 +1967,13 @@ Telegram nothing from it (404), while uuinstagram gave the media and the text an
 preview carries as an image file (InstaFix sends the post's picture as a JPEG document) is drawn as a picture.
 Instagram joins the hosts whose links lose their whole query (`NO_QUERY_HOSTS`): its share tag changes its name
 (`igsh=`, then `bqrl=`, `fqnt=`), so a list of names would always lag. The existing Instagram links of the archive get
-the mirror on the next link capture (the doctor counts them as links to capture). *Why:* Instagram does not answer
+the mirror on the next link capture (the doctor counts them as links to capture).
+*Why:* Instagram does not answer
 Telegram's fetcher (two-minute timeouts, 10-TELEGRAM-API), so its own preview is empty. Rejected: sending the links
 to @SaveAsBot from the account (Kept would write to Telegram as the user, and the bot's operator would see every
 link; the user chose the mirror), and a hard-coded list of Instagram's tag names.
 
-## D085 A setup guide for the first start (2026-12-16)
+## D085 — A setup guide for the first start (2026-12-16)
 
 The user: "some kind of initial setup where you will answer the most important questions explaining what this is
 for, like master key, login into Telegram, choosing models, testing; think about non-technical users", then "build
@@ -1908,11 +1987,12 @@ graphics card is found), the checks of the settings page in plain words (only th
 first chat (Saved Messages). A level changes the settings as the settings page would and queues the model downloads
 (one after another, the `models` job). Steps tick from the real state (the components announce changes); finished
 or skipped is the meta key `setup_done`. Until then the home page offers the guide and serve's first browser tab
-opens it; the settings page links to it. *Why:* every piece existed, but on four pages in the order of their
+opens it; the settings page links to it.
+*Why:* every piece existed, but on four pages in the order of their
 code, with words like api_hash and secret store; a wizard that walks the order of need, built from those pieces,
 keeps one implementation of each. Rejected: a separate desktop installer (a second UI to keep).
 
-## D084 Every link of a post gets Telegram's preview and Instant View (2026-12-16)
+## D084 — Every link of a post gets Telegram's preview and Instant View (2026-12-16)
 
 `links.capture` asked Telegram for a preview only when the message had none, and stopped at the first link it could
 build one for: in a post with three links, two were never asked. Now every link is asked (`getLinkPreview`, then
@@ -1924,7 +2004,7 @@ its own row of tabs below, under its address. The doctor counts a message missin
 address). A headless browser in a private profile for what Telegram cannot preview (Q95, Q96) was postponed while
 Telegram's previews serve: 30-TODO.
 
-## D083 The doctor: what is missing, and a fix that queues the rest (2026-12-15)
+## D083 — The doctor: what is missing, and a fix that queues the rest (2026-12-15)
 
 `kept doctor` (the Doctor job, the 🩺 Doctor page) walks through the archive and counts what Kept's own rules would
 make or fetch and have not, by kind and by chat: the text search's entries, facts, picture fingerprints and file
@@ -1943,7 +2023,7 @@ Found with it: a sync without downloads now still makes the search by meaning (m
 Stop sets the run's `stop_requested` flag, which each run watches every 2 s (`jobs.watch_stop`), since Windows
 delivers Ctrl+Break only within one console: a viewer started again could not stop a run it found.
 
-## D082 The program in subpackages (2026-12-15)
+## D082 — The program in subpackages (2026-12-15)
 
 `src/kept` was 60 modules side by side; it is now grouped by what each part works on: `cli`, `core`, `store`,
 `keys`, `sources/telegram`, `sources/x`, `steps`, `runs`, `viewer` (with the frontend's `web/`), `assistants`;
@@ -1956,7 +2036,7 @@ what the file builds moves to them. Q89.
 *Why:* subpackages by subject, rather than a flat package with name prefixes (`tg_sync.py`): the sources are
 several now (D060), and a folder says which part a file belongs to.
 
-## D081 A job queue: one run per resource, the rest wait (2026-12-15)
+## D081 — A job queue: one run per resource, the rest wait (2026-12-15)
 
 A job that needs a resource another run holds (Telegram's session: sync, links, chats) is queued instead of refused:
 `job_queue` in the archive (schema 33, `transitional/archive_0033_job_queue.py`), oldest first per resource; a job
@@ -1971,7 +2051,7 @@ cancel and interrupt".
 *Why:* a queue in the archive survives a restart of serve; refusing and asking the user to come back later was the
 alternative, and a queue in memory would lose waiting jobs on restart.
 
-## D080 Per-chat settings (2026-12-15)
+## D080 — Per-chat settings (2026-12-15)
 
 Each chat has its own settings beside the MCP share (D059), kept in `overlay_chat_settings` (the latest row per
 chat and name wins; no migration): **in all chats** (left out of `--loaded` and the jobs' "all archived chats"
@@ -1983,7 +2063,7 @@ chat's header (⚙) and in the Chats card of the settings page with the same con
 *Why:* per-chat rows in the overlay the MCP share already uses, rather than per-chat sections in settings.toml
 (chat ids in a file the user edits, and a second place to look).
 
-## D079 Incremental sync by default; full on request (2026-12-15)
+## D079 — Incremental sync by default; full on request (2026-12-15)
 
 A sync reads a chat newest first. A message older than `[sync] reread_days` (7 by default) inside a stretch an earlier
 run read (a coverage span) is not read again: when that stretch reaches the chat's first message the read stops
@@ -1996,7 +2076,7 @@ Q87 (Q19 a).
 *Why:* re-reading whole histories on every run costs hours and Telegram's patience (account safety); stopping at the
 newest archived id alone would never see edits.
 
-## D078 Logging in to Telegram from the Secrets page (2026-12-15)
+## D078 — Logging in to Telegram from the Secrets page (2026-12-15)
 
 The Secrets page's Telegram section takes the API keys into the secret store and runs the login one step at a time
 (phone number, code, email and its code, two-step password), each answered on the page: one login at a time, in the
@@ -2007,7 +2087,7 @@ minutes. What is typed goes to this PC's viewer with the write token and is neve
 next", "go on"). Rejected: a job for the login (a job has no way to ask the page), TDLib kept open in the viewer
 (it would hold the session against every sync).
 
-## D077 The git sources are submodules; one script builds everything (2026-12-15)
+## D077 — The git sources are submodules; one script builds everything (2026-12-15)
 
 TDLib, vcpkg, whisper.cpp and llama.cpp are git submodules (`.gitmodules`: shallow, build leftovers inside them
 ignored); the repository records their commits, a test checks each is the one ALLOWLIST approved. `scripts\build.cmd`
@@ -2018,7 +2098,7 @@ parts"; "can we use subrepos for that?"; Q86 "yes, do". Rejected: commits kept i
 record); full clones (llama.cpp's history); submodules for vcpkg.exe and vec1 (a release binary, and headers from a
 release archive: files with SHA-256 instead).
 
-## D076 Versions, builds and upgrades: Semantic Versioning, a plan at start, transitional code apart (2026-12-15)
+## D076 — Versions, builds and upgrades: Semantic Versioning, a plan at start, transitional code apart (2026-12-15)
 
 The version is Semantic Versioning 2.0.0, from `pyproject.toml` alone; a build adds its date and commit as build
 metadata (`0.1.0+20261215.a4f9da8`; `+dev.<commit>` from the source tree). The build knows the version of each data
@@ -2033,14 +2113,14 @@ concept so we could know do we need to run migration or not"; "build should conf
 Rejected: migrations inside archive.py (transitional code mixed with the current); a build number apart from the
 version (two sources); deciding from `kept.json` alone (each format keeps its own marker, the authority).
 
-## D075 The app is called Kept (2026-12-15)
+## D075 — The app is called Kept (2026-12-15)
 
 The product, its command (`kept`), its data folder (`%LOCALAPPDATA%\Kept`), its window and tray titles are **Kept**.
 The Python package keeps its name (`tg_sync`) for now; renaming it is a separate change, as is the repository.
 *Why:* the user: "tg-sync is outdated, we changed to tg-keep and it's not tg anymore"; Q81 "Kept". Rejected: Trove
 (the National Library of Australia's service), Cairn, Hoard.
 
-## D074 The first distribution: a self-contained Windows app (2026-12-15)
+## D074 — The first distribution: a self-contained Windows app (2026-12-15)
 
 A folder (zipped) with python.org's embeddable Python 3.14.11, the program, its native binaries and a launcher,
 installed to `%LOCALAPPDATA%\Programs\Kept`; nothing else needed on the PC. **No models in it**: the app downloads
@@ -2054,7 +2134,7 @@ the third option, todo"; "make sure you don't pack huge models, the app should a
 Q82. Rejected: the repo as the install (code and data mixed); copying this PC's Python 3.12.10 (no security fixes
 after it); models in the zip (7.6 GB).
 
-## D073 serve's icon in Windows' notification area (2026-12-15)
+## D073 — serve's icon in Windows' notification area (2026-12-15)
 
 On Windows, `tg-sync serve` puts an icon in the notification area: a left click opens the viewer; the right-click
 menu opens it, locks the secret store (shown only while it is open) and stops serve. Windows' own
@@ -2065,7 +2145,7 @@ folder (where kept is installed) and the backup folder (what to copy to back up)
 *Why:* the user: "on Windows I want a small icon in the tray". Rejected: pystray or another package (a dependency for
 about 200 lines of ctypes); a separate tray program (one more process to start and stop).
 
-## D072 A key agent, in Python, as serve's child: one unlock for the viewer, jobs and commands (2026-12-15)
+## D072 — A key agent, in Python, as serve's child: one unlock for the viewer, jobs and commands (2026-12-15)
 
 `tg-sync serve` starts `tg-sync agent` as its child; it holds the open secret store and answers on 127.0.0.1 (a port
 the system picks) to whoever shows its token, written to a file in the user's profile (`%LOCALAPPDATA%` on Windows,
@@ -2080,7 +2160,7 @@ crypto beside the key, a second copy of the store's format, libcrypto or hand-wr
 CPU, for memory hygiene of one 32-byte key whose secrets reach Python processes anyway); an agent that runs on its
 own (a service); ssh-agent or the OS keyrings (no Windows Hello, no passkeys, nothing shared across the three).
 
-## D071 Vision models read pictures: OCR engines in the user's order, tested in place (2026-12-15)
+## D071 — Vision models read pictures: OCR engines in the user's order, tested in place (2026-12-15)
 
 The OCR step's engine is the first of the user's ordered list (`ocr.engines`: `vision-4b`, `vision-0.8b`, `windows`)
 that can run here. A vision engine (Qwen3.5 through llama-server, 127.0.0.1, a random port and key, thinking off,
@@ -2104,7 +2184,7 @@ better, but we should allow the user to choose and somehow test all modes in pla
 parsing free-form answers (small models echoed the template or dropped the description); llama-mtmd-cli (no switch
 to turn thinking off in this version; `llama-cli --reasoning off` has one).
 
-## D070 Passkeys open the secret store from the browser (WebAuthn PRF) (2026-12-15)
+## D070 — Passkeys open the secret store from the browser (WebAuthn PRF) (2026-12-15)
 
 The store's master key can also be wrapped by a passkey: on the Secrets page the browser makes a passkey for tg-sync
 (Windows Hello's PIN, face or fingerprint, or a phone) and asks it, through WebAuthn's PRF extension, for a secret
@@ -2118,7 +2198,7 @@ doesn't need server support"; then "let's do a". Rejected: WebAuthn sign-in with
 library has no ECDSA, and it would only prove presence, not open the store); Windows Hello from the viewer's process
 alone (it prompts on the viewer's PC, never on the browser's).
 
-## D069 The scheduler: `serve` starts scheduled jobs like the Run button (2026-12-15)
+## D069 — The scheduler: `serve` starts scheduled jobs like the Run button (2026-12-15)
 
 `python -m tg_sync serve` is the viewer plus a scheduler thread. A schedule (the Jobs page: a job, its parameters,
 every N hours) lives in the archive (`job_schedules`, migration 31); every 30 s the scheduler starts each enabled
@@ -2130,7 +2210,7 @@ can hand unlocked keys to its children (planned).
 yourself and serve". Rejected: OS cron or Task Scheduler as the only way (Windows Hello needs a person, and the page
 could not show or change them); catching up every missed run (three days off would start 72 syncs).
 
-## D068 Modules: each declares its check and its limits; the settings page tests and orders them (2026-12-15)
+## D068 — Modules: each declares its check and its limits; the settings page tests and orders them (2026-12-15)
 
 `modules.py` registers the modules of each extension point (video and voice transcript sources today; OCR engines,
 embedding engines, capturers and sources next): a title, a check (can it run here, and what fixes it; a check that
@@ -2142,7 +2222,7 @@ On the settings page every ordered list shows each module's state, a Test button
 modules, test them and, if available, reorder their priority". Rejected: limits hard-coded in the runner (a new
 module would need a runner change); checks that ask sites on page load (every visit would tell FxEmbed and X).
 
-## D067 FxEmbed's captions first, X's own playlists as the fallback (2026-12-15)
+## D067 — FxEmbed's captions first, X's own playlists as the fallback (2026-12-15)
 
 Transcript source "fxembed" (Q65): the thread request to FxEmbed's API carries `?captions=1`, and its answer lists each
 video's caption tracks with their WebVTT segment URLs (FxEmbed#2858, merged 2026-12-14); only the segments' text is
@@ -2153,7 +2233,7 @@ order becomes fxembed, x, whisper; the order stays the user's on the settings pa
 (FxEmbed may lag behind X, or be down); asking FxEmbed's status endpoint separately (the thread request already
 fetches the same post).
 
-## D066 Three files: what cannot be made again, static media, and what is computed (2026-12-15)
+## D066 — Three files: what cannot be made again, static media, and what is computed (2026-12-15)
 
 `archive.sqlite` keeps what cannot be made again (the sources' raw data, the overlay, settings, job runs) and is the
 only file backed up before a migration; `media.sqlite` keeps the small media files (static, keyed by hash, never
@@ -2173,7 +2253,7 @@ and automatic overlay caches and indices, as they can be rebuilt locally". Rejec
 (a restore would have to stitch tables back into a live file); one file per table kind beyond three (more files to
 attach for little gain).
 
-## D065 Jobs: one registry, the same from the web page and the command line (2026-12-15)
+## D065 — Jobs: one registry, the same from the web page and the command line (2026-12-15)
 
 `jobs.py` declares each job once (command, parameters, exclusive resources such as a source's session); the command
 line runs it in place, the Jobs page starts the same command as a child process with its own log, follows its live
@@ -2185,7 +2265,7 @@ specifically? It's one of the sources". Rejected: running jobs inside the viewer
 it, and a crash would take the viewer down); a separate job list for the page (the two would drift apart); a
 `telegram` flag on jobs (the next source would need its own).
 
-## D064 Upgrades keep everything: a backup before migrating, newer archives refused (2026-12-15)
+## D064 — Upgrades keep everything: a backup before migrating, newer archives refused (2026-12-15)
 
 Before applying migrations, `archive.connect` copies the archive (SQLite's online backup) to `output/backups/`,
 keeping the last three, and refuses to migrate when the disk cannot hold the copy; an archive whose schema is newer
@@ -2199,7 +2279,7 @@ version". Rejected: migrating without a copy (a faulty migration would have no w
 a newer archive (it would write rows the newer schema does not expect); one transaction for all migrations (a long
 lock on a large archive, and a partial upgrade could not resume).
 
-## D063 One secret store for every account, on Windows and Linux, managed in the web page (2026-12-15)
+## D063 — One secret store for every account, on Windows and Linux, managed in the web page (2026-12-15)
 
 Secrets are named per account and module (Telegram accounts, proxies, Google cookies for yt-dlp, mailboxes, cloud
 APIs, worker tokens), sealed with the portable `secretbox` under one master key; a platform unlocker unwraps that key:
@@ -2210,7 +2290,7 @@ Planned in [20-KEY-STORAGE](../20-technical/20-KEY-STORAGE.md); today's single v
 accounts", and yt-dlp's Google sign-in. Rejected: AES-GCM through Windows CNG (Windows only: the standard library
 has no AES, and secretbox runs anywhere); Windows Hello as the only unlock (a NAS has none); secrets in the settings.
 
-## D062 Deployment: a hub, workers that come and go, a built-in scheduler (2026-12-15)
+## D062 — Deployment: a hub, workers that come and go, a built-in scheduler (2026-12-15)
 
 One program in three shapes ([50-DEPLOYMENT](../20-technical/50-DEPLOYMENT.md)): a single PC; a **hub** (a NAS in
 Docker: the archive, the viewer, the scheduler, the sources, the light steps, always on); **workers** (the laptop's
@@ -2224,7 +2304,7 @@ time; how will it work with cron if I don't want to run it manually". Rejected: 
 unlock unattended); workers with a copy of the archive (a laptop needs only its batch's inputs); the NAS running the
 GPU steps (most have no GPU).
 
-## D061 The runner: steps in parallel, limited by the resources they name (2026-12-15)
+## D061 — The runner: steps in parallel, limited by the resources they name (2026-12-15)
 
 Every derived step (OCR, speech, embeddings now; Telegram's reading, downloads and link captures later) is a `Step`:
 its queue is a query for what lacks its output at its engine@version, `process` does the heavy work without
@@ -2238,7 +2318,7 @@ without need to pace telegram sync; limitation should be built in". Rejected: a 
 for the whole chat's downloads, Whisper for OCR); each step pacing itself (two GPU steps would fill 4 GB together);
 worker processes (ctypes calls and subprocesses already release Python's lock, and only one process may open TDLib).
 
-## D060 A neutral data model: TDLib becomes one source adapter (2026-12-15)
+## D060 — A neutral data model: TDLib becomes one source adapter (2026-12-15)
 
 The archive gets a source-neutral layer ([30-DATA-MODEL](../20-technical/30-DATA-MODEL.md)): sources, containers,
 items, versions, attachments, links, identities; documents (every text worth indexing: item text, link pages, text
@@ -2255,7 +2335,7 @@ stay the model, and every consumer would grow source cases); writing the neutral
 normalizer could not redo old imports); per-message link captures (the same link shared in three places would be
 captured three times).
 
-## D059 An MCP server for AI assistants: off until wanted, shared chat by chat (2026-12-15)
+## D059 — An MCP server for AI assistants: off until wanted, shared chat by chat (2026-12-15)
 
 *Removed by D114 (2026-12-17); how it was built: [30-REMOVED](30-REMOVED.md).*
 
@@ -2277,7 +2357,7 @@ message carries its viewer link for citing. Search by meaning joins `search` onc
 JSON-RPC is small); an HTTP transport (a port, when both clients start a stdio server); every chat visible once the
 server is on (the provider would see private chats the user never meant to share).
 
-## D058 Proxies: TDLib's own for Telegram, urllib's for other sites, secrets in the vault (2026-12-15)
+## D058 — Proxies: TDLib's own for Telegram, urllib's for other sites, secrets in the vault (2026-12-15)
 
 **Telegram:** the settings page's *Proxy* section (`proxy.telegram`: none, SOCKS5, HTTP CONNECT or MTProto; host,
 port, user). At every session start, right after `setTdlibParameters` and before login, TDLib's own proxy list is
@@ -2297,7 +2377,7 @@ answers slowly (1.2-1.7 s for the SOCKS greeting, about 2.4 s to reach Telegram)
 through privoxy's HTTP CONNECT (one more hop, and privoxy may limit CONNECT ports); our own SOCKS client for urllib
 (privoxy already gives an HTTP proxy); the password in the settings (they are not secret storage).
 
-## D057 OCR of video frames: the first, then every N seconds, distinct texts only (2026-12-15)
+## D057 — OCR of video frames: the first, then every N seconds, distinct texts only (2026-12-15)
 
 The OCR step also reads stored videos and animations (not round videos or video stickers): our Media Foundation
 helper (`win_audio.dll`, `wa_frames`) writes the first frame, then one every `ocr.video_every_seconds`, at most
@@ -2312,7 +2392,7 @@ every N seconds and up to X images and run OCR, save only different labels". On 
 its first frame had its caption two seconds in. Rejected: Telegram's video thumbnail (too small to read); ffmpeg (a
 dependency, while Media Foundation decodes MP4 already); keeping every frame's text (the same caption 10 times).
 
-## D056 Tags on the card: hashtags, filters and the user's own (2026-12-15)
+## D056 — Tags on the card: hashtags, filters and the user's own (2026-12-15)
 
 Each card's last line carries its tags on the right (views and reactions stay on the left): the user's own tags
 first (accent), then its Telegram hashtags, then every sidebar filter it matches (video, Twitter / X, edited...).
@@ -2329,7 +2409,7 @@ custom tags could be removed. new custom tag appear to the left filter menu". Re
 hashtags edited into the text (the archive never changes what Telegram sent); a tag table updated in place (the
 overlay keeps every change, like blocks).
 
-## D055 OCR: the reading with the most plausible words wins (2026-12-15)
+## D055 — OCR: the reading with the most plausible words wins (2026-12-15)
 
 With several OCR languages, each Windows recognizer reads the picture and the reading with the most letters in
 plausible words wins: one alphabet per word, lower case, Capitalised or ALL CAPS, no digits inside; a tie goes to the
@@ -2339,7 +2419,7 @@ lookalike garbage ("nepBbllh 3aKOH P060TOTeXHVIKl") with 206 letters against 202
 the old rule (most letters) picked the garbage. Rejected: a fixed language order (English pictures are common), a
 dictionary (not in the standard library, one per language).
 
-## D054 A file missing from the fresh message: replaced first, gone last (2026-12-15)
+## D054 — A file missing from the fresh message: replaced first, gone last (2026-12-15)
 
 When a download needs the message again (`getMessage`, to renew a file id) and the file is no longer in it:
 1. **The fresh message is kept as a new version** whenever it differs (source `download`), its new files queued. The
@@ -2360,7 +2440,7 @@ files again under new ids, so "not in the message any more" usually meant "repla
 keeping only the newest preview (the earlier version is history, D015); treating any file of the new preview as the
 replacement (a photo is no copy of a video). Downloading the video from X itself is the later fallback (TODO).
 
-## D053 Semantic search: local embeddings, SQLite's vec1, merged with full-text search (2026-12-15)
+## D053 — Semantic search: local embeddings, SQLite's vec1, merged with full-text search (2026-12-15)
 
 **What gets a vector (Q51, "everything possible"):** each message, each block (its messages as one text), and each
 text attached to a file or a link: the text read from a picture, a transcript, a link's preview, an Instant View or
@@ -2394,34 +2474,34 @@ model first (private messages leave the machine); a pure-Python fallback (the us
 a process per query as the only mode (about a second per new search); llama-server as the default (a network port,
 the kind of server already refused for Whisper); meaning search alone (it misses exact names, numbers, rare words).
 
-## D052 Live progress bars from a file per running process (2026-12-14)
+## D052 — Live progress bars from a file per running process (2026-12-14)
 
 progress.Progress, given a phase (reading messages, checking links, downloading files, reading text in pictures, transcribing videos or voice messages), writes `output/live/<pid>.json` at once and then at most every 2 s (done, total, bytes of total for downloads, the part of the file being downloaded, time left), and removes it at the end; the viewer reads the fresh ones (under 60 s old) into /status.json and draws a bar on the chat's home row, its page, and under the status line for runs over all chats. A running process counts as "syncing" (the page polls every 2 s), even when it writes nothing to the archive for minutes (a Whisper batch).
 Every bar measures something (the user: "don't show if done, if running don't run around, can you calculate overall progress?"): the reading of messages counts against the archived messages of its dates ("1,102 of about 3,073", never shown past 99% while it runs); a first sync, with nothing archived, goes by how far down the message ids it has read (ids count up within a chat); with no measure at all the sentence shows alone, never a sliding bar. Each bar names its step of the run ("Step 2 of 4": reading messages, downloading files, reading text in pictures, transcribing, as the settings enable them). A hidden bar is really hidden (`display:flex` had outranked the `hidden` attribute: a finished chat showed a full bar).
 A live file older than 60 s still counts while its process runs (the viewer asks Windows: OpenProcess and the exit code), up to 6 h: the reading stood still for minutes while it checked a page's links against X's video server, and its bar vanished during a sync. Between counted items a step says what it is doing ("now checking links: message 12 of 50 of this page"), which also keeps its file fresh. Rejected: a longer age limit alone (a crashed run's bar would linger for that long).
 *Why:* the user, on the home page's "● syncing now · 1,568 pending (9.0 GB)": "i want some kind of progress here". Rejected: a table in the archive (a write every 2 s from every phase, and the write lock the downloads already avoid holding); inferring progress from the archive alone (it cannot see a file half downloaded, or a Whisper batch running); a percent of files instead of bytes for downloads (one 2 GB video among photos would freeze the bar).
 
-## D051 Fixes shown as commands; Windows OCR installed with DISM (2026-12-14)
+## D051 — Fixes shown as commands; Windows OCR installed with DISM (2026-12-14)
 
 The settings page's "This PC" lists, for each problem with a known fix, where to run it and the commands, with a Copy button; the log warning carries the same lines. Windows OCR languages: `dism /Online /Add-Capability /CapabilityName:Language.OCR~~~<tag>~0.0.1.0` in a terminal opened as administrator, one per configured language (`ru` → `ru-RU`, `en` → `en-US`).
 *Why:* the user could not find the Settings route on a Russian Windows ("i can't find in russian windows"); command names don't depend on the display language. Rejected: `Add-WindowsCapability`, which failed on this PC (build 26300) with "source files not found" where DISM installed the same component; describing the Settings menus (they differ per language and Windows version).
 
-## D050 Log levels for tools and outside sites (2026-12-14)
+## D050 — Log levels for tools and outside sites (2026-12-14)
 
 DEBUG (file only): each request to an outside site (web.py: FxEmbed, X's video server: URL, answer code, size, time); each whisper-cli batch (the command, files, length of sound, the GPU ggml reports, time, speed against real time); each OCR read (picture, letters found, language, time); vulkaninfo's device list. INFO: what Whisper is about to do in a chat (how many, on which GPU, model, batch, workers, priority), and the existing progress lines. WARNING: whisper-cli stopping with an error (with the end of its stderr), a failed Whisper batch, a site refusing for load. TDLib requests were already at DEBUG with their times (tdjson.py). No message text or transcript goes to the log, only ids, URLs and timings.
 *Why:* the user asked "do you log running whisper, ocr, requests to x or fxembed or other tools?", then "yes add all, with recommended level". Rejected: INFO per request or per batch (hundreds of lines a run in the terminal); TRACE (off by default, so the lines would be missing when a problem has already happened).
 
-## D049 `verify`: stored files checked against Telegram's declared sizes (2026-12-14)
+## D049 — `verify`: stored files checked against Telegram's declared sizes (2026-12-14)
 
 `python -m tg_sync verify [--deep] [--repair]` (verify.py): size different from the declared one, type contradicting the role, a file missing from output/media, and with --deep contents no longer matching their SHA-256; --repair queues them for a fresh download (the id renewed, checked by permanent id on the first answer). On the real archive (deep, 27 s): 3,927 of 3,928 sizes exact, the one exception an Instant View photo (declared 23.5 KB, stored 92.1 KB, stored before the first-answer check); no type, missing or corrupt file.
 *Why:* the user: "what if we had the same problem before? can we validate?" after a reused file id downloaded 237 MB for a 6 MB preview video. Rejected: repairing size mismatches in every sync (a legitimate mismatch would be downloaded again forever); asking Telegram per file (3,928 requests for what the archive already knows).
 
-## D048 Red only for what can still be fixed (2026-12-14)
+## D048 — Red only for what can still be fixed (2026-12-14)
 
 Danger red stays for failed downloads and link errors the next sync retries; the summary reads "↻ N to retry" and counts each link by its newest attempt (an error since fixed or settled is not one: the archive showed 10 link errors, 3 open). What is gone for good is neutral: a message deleted in Telegram, a deleted forwarded original, an Instant View no longer available. Download progress takes the file's real size from each answer (a preview video declared at 6 MB was 180 MB: "3013%", a negative time left).
 *Why:* the user: "errors are too menacing; red only if recoverable; if files or links are gone we can do nothing, no need for red danger at all"; "something is wrong with the percentage". Rejected: one colour for every problem (alarm fatigue: nothing to do about most of them).
 
-## D047 The settings page: every setting, kept in the archive over an optional file (2026-12-14)
+## D047 — The settings page: every setting, kept in the archive over an optional file (2026-12-14)
 
 `/settings` (settings_page.py): every setting is declared once (label, help, control, range or choices, when it
 applies), a test checking every dataclass field has its declaration. Layers: defaults < `settings.toml` (optional,
@@ -2436,7 +2516,7 @@ derived-results cache counts a page change like a file change. Numbers everywher
 good idea"; Q46 "every setting we have, yes, draw a beautiful UI"; "for size I want a human-readable format, 1.2 GB;
 for numbers 3,123 messages". Rejected: rewriting settings.toml (Docker mounts, hand comments, two writers).
 
-## D046 Video transcripts: sources in order, X's own captions first (2026-12-14)
+## D046 — Video transcripts: sources in order, X's own captions first (2026-12-14)
 
 `[transcripts] sources = ["x", "whisper"]`, tried in order. "x" (xcaptions.py): for an x.com post with a video (by
 Telegram's preview of it, so most posts cost nothing), the HLS master playlist from FxEmbed's answer (reused from the
@@ -2467,7 +2547,7 @@ live.
 option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com
 post for captions (most have no video); Whisper first (a dependency, slower than reading existing captions).
 
-## D045 Chats with an auto-delete timer: marked, never synced (2026-12-14)
+## D045 — Chats with an auto-delete timer: marked, never synced (2026-12-14)
 
 The list of chats marks a chat whose `message_auto_delete_time` is set ("⏱ messages disappear after 7 days · not
 archived") instead of offering `sync --chat`; `sync_chat` asks `getChat` first and raises `TimedChat` for one, which
@@ -2476,7 +2556,7 @@ the `sync` command reports as skipped. Messages under a timer elsewhere stay pla
 don't think we need to download it, mark it in the list of chats". Telegram's API terms 1.4 forbid keeping such
 messages from disappearing. Rejected: syncing them as placeholders only (a chat of empty shells).
 
-## D044 Text in pictures: engines behind a setting, Windows' own OCR first (2026-12-14)
+## D044 — Text in pictures: engines behind a setting, Windows' own OCR first (2026-12-14)
 
 ocr.py: `[ocr] engine` ("windows" or "none") and `languages` (each reads the picture, the one finding the most
 letters wins). The Windows engine is `build/bin/win_ocr.dll` (native/win_ocr, C++/WinRT, Windows.Media.Ocr): pictures
@@ -2488,7 +2568,7 @@ On this PC Windows has no OCR language yet: the engine says so and stays off unt
 viewer at page time (slow, repeated); a model first (a dependency and GPU load before the simple engine is tried).
 Docker needs a second engine (a local model server or OpenRouter) behind the same `read(bytes)`.
 
-## D043 X threads through FxEmbed's API, once per post, paced (2026-12-14)
+## D043 — X threads through FxEmbed's API, once per post, paced (2026-12-14)
 
 threads.py: for each x.com (or mirror) post, `GET api.fxtwitter.com/2/thread/{id}` once, ever (kind `thread`: a
 thread, a single post or a 404 are settled; errors retried next run); the author's own posts kept, oldest first.
@@ -2500,7 +2580,7 @@ outside call.
 more calls for what is not the author's); downloading media from X's servers (a second outside site; Telegram
 already fetches it through FixupX).
 
-## D042 Facts of each message kept at archive time (2026-12-14)
+## D042 — Facts of each message kept at archive time (2026-12-14)
 
 `message_facts` (migration 22, facts.py): content type, own preview, linked sites, forward origin, hashtags, reply
 target, own text and duplicate keys of each message's newest version, written by `versions.record` with the version
@@ -2513,7 +2593,7 @@ to before.
 and hashtag tests are Python functions, which an index cannot use); a cache only (still slow cold and after every
 change).
 
-## D041 The Timeline: every chat by date, read-only (2026-12-14)
+## D041 — The Timeline: every chat by date, read-only (2026-12-14)
 
 `/all` pages every archived message by (date, chat, message) through the same scroll sentinels. Consecutive messages
 of one chat render with that chat's own groups and cache (blocks, copies, replies: Q26, nothing joins across chats),
@@ -2530,7 +2610,7 @@ block in their chat collapses too; one assembled from separate posts stays open.
 chat". Rejected: plain messages without groups (copies and replies would come apart again); editing from the
 timeline (a drop target in another chat would need cross-chat blocks).
 
-## D040 Translation tabs, stories, transcripts, hidden previews: each asked once (2026-12-14)
+## D040 — Translation tabs, stories, transcripts, hidden previews: each asked once (2026-12-14)
 
 - FxEmbed translations: for each `[[links.translations]]` (default `ru`, label "🇷🇺 Russian"), the post's FxEmbed
   URL with `/<language>` is asked as kind `translation`: one more preview tab, never opened first on a tie, and its
@@ -2551,7 +2631,7 @@ re-request the same broken on each call; a toggle to skip". Rejected: translatio
 translation would have marked the post deleted); waiting for the transcript update stream (a re-read is simpler
 and survives a missed update).
 
-## D039 A reply joins the message it answers (2026-12-14)
+## D039 — A reply joins the message it answers (2026-12-14)
 
 A reply or quote to a message of the same chat is grouped with it, like copies (D028): the group stands at the
 message answered, the reply leaves a placeholder at its own place ("a reply, shown with the message it answers
@@ -2562,7 +2642,7 @@ above its text; a reply to another chat's message reads *↩ reply to <chat>* an
 messages could be joined". Rejected: showing the answered message again at the reply's place (two copies of one
 message on the page); collapsing replies like copies (a reply is new content).
 
-## D038 Derived results persist; sync noise held 30 s; a file decides a copy (2026-12-14)
+## D038 — Derived results persist; sync noise held 30 s; a file decides a copy (2026-12-14)
 
 Duplicate groups, similar pictures and tag counts are kept in `output/viewer-cache.sqlite` (JSON, keyed by the
 chat's stamp and the code's own stamp), so a restart is not cold. The stamp splits into firm (messages, deletions,
@@ -2575,7 +2655,7 @@ the videos are probably different" (a download bot's caption joined 43 different
 "nothing derived is written": still never into the archive. Rejected: pickle (loading it runs code); recalculating
 on every download (each page and scroll paid 0.5-1.4 s while a sync ran).
 
-## D037 Docker auth: a passkey, locked after restart; only secrets sealed (2026-12-14, planned)
+## D037 — Docker auth: a passkey, locked after restart; only secrets sealed (2026-12-14, planned)
 
 In the web UI and Docker, a passkey with WebAuthn PRF gives the secret Windows Hello gives today; the key lives only
 in memory, and the server stays locked after every restart until unlocked in the page. Sealed: TDLib's database key,
@@ -2585,7 +2665,7 @@ media. Models may be local servers or OpenRouter, chosen per task; proxies for T
 proxy configuration". Rejected: a key in a Docker secret (at rest on the host); encrypting the archive (D007 stands);
 the `cryptography` package (the project stays on the standard library).
 
-## D036 Deleted is not failed (2026-12-14)
+## D036 — Deleted is not failed (2026-12-14)
 
 A post that a previewer showing any existing post (a mirror, FixupX/FxTwitter) had nothing for is deleted: 🚫 *post
 deleted* in the header instead of a "no mirror preview" note, none of its links are asked about again, and a message
@@ -2599,67 +2679,67 @@ preview try both". Rejected: keeping gone files as `failed` (retried forever, th
 from x.com's own 404 (X refuses previews of live posts too); dropping the shared link (its old cached preview may be
 the only trace of a deleted post).
 
-## D035 Links are asked about clean; linked Telegram posts are loaded as posts (2026-12-14)
+## D035 — Links are asked about clean; linked Telegram posts are loaded as posts (2026-12-14)
 
 Share trackers (`?s=…&t=…` on x.com hosts: the whole query; `igsh`, `si`, `utm_…`, `fbclid`… anywhere) are dropped before Telegram is asked. A `t.me/<channel>/<id>` link is captured with `getMessageLinkInfo` whatever the preview settings, shown inside the card, its media queued as `linked_message.*`. `links` captures archived messages' links without reading history.
 *Why:* the user: "try to load this", "remove the referrer parts". The tracked URL got a stale picture or 404 where the clean one got the video; previews of t.me posts 404. Rejected: asking with the URL as written (keeps Telegram's stale cache); re-syncing whole histories to re-capture links (pages every message again).
 
-## D034 A stale file is renewed from its message first (2026-12-14)
+## D034 — A stale file is renewed from its message first (2026-12-14)
 
 On a 400, `getMessage` gives the file's id with the message as its source, so TDLib can refresh an expired file reference; `getRemoteFile` stays the fallback. A file the message no longer holds fails saying so.
 *Why:* the 4 failed preview videos: "File source is not found" in tdlib.log. Rejected: more retries (the same sourceless id fails every time; each file already gets 3 tries on each id, and failed files are retried every run).
 
-## D033 Sent-together groups ignore the forward source (supersedes D031's source rule) (2026-12-14)
+## D033 — Sent-together groups ignore the forward source (supersedes D031's source rule) (2026-12-14)
 
 Automatic groups are consecutive messages of the same second and sender again, whatever the forward source; D031's reasons stay ("sent together at 11:20:51 · same sender").
 *Why:* Q35: "source doesn't matter: messages from chat 1 could be in chat 2 with some other discussion, and later all moved to chat 3; technically it's the same group". Rejected: splitting by source (it splits one discussion gathered from several chats).
 
-## D032 Derived groupings are cached per chat, recalculated on the chat's own changes (2026-12-14)
+## D032 — Derived groupings are cached per chat, recalculated on the chat's own changes (2026-12-14)
 
 Duplicate groups, copies inside blocks, similar pictures and the sidebar's tag counts are kept in the viewer's memory, keyed by a per-chat stamp: the chat's newest message version, its download states, link captures, deletion events, fingerprints, its newest block change, and the settings file. One duplicate scan feeds both groupings. Nothing derived is written to the archive.
 *Why:* "recalculated every time, but is it fast?" (534 ms a page, 347 ms a fragment on 1,300 messages), "we should cache, but recalculate on some signal". Measured after: 42 ms a page, 13 ms a fragment, 0.5 ms for the signal. Rejected: a whole-archive stamp (a sync in another chat would recalculate everything); storing groupings in the archive (stale after a rule or setting change).
 
-## D031 Automatic groups need the same forward source; every join says why (2026-12-14)
+## D031 — Automatic groups need the same forward source; every join says why (2026-12-14)
 
 Automatic groups: consecutive messages with the same second, sender and forward source (a mixed batch of forwards splits per source). Every group's bar names its reason ("joined by you", "sent together at 11:20:51 · same sender, the same source", "copies: same link, same file"); later copies read "copy of #N: same file"; each part's tab tooltip says why it is there. Manual joins are in the block log with time and request.
 *Why:* the user: "why the group is automatic? what's the rule" (a batch mixed a channel's paintings with an unrelated video), "you should always record a reason why it was joined", "a tooltip with the reason when I hover over the handle". Rejected: same second and sender alone (too coarse for mixed forwards).
 
-## D030 Pictures that look alike, from Telegram's tiny previews (2026-12-14)
+## D030 — Pictures that look alike, from Telegram's tiny previews (2026-12-14)
 
 Each photo or video carries a ~40x40 baseline-JPEG preview; `picture.py` decodes it with the standard library (Docker: no Windows or browser decoder) into a 64-bit difference hash (`picture_fingerprints`, derived, filled in sync and at viewer start). `[duplicates]` settings: join at `picture_join_distance` (2) with the same aspect ratio (5%) and the same own text; "similar to #N?" up to `picture_similar_distance` (6), never joined. Bare http(s) addresses without an entity count as links (clickable, and for the link rules).
 *Why:* Q34 "make it configurable and let's try"; on the archive the re-saved comic pair is at 0, random pairs ~32, a phone-screenshot series at 2-6 (hence the low default). Rejected: comparing file bytes (re-saves differ); decoding full images (slow in pure Python, and previews suffice for copies).
 
-## D029 Viewer colours meet WCAG 2.2 AA (2026-12-14)
+## D029 — Viewer colours meet WCAG 2.2 AA (2026-12-14)
 
 Every text colour reaches 4.5:1 on each background it sits on (cards, amber and red tinted cards, their header bands, the page), in light and dark mode; lines, ticks and borders are graphics (3:1). Tokens: `--muted`, `--accent`, `--danger`, `--warn`, `--ok` (text), `--on-accent` (text on the accent: dark in dark mode), `--band-tint` (the header bands' grey, independent of the text). No text is faded with opacity.
 *Why:* the user: "too low contrast, use the official UX recommendation"; grey header text measured 3.1-4.2:1 and red labels 3.2-3.4:1. Each colour moved to the nearest shade of its hue that passes everywhere.
 
-## D028 Duplicates join automatically at their oldest copy; collapse, hide and rejoin are undoable (2026-12-14)
+## D028 — Duplicates join automatically at their oldest copy; collapse, hide and rejoin are undoable (2026-12-14)
 
 Copies: the same forwarded original; the same own text of 16+ characters (links and hashtags removed); the same link or post across mirrors (twitter:<id>, youtube:<id>, tracking parameters dropped) or the same media file, each with no other own text or the same short text. A group stands at its oldest copy; later copies leave jumpable placeholders and show collapsed in the group. Manual blocks win; a copy split off by the user (`overlay_unduplicated`) carries a flag "separated by you" with rejoin (this message) and rejoin group (all split with it). Collapse (any message, `▾`/`▸`), hide (inside a group, "N hidden" brings them back) and every split are part of the block state: logged and undoable.
 *Why:* Q29 "yes", Q30 "the oldest, consistent with automatic grouping", Q31 "make it undoable"; the user's flag-and-undo idea for splits. Rejected: joining on a link or picture alone (different comments are different thoughts); the newest copy as the open one (inconsistent with automatic groups).
 
-## D027 Each sync run records the span of history it read; gaps are shown (2026-12-14)
+## D027 — Each sync run records the span of history it read; gaps are shown (2026-12-14)
 
 `sync_coverage`: per run, the oldest and newest message id it went through, whether it reached the chat's first message and whether it started at the newest; saved with every page, so a cancelled run keeps its part. Overlapping spans join; two archived messages in different spans have a gap between them, marked in the timeline with the command that fills it; the chat head says complete, how many gaps, how far back, and how many messages predate tracking (unknown, not gaps).
 *Why:* the user: "mark that everything is loaded, i.e. it started to load messages then was cancelled and there's a gap in the history". Rejected: inferring gaps from message dates or ids (deleted messages leave id holes; quiet weeks look like gaps); treating messages archived before tracking as complete (earlier runs were cancelled).
 
-## D026 Apache License 2.0 (2026-12-14)
+## D026 — Apache License 2.0 (2026-12-14)
 
 `LICENSE` holds the Apache-2.0 text (from apache.org, SHA-256 cfc7749b…); README and pyproject name it.
 *Why:* Q21 "ok": an explicit patent grant, no trademark rights (fits the API terms on the Telegram name), the same license as OpenSSL. Rejected: MIT (no patent grant), GPL-3.0 (forks must stay open: not wanted). Binaries must carry the TDLib, OpenSSL and zlib license texts (TODO: build action).
 
-## D025 Smart search: words and filters in one query, across every chat (2026-12-14)
+## D025 — Smart search: words and filters in one query, across every chat (2026-12-14)
 
 `cats has:video site:twitter -is:deleted from:"News" in:"Saved Messages" after:2026-01-01`: words go to FTS5 (the last one a prefix), filters are the sidebar's tags (`has:`, `site:`, `is:`), forward origins by name or id (`from:`), chats (`in:`) and days (`after:`, `before:`); `-` excludes; everything must match. Unknown `key:value` is a word (URLs keep working). Without words, results are the newest 200. The chat sidebar stays one tag at a time and shows its term in the search box.
 *Why:* the user: "make smart filters part of search, then we could make it more complicated, let the left sidebar clear the filter and work as radio" (Q28 "ok"). Tag queries became templates usable for one chat or all. Rejected: several sidebar tags at once (the list re-counted and jumped).
 
-## D024 A file already in the archive is reused by its unique_id, not downloaded again (2026-12-14)
+## D024 — A file already in the archive is reused by its unique_id, not downloaded again (2026-12-14)
 
 Before a download, a stored file with the same `remote.unique_id` (Telegram's permanent id of a file, the same in every chat) is looked up; found, the pending file points at its sha256 and is counted as reused.
 *Why:* media was stored once (content-addressed) but fetched again for every message carrying it, and TDLib's copy is freed after storing. Rejected: keeping TDLib's copies as a cache (doubles the disk use).
 
-## D023 Manual blocks are ordered member lists, made by dragging in the viewer (2026-12-14)
+## D023 — Manual blocks are ordered member lists, made by dragging in the viewer (2026-12-14)
 
 Supersedes D010 for manual decisions; D010's per-boundary rules still propose automatic groups.
 - **Manual block** (overlay): an ordered list of messages of one chat, anywhere in it, shown at its **anchor**,
@@ -2676,7 +2756,7 @@ non-neighbours (Q24 "sure", Q25 "ok"); the log keeps D010's "when and how" and g
 boundaries only (cannot reorder or join distant messages); member lists without a log (no undo, no provenance).
 Q26 (blocks across chats) is open: one chat for now; members carry their chat id so it can be added.
 
-## D022 The project is named tg-sync; stored identifiers keep the old name (2026-12-14)
+## D022 — The project is named tg-sync; stored identifiers keep the old name (2026-12-14)
 
 Package `tg_sync` (`python -m tg_sync`), log `logs/tg-sync.log`, title "tg-sync"; the README says it is unofficial and
 uses the Telegram API (terms 2.2). The Hello key `telegram-sync.vault.v1`, the signed context
@@ -2686,7 +2766,7 @@ spelling. The folder `C:\Work\telegram-sync` is the user's to rename.
 "rename to tg-sync" over "Unofficial Telegram Sync". Stored names are key-derivation inputs: renaming them means a
 new key, an unreadable vault and a new login, for no gain.
 
-## D021 Self-destructing messages are kept as placeholders only (2026-12-14)
+## D021 — Self-destructing messages are kept as placeholders only (2026-12-14)
 
 `self_destruct_type` set, or `auto_delete_in` > 0: the archive keeps a stand-in (`tgsyncSelfDestructing`) with id,
 date, sender, the original content type and the timer; no content, files, links or forward origin.
@@ -2694,7 +2774,7 @@ date, sender, the original content type and the timer; no content, files, links 
 skipping, so the timeline shows that a message existed. Rejected: archiving them anyway (breaks the terms), skipping
 without trace (a silent gap).
 
-## D020 A local TDLib patch: "photo" previews keep their video (2026-12-14)
+## D020 — A local TDLib patch: "photo" previews keep their video (2026-12-14)
 
 `patches/tdlib-photo-preview-keeps-video.patch`, applied by `scripts/build-tdlib.cmd` (once; skipped when already
 applied). In `WebPagesManager::get_link_preview_type`, a preview of type `"photo"` that carries a video (or an
@@ -2708,7 +2788,7 @@ Reported upstream: https://github.com/tdlib/td/issues/3835 (2026-12-14). Verifie
 the x.com message gained a version with `linkPreviewTypeVideo`, the video downloaded, no more log lines.
 After the rebuild, the next sync records such messages as a new version (the preview "filled in" with the video).
 
-## D019 Deletions noticed by sync; forwarded originals checked; archive and Telegram links (2026-12-14)
+## D019 — Deletions noticed by sync; forwarded originals checked; archive and Telegram links (2026-12-14)
 
 - **Deletion detection:** after a complete read of a date range (no `--skip`/`--limit`), archived messages in it
   that Telegram no longer returns get a `deleted` event once; the copy stays. A partial read concludes nothing.
@@ -2723,7 +2803,7 @@ After the rebuild, the next sync records such messages as a new version (the pre
 message does not exist in Telegram anymore"; "two links: one inside our preview and another to Telegram"; "if
 deleted by the archive the mark should be different from deletion outside the sync, and more verbatim".
 
-## D018 Link captures through Telegram; mirrors as configurable rules (2026-12-14)
+## D018 — Link captures through Telegram; mirrors as configurable rules (2026-12-14)
 
 During sync, per message and only through Telegram (`links.py`): the Instant View of a preview that has one,
 a preview for a link that had none, and for every `[[links.mirrors]]` rule matching a link (FixupX for x.com by
@@ -2737,7 +2817,7 @@ right away, nevertheless try fixup rendering too; have a config file where we st
 it". A message's stored preview can be stale (Telegram showed a video where TDLib's copy had a photo). Rules in
 settings rather than code, so other fix-up services can be added without a release.
 
-## D017 The viewer: standard-library HTTP server on 127.0.0.1, server-rendered pages, FTS5 search (2026-12-14)
+## D017 — The viewer: standard-library HTTP server on 127.0.0.1, server-rendered pages, FTS5 search (2026-12-14)
 
 `python -m tg_sync view` serves `http://127.0.0.1:8765/`: archived chats, chat timelines (newest first,
 `skip`/`limit` paging like OFFSET/LIMIT, optional `from`/`to` dates), search (FTS5 over the newest version's text,
@@ -2749,7 +2829,7 @@ No login yet (the user: "don't do it now"; TODO: fingerprint login).
 *Why:* the user: "start with web with search" (Q8). Standard library only (D003). Rejected: a JavaScript front end
 (a build step and dependencies for no gain at this size), Datasette (a generic table browser, a dependency).
 
-## D016 Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
+## D016 — Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
 
 `[throttle]` in settings: 1 request/s of our own to Telegram (the user's choice), history pages of 50 with 1 s
 between them, 3 s between requests to the same outside site. **Downloads** (added 2026-12-14, "can we throttle file
@@ -2761,7 +2841,7 @@ stops cleanly with a message instead of hanging for hours. Every wait is logged.
 *Why:* the user asked for a throttling setting before the first real sync; Telegram limits and may flag accounts that
 read history too fast (CLAUDE.md §Account safety). Defaults are conservative guesses, to be tuned from the log.
 
-## D015 Message versions: a version per distinct content; state and deletions kept apart (2026-12-14)
+## D015 — Message versions: a version per distinct content; state and deletions kept apart (2026-12-14)
 
 Tables (migration 4): `messages` (identity: chat, id, sent date, sender, album), `message_versions` (append-only:
 version number, capture time, `edit_date`, content type, content hash, search text, source, full TDLib JSON),
@@ -2780,7 +2860,7 @@ version if TDLib adds a noisy field, shows up in the log and is fixed by extendi
 diffs between versions (full JSON per version is simpler and a few KB each); versions keyed on `edit_date` (misses
 previews filled in later and changes Telegram makes without an edit).
 
-## D014 A detailed log file with secrets masked (2026-12-14)
+## D014 — A detailed log file with secrets masked (2026-12-14)
 
 `logs/tg-sync.log` (rotating 20 MB × 5, git-ignored): every command, TDLib request and answer with timing,
 update types, authorization states, rejected answers, and full tracebacks of failures (the terminal gets one line
@@ -2793,7 +2873,7 @@ gets logged later.
 had already run, so commands printed nothing and wrote no log; the user saw a sync that looked frozen. `setup` now
 ignores NullHandlers, and `test_log.SetupTest` guards it.
 
-## D013 Media: small items inside SQLite, large or video files on disk by hash; manual moves win (2026-12-14)
+## D013 — Media: small items inside SQLite, large or video files on disk by hash; manual moves win (2026-12-14)
 
 A file is inline only if it is at most `inline_max_bytes` (256 KB) **and** not an always-external type (video
 extensions and `video/*`). External files: `output/media/aa/bb/<sha256><ext>`, written once via a temporary name,
@@ -2804,7 +2884,7 @@ with ability to move out or move in at my will" (Q17). SQLite's own guidance: sm
 database, large ones as files; one value is capped at 1 GB while Telegram files reach 2 to 4 GB. Rejected: all in
 SQLite (size cap, whole-file backups, no direct playback), all files (many tiny files, no transaction).
 
-## D012 Production by default; `--test` for Telegram's test servers (2026-12-14)
+## D012 — Production by default; `--test` for Telegram's test servers (2026-12-14)
 
 The real account is the default; `--test` sets `use_test_dc` and uses its own folders (`tdlib-data-test/`,
 `output-test/`). Test accounts use numbers `99966XYYYY` (code: X repeated) and are created on first login
@@ -2816,7 +2896,7 @@ are shared by everyone, so test data is made up. The server addresses and RSA ke
 and already built into TDLib: both keys appear verbatim in `td/telegram/net/PublicRsaKeySharedMain.cpp`, the test
 address `149.154.167.40` in `ConnectionCreator.cpp` (checked 2026-12-14). Nothing to configure.
 
-## D011 API keys entered in a window, sealed under the Hello key in Credential Manager; no `.env` (2026-12-14)
+## D011 — API keys entered in a window, sealed under the Hello key in Credential Manager; no `.env` (2026-12-14)
 
 `setup_ui.py` (tkinter) asks for `api_id` and `api_hash`. One Credential Manager record, `telegram-sync/vault/v1`,
 holds the salt, the check value and the API keys sealed with a key derived from the same Hello signature as TDLib's
@@ -2827,7 +2907,7 @@ alone (DPAPI) would let any program of the user read them silently; sealing unde
 fingerprint in the loop. The standard library has no AES, hence the HKDF/HMAC construction. Rejected: `.env`
 (plain text on disk), the salt in a file beside TDLib's database (two places to lose).
 
-## D010 Blocks are decided per boundary; rules propose, manual decisions win forever (2026-12-14)
+## D010 — Blocks are decided per boundary; rules propose, manual decisions win forever (2026-12-14)
 
 A block is a run of consecutive messages in one chat. Between every two neighbouring messages there is a
 **boundary**, either *joined* (same block) or *separate*.
@@ -2847,7 +2927,7 @@ change would have to rewrite them, and a manual split could be silently undone).
 *Limit:* a block cannot skip over a message in between. The user expects interlinked messages ("I will definitely
 have them, but for now let's see", 2026-12-14): add a manual "link" decision when real cases show the shape.
 
-## D009 Three layers: raw exports never change; corrections are a metadata layer over them (2026-12-14)
+## D009 — Three layers: raw exports never change; corrections are a metadata layer over them (2026-12-14)
 
 | Layer | Holds | Rule | File |
 | --- | --- | --- | --- |
@@ -2860,7 +2940,7 @@ and "1 db, overlay is integral part" (Q16). Overlay tables are prefixed `overlay
 Rejected: corrections as flags on message rows (a re-sync or rebuild could overwrite them); a separate overlay file
 (proposed first, for independent backups; the user prefers one database).
 
-## D008 Windows Hello through a C++/WinRT DLL; the TDLib key is derived from its signature (2026-12-14)
+## D008 — Windows Hello through a C++/WinRT DLL; the TDLib key is derived from its signature (2026-12-14)
 
 `hello_key.dll` (C++/WinRT, Windows SDK) signs a salted challenge with a Hello key credential; HKDF-SHA256 over the
 signature gives TDLib's database key. Only the salt and a check value are stored.
@@ -2868,7 +2948,7 @@ signature gives TDLib's database key. Only the salt and a check value are stored
 `KeyCredentialManager` API short and safe; raw COM from `ctypes` would be fragile, and the `winsdk` Python package a
 new dependency. Deriving rather than wrapping needs no cipher, and the standard library has no AES.
 
-## D007 Windows Hello protects only TDLib's database key; the archive stays unencrypted (2026-12-14)
+## D007 — Windows Hello protects only TDLib's database key; the archive stays unencrypted (2026-12-14)
 
 The TDLib `database_encryption_key` is wrapped by a Windows Hello (TPM) key: fingerprint at every start, no
 recovery code; losing the Hello key means a fresh Telegram login. The archive in `output/` is plain SQLite and files.
@@ -2876,7 +2956,7 @@ recovery code; losing the Hello key means a fresh Telegram login. The archive in
 encrypting it would make it unreadable after a lost Hello key unless a recovery code were kept. Rejected: a master key
 for both, with a recovery code; EFS or app-level AES for the archive.
 
-## D006 Fetch `vcpkg.exe` with curl and check its signature before running it (2026-12-14)
+## D006 — Fetch `vcpkg.exe` with curl and check its signature before running it (2026-12-14)
 
 `vcpkg-tool` release `2026-11-30`, SHA-256 `7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b`,
 Authenticode valid (Microsoft Corporation, Microsoft Code Signing PCA 2024). Telemetry off (`vcpkg.disable-metrics`).
@@ -2884,14 +2964,15 @@ Authenticode valid (Microsoft Corporation, Microsoft Code Signing PCA 2024). Tel
 bundled `vcpkg.exe` was rejected: it has no classic mode ("This vcpkg distribution does not have a classic mode
 instance").
 
-## D005 Archive in SQLite plus media files, with our own message versions (2026-12-14)
+## D005 — Archive in SQLite plus media files, with our own message versions (2026-12-14)
 
 One SQLite database (standard library `sqlite3`) holds chats, messages and every version of a message (its
 `edit_date`, a content hash, the full TDLib JSON, and the extracted link preview); media files sit beside it, named by
-TDLib's remote file id. *Why:* an ongoing sync needs updates in place and version rows (Q2, Q3); JSON or Markdown
+TDLib's remote file id.
+*Why:* an ongoing sync needs updates in place and version rows (Q2, Q3); JSON or Markdown
 files would need rewriting on every edit. Markdown or HTML views can be generated from the database later.
 
-## D004 Build TDLib from source with Visual Studio's toolchain and a pinned vcpkg (2026-12-14)
+## D004 — Build TDLib from source with Visual Studio's toolchain and a pinned vcpkg (2026-12-14)
 
 MSVC 14.44, CMake 3.31.6 and Ninja from the installed Visual Studio 2022; OpenSSL, zlib and gperf from a vcpkg clone
 pinned to commit `d7174ea7` (OpenSSL 3.5 LTS, zlib 1.4).
@@ -2899,18 +2980,18 @@ pinned to commit `d7174ea7` (OpenSSL 3.5 LTS, zlib 1.4).
 account's keys in reach. vcpkg's newest tag `2026.10.16` was rejected: it pins EOL OpenSSL 3.6.5 and zlib 1.3.2 with
 CVE-2026-85091.
 
-## D003 Call TDLib's JSON interface through `ctypes`, no wrapper package (2026-12-14)
+## D003 — Call TDLib's JSON interface through `ctypes`, no wrapper package (2026-12-14)
 
 *Why:* four C functions are the whole interface, and TDLib ships a Python example of it. The community wrappers
 (Pytdbot, aiotdlib, python-telegram) are small projects that would add a trust risk larger than TDLib's own.
 
-## D002 TDLib rather than Telethon (2026-12-14)
+## D002 — TDLib rather than Telethon (2026-12-14)
 
 *Why:* TDLib is Telegram's own library, under the `tdlib` organization. Telethon (MIT, 12k stars, active) has a single
 maintainer, moved from GitHub to Codeberg in 2026, and calls v1 "for the most part in maintenance mode". The cost is
 a one-time C++ build. Pyrogram was out: archived in 2024.
 
-## D001 Read as a user account over MTProto (2026-12-14)
+## D001 — Read as a user account over MTProto (2026-12-14)
 
 *Why:* the alternatives lose the preview. The Bot API's `Message` carries only `link_preview_options`, not the
 preview's content, and a bot cannot read history. Telegram Desktop's export drops previews in its source
