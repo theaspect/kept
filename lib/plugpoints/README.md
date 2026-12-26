@@ -165,6 +165,10 @@ python build_backend.py --out dist         # the sdist and the wheel, the same b
 pip install -e .                           # an editable install
 ```
 
+Releasing: set the version in `pyproject.toml`, then publish a GitHub release tagged `v<version>`. The `publish`
+workflow tests, builds and uploads it to PyPI by trusted publishing (`publish.py`, standard library too): no token is
+kept anywhere.
+
 plugpoints was extracted from [kept](https://github.com/theaspect/kept), an archive of your messages, where every
 source, step and page is a plug-in.
 
