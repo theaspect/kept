@@ -23,3 +23,10 @@ curl -s -X POST https://api.osv.dev/v1/querybatch -d '{"queries":[
 
 `{}` per query means no known advisories. For a hit, read it (`GET https://api.osv.dev/v1/vulns/<id>`) and recommend
 raising, excluding or accepting it.
+
+## Visual Studio's tools
+
+Not on the PATH. CMake 3.31.6 and Ninja live under
+`C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`; MSVC 14.44
+needs a developer environment (`VsDevCmd.bat -arch=amd64` or `vcvars64.bat`). Windows SDK 10.0.22621 and 10.0.26100
+are installed.
