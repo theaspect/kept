@@ -52,7 +52,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(places["pages"]["People page"], "/people")  # a module's page
         self.assertEqual(places["pages"]["Compare page"], "/compare")  # by its menu's words ("🔍 Compare")
         page = registry.Page("Made up", "🧪 Made up", "made-up", "kept-made-up", "made-up.js")
-        made_up = registry.Manifest(name="made-up", title="Made up", contributes={"kept.pages": ({"/made-up": page},)})
+        made_up = registry.Plugin(name="made-up", title="Made up", contributes={"kept.pages": ({"/made-up": page},)})
         with registry.trial(made_up):
             self.assertEqual(viewer.places_view()["pages"]["Made up page"], "/made-up")
 
@@ -68,7 +68,7 @@ class RegistryTest(unittest.TestCase):
                 ("captions", "a linked post's captions"),
             ],
         )
-        made_up = registry.Manifest(
+        made_up = registry.Plugin(
             name="made-up",
             title="Made up",
             services={"texts-of-message": lambda *a: {}},
@@ -89,7 +89,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual((status.live_word(telegram), status.live_word(x)), ("● syncing now", "● importing now"))
         self.assertEqual(items.chat_source(x)[1].mark[0], "source-x")
         band = registry.ChatSource(band=(-6_000_000_000_000_010, -6_000_000_000_000_000), live="reading now")
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", contributes={"kept.chats": (band,)})):
+        with registry.trial(registry.Plugin(name="made-up", title="Made up", contributes={"kept.chats": (band,)})):
             chat = -6_000_000_000_000_001
             self.assertEqual((items.source_of_chat(chat), status.live_word(chat)), ("made-up", "● reading now"))
             self.assertIn(f"NOT BETWEEN {band.band[0]} AND {band.band[1]}", items.telegram_only())
@@ -123,7 +123,7 @@ class RegistryTest(unittest.TestCase):
             raise AssertionError("a module not taking text was asked for its steps")
 
         made = [
-            registry.Manifest(
+            registry.Plugin(
                 "made-up-text",
                 "Made-up",
                 contributes={
@@ -131,7 +131,7 @@ class RegistryTest(unittest.TestCase):
                     "kept.steps": (lambda *_: ["indexing"],),
                 },
             ),
-            registry.Manifest(
+            registry.Plugin(
                 "made-up-files",
                 "Made-up",
                 contributes={
@@ -209,9 +209,9 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(items.links_of(message), ["https://example.com/a"])
         with self.assertRaises(registry.Unavailable):
             registry.service("made-up-service")
-        with registry.trial(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 1})):
+        with registry.trial(registry.Plugin("fake-source", "Made up", services={"made-up-service": lambda: 1})):
             self.assertEqual(registry.service("made-up-service")(), 1)
-            with registry.trial(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 2})):
+            with registry.trial(registry.Plugin("fake-source", "Made up", services={"made-up-service": lambda: 2})):
                 self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
 
     def test_a_module_takes_its_shapes_from_beside_the_registry(self):  # lean core item 16 (D155)
@@ -272,7 +272,7 @@ class RegistryTest(unittest.TestCase):
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
         stray = registry.register(
-            registry.Manifest("stray-module", "Made up, not in installed.py", services={"made-up-stray": lambda: 1})
+            registry.Plugin("stray-module", "Made up, not in installed.py", services={"made-up-stray": lambda: 1})
         )
         try:
             self.assertEqual([m.name for m in registry.modules()], before)  # imported, yet it counts for nothing
@@ -318,7 +318,7 @@ class RegistryTest(unittest.TestCase):
 
         ran = []
         with registry.trial(
-            registry.Manifest(
+            registry.Plugin(
                 "fake-commands",
                 "Made up",
                 contributes={
@@ -365,7 +365,7 @@ class RegistryTest(unittest.TestCase):
             raise registry.Refused("a made-up reason")
 
         fake = registry.trial(
-            registry.Manifest(
+            registry.Plugin(
                 "fake-pages",
                 "Made up",
                 contributes={
@@ -536,13 +536,13 @@ class RegistryTest(unittest.TestCase):
             + "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
             "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)"
         )
-        smart_hits = registry.Manifest(
+        smart_hits = registry.Plugin(
             "fake-search",
             "A made-up search",
             contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:sound",)),)},
             services={"search": lambda *a: [(7, 2), (7, 1)]},
         )
-        off = registry.Manifest(
+        off = registry.Plugin(
             "off-search",
             "Off",
             contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:smell",)),)},

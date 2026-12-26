@@ -345,7 +345,7 @@ DECLARES = {
 }
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="people",
         title="People",
         resources="web",

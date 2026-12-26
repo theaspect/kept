@@ -228,7 +228,7 @@ def recycle_command(rest: list[str]) -> int:
 
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="compare",
         title="Compare a folder",
         contributes={

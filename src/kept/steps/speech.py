@@ -841,7 +841,7 @@ CHAT_SETTINGS = {
 }
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         "whisper",
         "What is said in videos and voice messages",
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web

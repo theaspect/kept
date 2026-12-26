@@ -219,7 +219,7 @@ DECLARES = {
 }
 
 MANIFEST = registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="youtube",
         title="YouTube videos",
         resources="web",

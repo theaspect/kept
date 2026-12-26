@@ -1,22 +1,19 @@
 """The registry of modules (D101, specs/20-technical/90-MODULES.md): the core knows shapes, never implementations.
 
-A module registers its manifest: the data it accepts and the results it produces (types such as `file:image`,
-`text:transcript`), the services it publishes and consumes (`search:meaning`, `gpu`), its settings section, and a
-factory for the runner steps that do its work when it can run here. The runner orders steps by type: a step waits for
-every step or outside producer whose results match what it accepts. Which modules exist is said in one place,
-`kept.installed` (the composition of this build); the core imports that list and nothing else. A module left out of
-it counts for nothing even when something imports it (D152): `modules()` keeps the manifests registered from the
-installed packages, and those a test registers for its length (`trial`).
-
-The engine is plugpoints (D218): registration in the build's order, a test's trial modules, services, each module's
-own files. A Manifest is a plugpoints Plugin with kept's own fields, moved to extension points a group at a time.
+A module registers itself as a plugpoints Plugin (D218): its name and title, the services it publishes, its own files,
+and what it contributes to kept's extension points, each declared by the code that consumes it (the tray, the runner's
+dataflow, the settings, the guide...). Which modules exist is said in one place, `kept.installed` (the composition of
+this build); the core imports that list and nothing else. A module left out of it counts for nothing even when
+something imports it (D152): `modules()` keeps the plug-ins registered from the installed packages, and those a test
+registers for its length (`trial`). The types modules contribute (Stage, TrayItem, Page...) are defined here, so a
+module never imports the code that consumes them.
 """
 
 import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import plugpoints
 from plugpoints import Plugin, Point, Unavailable  # noqa: F401  (kept's code says registry.Unavailable, .Point)
@@ -34,12 +31,6 @@ class LoginRequired(Exception):
 
 class Refused(Exception):
     """A module's route refused a request: the plain reason, answered as 400 (nothing typed is in it)."""
-
-
-@dataclass(frozen=True)
-class Manifest(Plugin):
-    """A module (D101): a plugpoints Plugin (its name, title, services, contributions to points, own files in
-    `resources`, served at /static/modules/<name>/) with kept's own fields, each moving to a point (D218)."""
 
 
 @dataclass(frozen=True)
@@ -161,16 +152,17 @@ def _composition() -> list[str]:
 REGISTRY = plugpoints.Registry(_composition)
 
 
-def register(manifest: Manifest) -> Manifest:
-    """Called by a module when it is imported; registering the same name again replaces it (a reload, a test)."""
-    REGISTRY.register(manifest, sys._getframe(1).f_globals.get("__name__", ""))
-    return manifest
+def register(module: Plugin) -> Plugin:
+    """Called by a module when it is imported; registering the same name again replaces it (a reload, a test). Its
+    own files (`resources`) are served at /static/modules/<name>/."""
+    REGISTRY.register(module, sys._getframe(1).f_globals.get("__name__", ""))
+    return module
 
 
-def modules() -> list[Manifest]:
-    """Every installed module, in the build's order (kept.installed), whatever order they were imported in: a
-    manifest registered from a package installed.py does not name is left out (D152), but a test's (`trial`)."""
-    return cast(list[Manifest], REGISTRY.plugins())  # kept registers Manifests only
+def modules() -> list[Plugin]:
+    """Every installed module, in the build's order (kept.installed), whatever order they were imported in: one
+    registered from a package installed.py does not name is left out (D152), but a test's (`trial`)."""
+    return REGISTRY.plugins()
 
 
 load = REGISTRY.load  # import the modules this build carries, once

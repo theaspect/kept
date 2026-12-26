@@ -74,7 +74,7 @@ class SetupPageTest(unittest.TestCase):
         self.assertEqual(checks["Telegram connection"]["plain"], "Reaching Telegram")  # the core's own
         self.assertIn("checks", guide.state_json(self.db))
         part = {"best": {"settings": {"made_up.on": True}, "models": ["made-up"]}}
-        made_up = registry.Manifest(
+        made_up = registry.Plugin(
             name="made-up",
             title="Made up",
             contributes={"kept.levels": (part,), "kept.guide-checks": ({"Made-up part": ("A made-up part", True)},)},

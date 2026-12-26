@@ -51,7 +51,7 @@ PLANE = (
 
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="telegram",
         title="Telegram",
         # D217

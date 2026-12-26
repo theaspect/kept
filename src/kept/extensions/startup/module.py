@@ -21,7 +21,7 @@ def switch() -> None:
 
 
 MANIFEST = registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="startup",
         title="Start with Windows",
         contributes={"kept.tray": (registry.TrayItem("Start with Windows", switch, ticked),)},

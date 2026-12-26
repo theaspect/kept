@@ -1081,7 +1081,7 @@ DOWNLOADS = tuple(
 )
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         "embeddings",
         "The search index by meaning",
         contributes={

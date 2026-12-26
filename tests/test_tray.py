@@ -117,7 +117,7 @@ class TrayTest(unittest.TestCase):
         icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None, is_open=lambda: True)
         icon._do(tray.PROVIDED + 1, None, [i for i, _ in provided])
         self.assertEqual(chosen, ["plain"])
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", contributes={"kept.tray": (items[2],)})):
+        with registry.trial(registry.Plugin(name="made-up", title="Made up", contributes={"kept.tray": (items[2],)})):
             self.assertIn(items[2], icon._provided())
         broken = registry.TrayItem("Broken", lambda: 1 / 0)
         icon._do(tray.PROVIDED, None, [broken])  # a failing click never takes serve down

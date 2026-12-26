@@ -127,7 +127,7 @@ X_MARK = (
 
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         name="x",
         title="X (Twitter)",
         resources="web",

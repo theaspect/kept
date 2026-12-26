@@ -999,7 +999,7 @@ CHAT_SETTINGS = {
 }
 
 registry.register(
-    registry.Manifest(
+    registry.Plugin(
         "ocr",
         "Text in pictures",
         resources="web",

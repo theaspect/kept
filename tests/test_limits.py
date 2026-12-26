@@ -64,7 +64,7 @@ class LimitsTest(unittest.TestCase):
             writer.release()
 
     def declaring(self, **declared):
-        module = registry.Manifest(
+        module = registry.Plugin(
             "someone",
             "Someone",
             contributes={"kept.limits": (declared,)},

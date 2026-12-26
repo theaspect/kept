@@ -42,7 +42,7 @@ class ModulesTest(unittest.TestCase):
         ]
         from kept.core import registry
 
-        module = registry.Manifest(
+        module = registry.Plugin(
             "p",
             "P",
             contributes={"kept.engines": tuple(two)},
