@@ -130,8 +130,19 @@ class ApplyTest(unittest.TestCase):
                 mock.patch.object(relink, "EDIT_GAP_SECONDS", 0), \
                 mock.patch("kept.store.tags.set_custom") as tag, mock.patch("kept.core.progress.Progress"):  # fmt: skip
             db = mock.Mock()
-            counts = relink.apply(None, db, telegram, changes)
+            db.execute.return_value.fetchall.return_value = [(1, "A made-up chat")]
+            import contextlib
+            import io
+
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                counts = relink.apply(None, db, telegram, changes)
             self.assertEqual((counts["edited"], counts["skipped"]), (1, 3))
+            shown = said.getvalue()  # the run's log: each message before and after, each skip and why
+            self.assertIn("relinked: A made-up chat · message 1", shown)
+            self.assertIn(f"    before:\n      look {link}\n    after:\n      look https://fixupx.com/someone", shown)
+            self.assertIn("skipped (it reads differently now than when planned): A made-up chat · message 2", shown)
+            self.assertIn("skipped (Telegram no longer lets you edit it): A made-up chat · message 3", shown)
             self.assertEqual(telegram.messages[(1, 1)][0]["text"], "look https://fixupx.com/someone/status/1111")
             tag.assert_called_once_with(db, 1, 1, "relinked", True, "relink")
             logged = [json.loads(line) for line in relink.log_path().read_text(encoding="utf-8").splitlines()]

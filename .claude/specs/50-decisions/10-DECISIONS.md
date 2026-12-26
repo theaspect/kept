@@ -24,6 +24,9 @@ search", then "make script job visible in ui and registrable". The Telegram modu
   `editMessageCaption`) only if its text still equals the plan's and `can_be_edited`; one edit per 3 s at most on top
   of the throttle (flood waits honoured); each edit appended at once to `backup/relink/applied.jsonl` with the old
   text, and tagged `relinked` (the user's own tags: `tag:relinked`). A message the log holds is not edited again.
+  The run's log (its own file, the Jobs page's *log*) prints each message's text before and after, each skip and each
+  refusal with why (the user: "i want to see an original message and new message in the log"); kept.log keeps
+  message text out as before (D014's payloads switch).
 - `--undo`: each message whose last log line is an edit is put back if it still reads as relinked; the tag comes off.
 *Why:* the user chose a script kept in the repository, then a registered job (stoppable, on the Jobs page), and a tag
 to find the edited messages; a stored plan makes the dry run exactly what is applied. In the Telegram module because

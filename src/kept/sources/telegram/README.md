@@ -147,7 +147,8 @@ X posts moved to fixupx.com, whose preview shows the post. The rest of a link, a
    before and after. Nothing is sent to Telegram.
 2. **Apply the plan:** each planned message is fetched from Telegram first and edited only if it still reads as
    planned and you may still edit it; one edit every 3 seconds at most, Telegram's waits honoured. Each edit is logged
-   with the old text (`backup/relink/applied.jsonl`) and tagged `relinked`: `tag:relinked` finds them. Stopped, it
+   with the old text (`backup/relink/applied.jsonl`) and tagged `relinked`: `tag:relinked` finds them. The run's log
+   (the Jobs page's *log*) shows each message's text before and after, and each one skipped with why. Stopped, it
    goes on where it left. Everyone in the chat sees "edited" on each one, and its preview becomes fixupx's.
 3. **Undo:** every relinked message put back, if it still reads as relinked.
 

@@ -264,6 +264,22 @@ def _same(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
     return plain(a) == plain(b)
 
 
+def _indented(text: dict[str, Any] | None) -> str:
+    return "\n".join("      " + line for line in ((text or {}).get("text", "") or "(empty)").splitlines() or [""])
+
+
+def _say(title: str, change: Change, what: str, before: dict[str, Any] | None = None, after: Any = None) -> None:
+    """One message's line in the run's log (its own file, logs/jobs/<run>.log: the user asked to see each message
+    before and after, D229; kept.log keeps message text out unless payloads are on)."""
+    print(f"{what}: {title} · message {change.message_id}", flush=True)
+    if before is not None:
+        print(f"    before:\n{_indented(before)}\n    after:\n{_indented(after)}", flush=True)
+
+
+def _titles(db: sqlite3.Connection) -> dict[int, str]:
+    return {chat: title or str(chat) for chat, title in db.execute("SELECT chat_id, title FROM chats").fetchall()}
+
+
 def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change], undo: bool = False) -> Counter[str]:
     """Edit each planned message (or put each logged one back), as the module's docstring says; returns the counts."""
     from kept.core.progress import Progress
@@ -280,6 +296,7 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
     else:
         changes = [c for c in changes if (c.chat_id, c.message_id) not in done]
     counts: Counter[str] = Counter()
+    titles = _titles(db)
     progress = Progress(
         "your messages", total=len(changes), unit="messages", phase="putting links back" if undo else "relinking"
     )
@@ -289,8 +306,10 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
         now, why = _current(td, throttle, change)
         if not why and not _same(now, expected):
             why = "it reads differently now than when planned" if not undo else "it was changed after relinking"
+        title = titles.get(change.chat_id, str(change.chat_id))
         if why:
             log.info("relink: %s:%s skipped: %s", change.chat_id, change.message_id, why)
+            _say(title, change, f"skipped ({why})")
             counts["skipped"] += 1
             progress.update(1, skipped=1)
             continue
@@ -299,10 +318,12 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
             throttle.request(td, _request(change, wanted))
         except TdError as e:
             log.warning("relink: %s:%s not edited: %s", change.chat_id, change.message_id, e)
+            _say(title, change, f"refused by Telegram ({e})")
             counts["failed"] += 1
             progress.update(1, failed=1)
             continue
         last = time.monotonic()
+        _say(title, change, "put back" if undo else "relinked", expected, wanted)
         _record({**asdict(change), "at": time.strftime("%Y-%m-%d %H:%M:%S"), **({"undone": True} if undo else {})})
         archive.writing(
             db,
