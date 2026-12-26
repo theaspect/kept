@@ -163,14 +163,14 @@ with registry.trial(Plugin("fake", "Fake", contributes={"app.menu": (MenuItem("T
 ## Development
 
 ```
-python -m unittest discover -s tests       # the tests
+python -m unittest                         # the tests
 python build_backend.py --out dist         # the sdist and the wheel, the same bytes for the same tree
 pip install -e .                           # an editable install
 ```
 
-Releasing: set the version in `pyproject.toml`, then publish a GitHub release tagged `v<version>`. The `publish`
-workflow tests, builds and uploads it to PyPI by trusted publishing (`publish.py`, standard library too): no token is
-kept anywhere.
+Releasing: set the version in `pyproject.toml`, then push a tag `v<version>`. The `publish` workflow tests, builds and,
+once the owner approves, uploads it to PyPI by trusted publishing (`publish.py`, standard library too): no token is kept
+anywhere. The rules for changing plugpoints are in [.claude/CLAUDE.md](.claude/CLAUDE.md).
 
 plugpoints was extracted from [kept](https://github.com/theaspect/kept), an archive of your messages, where every
 source, step and page is a plug-in.

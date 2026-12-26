@@ -1,38 +1,58 @@
 name: CI
 
+# Tests on Linux with the oldest Python it supports and the newest the runner has, and on Windows; then builds. No
+# action: the checkout is a plain git fetch (a public repository), the Pythons are the runner's own.
 on:
   push:
+    branches: [master]
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"  # Windows' console is cp1252
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   test:
-    name: test and build (${{ matrix.os }})
+    name: test and build (${{ matrix.os }}, ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
-            python: python3
+            python: oldest
+          - os: ubuntu-24.04
+            python: newest
           - os: windows-2025
-            python: python
+            python: default
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Check out the commit
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Python
-        run: ${{ matrix.python }} -c "import sys; print(sys.version); assert sys.version_info >= (3, 12)"
+        run: |
+          # requires-python is >=3.12: the oldest is the newest 3.12 the runner has; the newest, its newest 3.x
+          cached() { ls -d "$RUNNER_TOOL_CACHE"/Python/$1/x64/bin/python3 2>/dev/null | sort -V | tail -1; }
+          case "${{ matrix.python }}" in
+            oldest) py=$(cached '3.12.*'); py=${py:-python3} ;;
+            newest) py=$(cached '3.*') ;;
+            default) py=python ;;
+          esac
+          "$py" -c "import sys; print(sys.version); assert sys.version_info >= (3, 12)"
+          echo "PY=$py" >> "$GITHUB_ENV"
       - name: Tests
-        run: ${{ matrix.python }} -m unittest discover -s tests -v
+        run: '"$PY" -m unittest -v'
       - name: Build the sdist and the wheel
-        run: ${{ matrix.python }} build_backend.py --out dist
-      - name: Keep them
-        if: matrix.os == 'ubuntu-24.04'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: dist
-          path: dist/
+        run: '"$PY" build_backend.py --out dist'

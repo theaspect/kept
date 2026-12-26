@@ -46,3 +46,10 @@ ignore = ["E501", "ANN401"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["plugpoints"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.coverage.run]
+branch = true
+source = ["plugpoints"]

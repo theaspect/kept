@@ -1,28 +1,29 @@
 name: publish
 
-# A published GitHub release (its tag v<version>, as pyproject.toml says) goes to PyPI by trusted publishing: PyPI
-# trusts this workflow in the `pypi` environment, so no token is kept anywhere (publish.py).
+# A pushed tag v<version> (as pyproject.toml says) goes to PyPI by trusted publishing: PyPI trusts this workflow in
+# the `pypi` environment, which waits for the owner's approval, so no token is kept anywhere (publish.py). Nothing but
+# the standard library runs beside the right to publish: no action, no development tool.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   pypi:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment: pypi
     permissions:
-      contents: read
       id-token: write  # the OpenID Connect token PyPI trades for a short-lived upload token
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Check out the commit
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Tests
-        run: python3 -m unittest discover -s tests
+        run: python3 -m unittest
       - name: Build the sdist and the wheel
         run: python3 build_backend.py --out dist
       - name: Upload to PyPI
