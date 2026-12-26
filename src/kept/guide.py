@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from kept.core import config
+from kept.core import config, registry
 from kept.core import settings as settings_file
 
 # What kept does with files, in three sizes; each module says its part of each (D215: its manifest's `levels`)
@@ -23,15 +23,20 @@ LEVEL_NAMES = ("light", "recommended", "best")
 CHECKS_LEFT_OUT: tuple[str, ...] = ()  # optional extras: not part of getting started
 # the core's own checks the guide shows, in plain words (the modules': their manifests' `guide_checks`)
 CORE_CHECKS = {"Telegram connection": ("Reaching Telegram", False)}
+# its points (D215, D218), each contribution a module's part:
+# - a level's: "light" | "recommended" | "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
+LEVELS = registry.declare(registry.Point("kept.levels", dict))
+# - its checks the guide shows: what -> (plain words, needs models: left out when Light, which wants none, is chosen)
+CHECKS = registry.declare(registry.Point("kept.guide-checks", dict))
+# - what the guide offers to turn on apart from the levels (D169)
+OFFERS = registry.declare(registry.Point("kept.offer", registry.Offer))
 
 
 def levels() -> dict[str, dict[str, Any]]:
     """Each level: the settings it sets and the models it needs, every module's part in the build's order."""
-    from kept.core import registry
-
     found: dict[str, dict[str, Any]] = {name: {"settings": {}, "models": []} for name in LEVEL_NAMES}
-    for module in registry.modules():
-        for name, part in module.levels.items():
+    for parts in registry.contributions(LEVELS):
+        for name, part in parts.items():
             found[name]["settings"].update(part.get("settings", {}))
             found[name]["models"] += [m for m in part.get("models", []) if m not in found[name]["models"]]
     return found
@@ -40,11 +45,9 @@ def levels() -> dict[str, dict[str, Any]]:
 def checks() -> dict[str, dict[str, Any]]:
     """The checks the guide shows (the settings page's, by their `what`): their plain words, and whether they matter
     only with models (left out when Light is chosen)."""
-    from kept.core import registry
-
     every = dict(CORE_CHECKS)
-    for module in registry.modules():
-        every.update(module.guide_checks)
+    for theirs in registry.contributions(CHECKS):
+        every.update(theirs)
     return {what: {"plain": plain, "models": models} for what, (plain, models) in every.items()}
 
 
@@ -257,29 +260,28 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
 
 def _offers(model: Callable[[str], dict[str, Any]], states: dict) -> list[dict[str, Any]]:
     """What the modules offer to turn on beside the levels (D169): each with its switch now and its downloads."""
-    from kept.core import catalog, registry
+    from kept.core import catalog
 
     current = settings_file.load()
     return [
         {
             "name": m.name,
-            "title": m.offer.title,
-            "what": m.offer.what,
-            "on": bool(catalog.value_of(current, m.offer.setting)),
-            "models": [model(k) for k in m.offer.models if k in states],
+            "title": offer.title,
+            "what": offer.what,
+            "on": bool(catalog.value_of(current, offer.setting)),
+            "models": [model(k) for k in offer.models if k in states],
         }
-        for m in registry.modules()
-        if m.offer
+        for m, offer in registry.contributors(OFFERS)
     ]
 
 
 def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
     """Turn what a module offers on or off (as the settings page would); returns, when on, the models it needs that
     are not here yet, for the page to queue their downloads. The caller commits."""
-    from kept.core import catalog, registry
+    from kept.core import catalog
     from kept.steps import models
 
-    offer = next((m.offer for m in registry.modules() if m.name == name and m.offer), None)
+    offer = next((offer for m, offer in registry.contributors(OFFERS) if m.name == name), None)
     if offer is None:
         raise ValueError(f"nothing offered as {name!r}")
     catalog.change(db, offer.setting, bool(on))

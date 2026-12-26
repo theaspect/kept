@@ -69,11 +69,6 @@ class Manifest(Plugin):
     # on in Settings that cannot run here (lean core item 18)
     pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
     caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
-    offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
-    levels: dict = field(default_factory=dict)  # its part of the guide's levels (D215): "light" | "recommended" |
-    # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
-    guide_checks: dict = field(default_factory=dict)  # its checks the guide shows (D215): what -> (plain words, needs
-    # models: left out when Light, which wants none, is chosen)
     chats: "ChatSource | None" = None  # a source's chats: their ids, synced or imported, their mark (D217)
     text_words: str = ""  # its kind of text in words, for the search help's seen: (D216): "text in its pictures"
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,

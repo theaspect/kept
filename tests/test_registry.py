@@ -19,7 +19,7 @@ from kept.steps.vectors import SearchSettings
 from test_pipeline import FakeStep, memory
 
 # the modules declaring kept's extension points (D218): their consumers
-CONSUMERS = ("kept.viewer.tray", "kept.core.progress", "kept.viewer.viewer")
+CONSUMERS = ("kept.viewer.tray", "kept.core.progress", "kept.viewer.viewer", "kept.guide")
 
 
 class RegistryTest(unittest.TestCase):

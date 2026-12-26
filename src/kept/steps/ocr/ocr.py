@@ -1016,14 +1016,16 @@ registry.register(
                     "reading text in pictures", "🔤", "OCR", 50, "text in pictures", needs_files=True, off=_stage_off
                 ),
             ),
+            "kept.levels": (
+                {  # Light: Windows' own reader; the others the 4B picture model first, the default (D087, D215)
+                    "light": {"settings": {"ocr.engines": ["windows"]}},
+                    "recommended": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
+                    "best": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
+                },
+            ),
+            "kept.guide-checks": ({"Windows OCR": ("Reading text in pictures (Windows)", False)},),
         },
         chat_settings=CHAT_SETTINGS,
-        levels={  # Light: Windows' own reader; the others the 4B picture model first, the default (D087, D215)
-            "light": {"settings": {"ocr.engines": ["windows"]}},
-            "recommended": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
-            "best": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
-        },
-        guide_checks={"Windows OCR": ("Reading text in pictures (Windows)", False)},
         section=SECTION,
         declares=DECLARES,
         settings_type=OcrSettings,

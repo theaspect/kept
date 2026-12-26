@@ -75,7 +75,9 @@ class SetupPageTest(unittest.TestCase):
         self.assertIn("checks", guide.state_json(self.db))
         part = {"best": {"settings": {"made_up.on": True}, "models": ["made-up"]}}
         made_up = registry.Manifest(
-            name="made-up", title="Made up", levels=part, guide_checks={"Made-up part": ("A made-up part", True)}
+            name="made-up",
+            title="Made up",
+            contributes={"kept.levels": (part,), "kept.guide-checks": ({"Made-up part": ("A made-up part", True)},)},
         )
         with registry.trial(made_up):
             self.assertEqual(guide.levels()["best"]["models"][-1], "made-up")

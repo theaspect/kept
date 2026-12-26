@@ -376,12 +376,16 @@ registry.register(
             )
         },
         resources="web",
-        offer=registry.Offer(
-            "faces.enabled",
-            "Find people in pictures",
-            "Faces in your photos grouped into people you can name, then find everyone's pictures in one "
-            "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
-            ("faces",),
-        ),
+        contributes={
+            "kept.offer": (
+                registry.Offer(
+                    "faces.enabled",
+                    "Find people in pictures",
+                    "Faces in your photos grouped into people you can name, then find everyone's pictures in one "
+                    "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
+                    ("faces",),
+                ),
+            )
+        },
     )
 )
