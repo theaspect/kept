@@ -192,7 +192,8 @@ The options weighed:
    `kept.stages` (progress.py), `kept.card-parts` (viewer.py); `kept.levels`, `kept.guide-checks`, `kept.offer`
    (guide.py); `kept.chats` (store/items.py), `kept.chat-settings` (store/chat_settings.py), `kept.text-words`
    (viewer.py); `kept.pages`, `kept.routes` (viewer.py), `kept.commands` (cli/tree.py); `kept.settings` (core/settings.py, one
-   `SettingsSection` a module), `kept.health` (core/catalog.py).
+   `SettingsSection` a module), `kept.health` (core/catalog.py); `kept.dataflow`, `kept.steps` (core/dataflow.py, with the runner's
+   helpers), `kept.engines`, `kept.limits`, `kept.models`, `kept.jobs`, `kept.doctor`, `kept.tables`, `kept.caches`.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

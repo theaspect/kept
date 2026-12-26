@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import registry
+from kept.core import dataflow, registry
 from kept.core import settings as settings_file
 from kept.core.settings import LinkSettings, Settings
 from kept.steps import pipeline
@@ -30,6 +30,14 @@ CONSUMERS = (
     "kept.cli.tree",
     "kept.core.settings",
     "kept.core.catalog",
+    "kept.core.dataflow",
+    "kept.core.limits",
+    "kept.steps.modules",
+    "kept.steps.models",
+    "kept.store.archive",
+    "kept.store.datafolder",
+    "kept.runs.jobs",
+    "kept.runs.doctor",
 )
 
 
@@ -63,9 +71,11 @@ class RegistryTest(unittest.TestCase):
         made_up = registry.Manifest(
             name="made-up",
             title="Made up",
-            produces=("text:made_up",),
             services={"texts-of-message": lambda *a: {}},
-            contributes={"kept.text-words": ("made-up words",)},
+            contributes={
+                "kept.text-words": ("made-up words",),
+                "kept.dataflow": (registry.Dataflow(produces=("text:made_up",)),),
+            },
         )
         with registry.trial(made_up):
             self.assertIn(("made_up", "made-up words"), viewer.seen_kinds())
@@ -86,38 +96,53 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(items.source_of_chat(-6_000_000_000_000_001), "telegram")  # gone with it
 
     def test_types_match_by_family(self):
-        self.assertTrue(registry.matches("text:", "text:ocr"))
-        self.assertTrue(registry.matches("file:video", "file:"))
-        self.assertFalse(registry.matches("text:", "file:"))
-        self.assertFalse(registry.matches("file:audio", "file:video"))
+        self.assertTrue(dataflow.matches("text:", "text:ocr"))
+        self.assertTrue(dataflow.matches("file:video", "file:"))
+        self.assertFalse(dataflow.matches("text:", "file:"))
+        self.assertFalse(dataflow.matches("file:audio", "file:video"))
         producers = {"downloads": ("file:",), "ocr": ("text:ocr",), "whisper": ("text:transcript",), "index": ()}
-        self.assertEqual(registry.upstream(("text:",), producers), ("ocr", "whisper"))
-        self.assertEqual(registry.upstream(("file:image", "file:video"), producers), ("downloads",))
-        self.assertEqual(registry.upstream(("text:ocr",), producers, own="ocr"), ())  # never itself
+        self.assertEqual(dataflow.upstream(("text:",), producers), ("ocr", "whisper"))
+        self.assertEqual(dataflow.upstream(("file:image", "file:video"), producers), ("downloads",))
+        self.assertEqual(dataflow.upstream(("text:ocr",), producers, own="ocr"), ())  # never itself
 
     def test_the_build_registers_its_modules_with_their_four_parts(self):
         found = {m.name: m for m in registry.modules()}
         self.assertTrue({"ocr", "whisper", "embeddings"} <= set(found))
-        self.assertEqual(found["ocr"].accepts, ("file:image", "file:video"))
-        self.assertEqual(found["whisper"].produces, ("text:transcript",))
-        self.assertEqual(found["embeddings"].accepts, ("text:",))
-        self.assertEqual([m.name for m in registry.publishing("search")], ["embeddings"])  # by meaning
+        self.assertEqual(dataflow.flow_of(found["ocr"]).accepts, ("file:image", "file:video"))
+        self.assertEqual(dataflow.flow_of(found["whisper"]).produces, ("text:transcript",))
+        self.assertEqual(dataflow.flow_of(found["embeddings"]).accepts, ("text:",))
+        self.assertEqual([m.name for m in dataflow.publishing("search")], ["embeddings"])  # by meaning
         sectioned = {m.name for m, _ in registry.contributors(settings_file.SECTIONS)}
-        self.assertTrue(all(found[n].steps is not None and n in sectioned for n in ("ocr", "whisper", "embeddings")))
-        self.assertEqual(found["x"].engines[0].key, "fxembed")  # the sources' engines are theirs too (step 4)
-        self.assertEqual(found["telegram"].engines[0].point, "transcripts.voice_sources")
+        stepping = {m.name for m, _ in registry.contributors(dataflow.STEPS)}
+        self.assertTrue(all(n in stepping and n in sectioned for n in ("ocr", "whisper", "embeddings")))
+        self.assertEqual(found["x"].contributes["kept.engines"][0].key, "fxembed")  # the sources' engines (step 4)
+        self.assertEqual(found["telegram"].contributes["kept.engines"][0].point, "transcripts.voice_sources")
 
     def test_steps_accepting_a_type_ask_only_those_modules(self):  # Telegram's "index only" run (lean core, item 2)
         def refuse(*_):
             raise AssertionError("a module not taking text was asked for its steps")
 
         made = [
-            registry.Manifest("made-up-text", "Made-up", accepts=("text:",), steps=lambda *_: ["indexing"]),
-            registry.Manifest("made-up-files", "Made-up", accepts=("file:image",), steps=refuse),
+            registry.Manifest(
+                "made-up-text",
+                "Made-up",
+                contributes={
+                    "kept.dataflow": (registry.Dataflow(accepts=("text:",)),),
+                    "kept.steps": (lambda *_: ["indexing"],),
+                },
+            ),
+            registry.Manifest(
+                "made-up-files",
+                "Made-up",
+                contributes={
+                    "kept.dataflow": (registry.Dataflow(accepts=("file:image",)),),
+                    "kept.steps": (refuse,),
+                },
+            ),
         ]
         with registry.trial(*made):
             self.assertEqual(
-                registry.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"), ["indexing"]
+                dataflow.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"), ["indexing"]
             )
 
     def test_a_modules_commands_go_by_its_own_name(
@@ -137,7 +162,7 @@ class RegistryTest(unittest.TestCase):
             search=SearchSettings(meaning=False),
             links=LinkSettings(x_previews=False, translations=()),
         )
-        self.assertEqual(registry.steps(off), [])
+        self.assertEqual(dataflow.steps(off), [])
 
     def test_modules_publish_their_settings_and_the_page_gathers_them(self):
         from kept.steps import speech, vectors
@@ -165,7 +190,7 @@ class RegistryTest(unittest.TestCase):
             "people": {"extensions/people/people.py"},
         }
         for module in registry.modules():
-            for table in module.tables:
+            for table in (name for own in module.contributes.get("kept.tables", ()) for name in own.names):
                 pattern = re.compile(rf"\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(derived\.)?{table}\b", re.IGNORECASE)
                 readers = {
                     str(f.relative_to(src)).replace("\\", "/")
@@ -514,13 +539,13 @@ class RegistryTest(unittest.TestCase):
         smart_hits = registry.Manifest(
             "fake-search",
             "A made-up search",
-            publishes=("search:sound",),
+            contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:sound",)),)},
             services={"search": lambda *a: [(7, 2), (7, 1)]},
         )
         off = registry.Manifest(
             "off-search",
             "Off",
-            publishes=("search:smell",),
+            contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:smell",)),)},
             services={"search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))},
         )
         with registry.trial(smart_hits, off):

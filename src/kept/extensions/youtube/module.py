@@ -247,14 +247,19 @@ MANIFEST = registry.register(
                 ),
             ),
             "kept.health": (health,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    accepts=youtube.VideoStep.accepts,
+                    produces=youtube.VideoStep.produces + ("capture:youtube",),
+                    consumes=("net:youtube.com",),
+                ),
+            ),
+            "kept.steps": (_steps,),
+            "kept.limits": ({"net:youtube.com": Limit(1, EVERY)},),
+            "kept.models": (TOOLS,),
+            "kept.doctor": (_cannot_run,),
         },
-        accepts=youtube.VideoStep.accepts,
-        produces=youtube.VideoStep.produces + ("capture:youtube",),
-        consumes=("net:youtube.com",),
-        steps=_steps,
-        limits={"net:youtube.com": Limit(1, EVERY)},  # one video at a time, 30 s between two starts
+        # one video at a time, 30 s between two starts
         services={"card-parts": {youtube.CAPTURE: youtube.card_part}},
-        models=(TOOLS,),
-        doctor=_cannot_run,
     )
 )

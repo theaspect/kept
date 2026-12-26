@@ -8,6 +8,8 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
+from kept.core import dataflow
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
@@ -17,12 +19,12 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dic
     """The message's searchable texts by kind (the word index's columns, D105): its own text, caption and link preview;
     then what each module found for it (D101: text read in its pictures, what is said in its videos, a linked post's
     captions). Telegram's own transcript of a voice message counts as a transcript."""
-    from kept.core import registry
+    from kept.core import dataflow
     from kept.store import items
 
     own, spoken = items.search_text(message)
     found = {"text": own}
-    for kind, published in registry.text_kinds():
+    for kind, published in dataflow.text_kinds():
         found[kind] = "\n".join(published(db, chat_id, message_id))
     if spoken:
         kind = "transcript" if "transcript" in found else "text"
@@ -32,9 +34,8 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dic
 
 def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """Every text the modules found for the message (texts_of without its own): for tests and the doctor."""
-    from kept.core import registry
 
-    return [t for _, published in registry.text_kinds() for t in published(db, chat_id, message_id)]
+    return [t for _, published in dataflow.text_kinds() for t in published(db, chat_id, message_id)]
 
 
 def index(db: sqlite3.Connection, chat_id: int, message_id: int, message: dict[str, Any]) -> None:

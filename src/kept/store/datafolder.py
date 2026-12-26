@@ -11,13 +11,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from kept.core import config
+from kept.core import config, registry
 
 PARTS = (
     ("backup", "copy it to back up: it cannot be made again"),
     ("rebuildable", "kept makes it again on its own"),
     ("downloadable", "fetched again when needed"),
 )
+
+
+# its point (D218): each module's caches, key -> Cache: files kept to save time, emptied on demand
+CACHES = registry.declare(registry.Point("kept.caches", dict))
 
 
 def _size(folder: Path) -> int:
@@ -49,8 +53,8 @@ def caches() -> list[dict[str, Any]]:
     from kept.core import registry
 
     found = []
-    for module in registry.modules():
-        for key, cache in module.caches.items():
+    for theirs in registry.contributions(CACHES):
+        for key, cache in theirs.items():
             size = sum(f.stat().st_size for f in _cache_files(cache.path()) if f.exists())
             found.append({"key": key, "title": cache.title, "about": cache.about, "bytes": size})
     return found
@@ -61,7 +65,7 @@ def empty(key: str) -> int:
     such cache, OSError when a run holds its file (try again when it ends)."""
     from kept.core import registry
 
-    cache = next((m.caches[key] for m in registry.modules() if key in m.caches), None)
+    cache = next((theirs[key] for theirs in registry.contributions(CACHES) if key in theirs), None)
     if cache is None:
         raise ValueError(f"no cache {key!r}: {', '.join(c['key'] for c in caches())}")
     freed = 0

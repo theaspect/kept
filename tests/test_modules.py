@@ -42,7 +42,11 @@ class ModulesTest(unittest.TestCase):
         ]
         from kept.core import registry
 
-        module = registry.Manifest("p", "P", engines=tuple(two))
+        module = registry.Manifest(
+            "p",
+            "P",
+            contributes={"kept.engines": tuple(two)},
+        )
         with mock.patch.object(registry, "modules", return_value=[module]):  # one registry of limits (D118)
             self.assertEqual(modules.limits()["net:h"], modules.Limit(1, 2.0))
 

@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from kept.core import units
+from kept.core import dataflow, units
 
 if TYPE_CHECKING:  # loaded where used, as before
     from kept.core.settings import Settings
@@ -245,14 +245,14 @@ def _telegram(
 def _strip(settings: "Settings", telegram: bool, offline: bool) -> bool:
     """The page's strip for the whole run (D197, the user: 'why no circle for search index?'): Telegram's three
     stages and the offline steps that can run here, each with how much is left. True when this run pinned it."""
-    from kept.core import progress, registry
+    from kept.core import progress
 
     if progress.pinned():
         return False
     stages = list(TELEGRAM_STAGES) if telegram else []
     off: dict[str, str] = {}
     if offline:
-        phases = [getattr(step, "phase", "") for step in registry.steps(settings)]
+        phases = [getattr(step, "phase", "") for step in dataflow.steps(settings)]
         stages += [s for s in progress.stages() if s not in TELEGRAM_STAGES and any(p.startswith(s) for p in phases)]
         for stage in progress.every_stage():  # a module's stage that cannot run: crossed out, with why (D212)
             why = stage.off(settings, None) if stage.off is not None and stage.name not in stages else ""
@@ -333,11 +333,10 @@ def _offline(
     """One round of the offline steps, each working `limit` seconds at most (D194); returns the items kept. While
     Telegram's passes still go on (`sources_done` False), the steps that yield to the messages and files waiting
     there (`after_sources`: X's translations, D176) wait for a later round."""
-    from kept.core import registry
     from kept.steps import pipeline
     from kept.store import archive
 
-    steps = registry.steps(settings)  # every module's that can run here (D101)
+    steps = dataflow.steps(settings)  # every module's that can run here (D101)
     if not sources_done:
         steps = [s for s in steps if not getattr(s, "after_sources", False)]
     if not steps:

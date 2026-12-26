@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kept.core import config, filelock, waiting
+from kept.core import config, filelock, registry, waiting
 
 if TYPE_CHECKING:  # read where a setting decides, as before
     from kept.core.settings import Settings
@@ -48,6 +48,10 @@ READ, WRITE = "read", "write"  # how a name is taken (D150)
 ACTION_WAIT = 30.0  # seconds a page action or a command waits for its turn, then is refused (Q134)
 JOB_WAIT = 600.0  # a job's process: the queue started it when the name was free; a page action may hold it
 POLL = 1.0  # seconds between two looks while waiting (varied)
+
+
+# its point (D218): each module's limits, name -> Limit: what its work shares, how many at once (D118)
+LIMITS = registry.declare(registry.Point("kept.limits", dict))
 
 
 @dataclass(frozen=True)
@@ -68,24 +72,26 @@ class Busy(Exception):
 def declared() -> dict[str, Limit]:
     """Every limit the modules declare, by name: their manifests' and their engines' (the strictest when two declare
     one; a setting or a cap is kept from whichever names it)."""
-    from kept.core import registry
+    from kept.steps.modules import ENGINES
 
+    given: list[dict[str, Limit]] = []
+    for module in registry.modules():  # each module's own, then its engines', in the build's order
+        given += module.contributes.get(LIMITS.id, ())
+        given += [getattr(engine, "limits", {}) for engine in module.contributes.get(ENGINES.id, ())]
     found: dict[str, Limit] = {}
-    for module in registry.modules():
-        given = [module.limits] + [getattr(engine, "limits", {}) for engine in module.engines]
-        for limits_of in given:
-            for name, limit in limits_of.items():
-                old = found.get(name)
-                found[name] = (
-                    limit
-                    if old is None
-                    else Limit(
-                        min(old.slots, limit.slots),
-                        max(old.every, limit.every),
-                        min(m for m in (old.most, limit.most) if m) if old.most or limit.most else 0,
-                        old.setting or limit.setting,
-                    )
+    for limits_of in given:
+        for name, limit in limits_of.items():
+            old = found.get(name)
+            found[name] = (
+                limit
+                if old is None
+                else Limit(
+                    min(old.slots, limit.slots),
+                    max(old.every, limit.every),
+                    min(m for m in (old.most, limit.most) if m) if old.most or limit.most else 0,
+                    old.setting or limit.setting,
                 )
+            )
     return found
 
 

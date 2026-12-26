@@ -26,7 +26,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import SplitResult, parse_qs, urlencode, urlsplit
 
-from kept.core import build, config, dates, message_data, progress, registry, render, units
+from kept.core import build, config, dataflow, dates, message_data, progress, registry, render, units
 from kept.core import settings as settings_file
 from kept.core.log import TRACE
 from kept.core.render import esc
@@ -820,7 +820,7 @@ def seen_kinds() -> list[tuple[str, str]]:
     the build's order."""
     words = {m.name: w for m, w in registry.contributors(TEXT_WORDS)}
     found = [("text", "the message's own text")]
-    for kind, service in registry.text_kinds():
+    for kind, service in dataflow.text_kinds():
         module = next((m for m in registry.modules() if m.services.get("texts-of-message") is service), None)
         found.append((kind, words.get(module.name, "") if module else ""))
     return found
@@ -3220,7 +3220,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         q.words
         and not found["exhaustive"]
         and not hits.meaning_note  # meaning took part
-        and any(m.services.get("search-approximate", lambda db: False)(a.db) for m in registry.publishing("search"))
+        and any(m.services.get("search-approximate", lambda db: False)(a.db) for m in dataflow.publishing("search"))
     )
     for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]:
         row = a.db.execute(

@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kept.core import config, units
+from kept.core import config, dataflow, registry, units
 from kept.store import chat_settings, coverage
 
 if TYPE_CHECKING:  # loaded where used, as before
@@ -31,6 +31,10 @@ log = logging.getLogger("kept.doctor")
 
 HERE, WORK, SYNC, LINKS, NONE = "here", "work", "sync", "links", "none"  # what fixes a finding
 OFFLINE = (HERE, WORK)
+
+
+# its point (D218): each module's (settings, running step names) -> [(key, what, unit, why)]: its steps on in Settings that cannot run here (item 18)
+DOCTOR = registry.declare(registry.Point("kept.doctor", object))
 
 
 @dataclass
@@ -156,15 +160,13 @@ def offline(db: sqlite3.Connection, settings: "Settings") -> list[Finding]:
     from kept.core import registry
 
     running = set()
-    for step in registry.steps(settings):  # the modules' own steps that say what they count (D138)
+    for step in dataflow.steps(settings):  # the modules' own steps that say what they count (D138)
         if getattr(step, "doctor", ""):
             running.add(step.name)
             step_finding(step.name, step.doctor, step.unit.rstrip("s"), step, True, "")
     # On in Settings, yet no step came: each module says which of its own cannot run here, and why (item 18, D156)
-    for module in registry.modules():
-        if module.doctor is None:
-            continue
-        for name, what, unit, cannot in module.doctor(settings, running):
+    for cannot_run in registry.contributions(DOCTOR):
+        for name, what, unit, cannot in cannot_run(settings, running):
             step_finding(name, what, unit, None, True, cannot)
     return found
 

@@ -348,13 +348,6 @@ registry.register(
     registry.Manifest(
         name="people",
         title="People",
-        accepts=people.FacesStep.accepts,
-        produces=people.FacesStep.produces,
-        tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
-        schema=people.SCHEMA,
-        steps=_steps,
-        models=(FACES,),
-        doctor=_cannot_run,
         resources="web",
         contributes={
             "kept.offer": (
@@ -390,6 +383,16 @@ registry.register(
                 ),
             ),
             "kept.health": (health,),
+            "kept.dataflow": (registry.Dataflow(accepts=people.FacesStep.accepts, produces=people.FacesStep.produces),),
+            "kept.tables": (
+                registry.Tables(
+                    names=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
+                    schema=people.SCHEMA,
+                ),
+            ),
+            "kept.steps": (_steps,),
+            "kept.models": (FACES,),
+            "kept.doctor": (_cannot_run,),
         },
     )
 )

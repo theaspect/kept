@@ -41,23 +41,25 @@ class Manifest(Plugin):
     """A module (D101): a plugpoints Plugin (its name, title, services, contributions to points, own files in
     `resources`, served at /static/modules/<name>/) with kept's own fields, each moving to a point (D218)."""
 
+
+@dataclass(frozen=True)
+class Dataflow:
+    """What a module takes and makes, and the services it publishes and calls (D101), contributed to `kept.dataflow`
+    (core/dataflow.py)."""
+
     accepts: tuple[str, ...] = ()  # data types it works on
     produces: tuple[str, ...] = ()  # data types it makes (each result with its provenance, D090)
     publishes: tuple[str, ...] = ()  # services others may call
     consumes: tuple[str, ...] = ()  # services it calls on others
-    engines: tuple = ()  # its engines in extension points (D068): check, Test, limits
-    tables: tuple[str, ...] = ()  # its own tables in the shared databases (Q117): no one else's code reads them
-    schema: str = ""  # its tables' statements in derived.sqlite (made with the file)
-    steps: Callable[..., list] | None = None  # (settings, chat_id, label) -> its runner steps that can run here
-    jobs: tuple = ()  # its runs.jobs.Job entries: started from the Jobs page, as the core's
-    limits: dict = field(
-        default_factory=dict
-    )  # name -> core.limits.Limit: what its work shares, how many at once (D118)
-    models: tuple = ()  # its steps.models.Model entries: downloaded on demand, each saying
-    # which settings need it (lean core item 15)
-    doctor: Callable[..., list] | None = None  # (settings, running step names) -> [(key, what, unit, why)]: its steps
-    # on in Settings that cannot run here (lean core item 18)
-    caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
+
+
+@dataclass(frozen=True)
+class Tables:
+    """A module's own tables in the shared databases (Q117: no one else's code reads them), contributed to
+    `kept.tables` (store/archive.py)."""
+
+    names: tuple[str, ...] = ()
+    schema: str = ""  # their statements in derived.sqlite (made with the file)
 
 
 @dataclass(frozen=True)
@@ -187,46 +189,3 @@ def service(name: str, source: str | None = None) -> Callable:
     services (its card, its files, its links: store/items.py), the one its source's module publishes (D060, D115:
     `source` is that module's name). Unavailable when no module publishes it."""
     return REGISTRY.service(name, source)
-
-
-def text_kinds() -> list[tuple[str, Callable]]:
-    """(kind, its texts-of-message service) for every module adding text to messages, in the build's order: the kind
-    is the type it produces ("text:ocr" -> "ocr"), a column of the word index (`seen:ocr`, D105)."""
-    found = []
-    for m in modules():
-        if "texts-of-message" not in m.services:
-            continue
-        kind = next((p.partition(":")[2] for p in m.produces if p.startswith("text:") and p != "text:"), m.name)
-        found.append((kind, m.services["texts-of-message"]))
-    return found
-
-
-def publishing(service: str) -> list[Manifest]:
-    """The modules that publish a service (its family matches: "search" finds "search:meaning")."""
-    return [m for m in modules() if any(matches(s, service) for s in m.publishes)]
-
-
-def matches(one: str, other: str) -> bool:
-    """Two types of one family: "text:" and "text:ocr" match, "file:video" and "file:" match, "text:" and "file:"
-    do not."""
-    return one.startswith(other) or other.startswith(one)
-
-
-def upstream(accepts: tuple[str, ...], producers: dict[str, tuple[str, ...]], own: str = "") -> tuple[str, ...]:
-    """The producers (by name) whose results a step accepting `accepts` waits for."""
-    return tuple(
-        name for name, made in producers.items() if name != own and any(matches(p, a) for p in made for a in accepts)
-    )
-
-
-def steps(settings: Any, chat_id: int | None = None, label: str = "", accepting: str = "") -> list:
-    """Every module's runner steps that can run here, as the settings enable them; `accepting` ("text:"): only the
-    modules that accept that type are asked (the others' engines are not even made)."""
-    found: list = []
-    for manifest in modules():
-        if manifest.steps is None:
-            continue
-        if accepting and not any(matches(a, accepting) for a in manifest.accepts):
-            continue
-        found += manifest.steps(settings, chat_id, label)
-    return found

@@ -344,14 +344,14 @@ class MendTest(unittest.TestCase):
     def test_the_strip_shows_every_stage_of_the_run(self):  # D197: "why no circle for search index?"
         from types import SimpleNamespace
 
-        from kept.core import progress, registry
+        from kept.core import dataflow, progress
 
         steps = [
             SimpleNamespace(phase="reading text in pictures"),
             SimpleNamespace(phase="making the search index"),
             SimpleNamespace(phase="downloading YouTube videos"),
         ]  # its own circle (D202)
-        with mock.patch.object(registry, "steps", return_value=steps):
+        with mock.patch.object(dataflow, "steps", return_value=steps):
             self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
             try:
                 self.assertFalse(mend._strip(Settings(), telegram=True, offline=True))  # pinned already: not again

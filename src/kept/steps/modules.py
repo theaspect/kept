@@ -21,7 +21,11 @@ log = logging.getLogger("kept.modules")
 PROJECT_CMD = "a Command Prompt in the project folder"  # where a part not built yet is built (scripts\build-*.cmd)
 
 
+from kept.core import registry  # noqa: E402
 from kept.core.limits import Limit  # noqa: E402  (declared here by the engines; one registry: core/limits.py, D118)
+
+# its point (D068, D218): each module's engines in the extension points (check, Test, limits)
+ENGINES = registry.declare(registry.Point("kept.engines", object))
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,7 @@ def all_engines() -> list[Module]:
     build's order."""
     from kept.core import registry
 
-    return [e for m in registry.modules() for e in m.engines]
+    return registry.contributions(ENGINES)
 
 
 def find(point: str, key: str) -> Module | None:

@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Never
 
-from kept.core import config, limits, units
+from kept.core import config, limits, registry, units
 from kept.core.shapes import CHATS, Job, Param  # noqa: F401  (the shapes live beside the registry: lean core item 16)
 from kept.steps import models
 
@@ -33,6 +33,10 @@ if TYPE_CHECKING:  # the views dict's own methods return, named in its stubs
 
 log = logging.getLogger("kept.jobs")
 JOB_RUN_ENV = limits.RUN_ENV  # set by the page for its child: the run's row id, so the child records into it
+
+
+# its point (D218): each module's jobs, started from the Jobs page as the core's
+JOBS_POINT = registry.declare(registry.Point("kept.jobs", object))
 
 
 class _Jobs(dict[str, Job]):
@@ -44,9 +48,8 @@ class _Jobs(dict[str, Job]):
             self._filled = True
             from kept.core import registry
 
-            for module in registry.modules():
-                for job in module.jobs:
-                    self.setdefault(job.name, job)
+            for job in registry.contributions(JOBS_POINT):
+                self.setdefault(job.name, job)
             self.setdefault("models", _models_job())  # its choices are the modules' models (lean core item 15)
         return self
 

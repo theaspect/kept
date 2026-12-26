@@ -6,7 +6,7 @@ from kept.cli import options
 
 def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
     """Every offline step for the chats asked (all chats without --chat); `titles` names them in the bars."""
-    from kept.core import registry, settings, units
+    from kept.core import dataflow, settings, units
     from kept.steps import pipeline
     from kept.store import archive
 
@@ -14,7 +14,7 @@ def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
     chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
         label = (titles or {}).get(chat_id) or (str(chat_id) if chat_id else "all chats")
-        steps = registry.steps(rules, chat_id, label)
+        steps = dataflow.steps(rules, chat_id, label)
         if not steps:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1

@@ -21,13 +21,17 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from kept.core import config, units
+from kept.core import config, dataflow, registry, units
 from kept.store import changes, places
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
 SCHEMA_VERSION = 44  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+
+
+# its point (D218): each module's own tables and their statements (Q117)
+TABLES = registry.declare(registry.Point("kept.tables", registry.Tables))
 
 
 class ArchiveError(Exception):
@@ -603,15 +607,19 @@ def derived_scripts() -> list[str]:
     shared files)."""
     from kept.core import registry
 
-    return [DERIVED_SCHEMA, changes.DERIVED, search_schema(), *(m.schema for m in registry.modules() if m.schema)]
+    return [
+        DERIVED_SCHEMA,
+        changes.DERIVED,
+        search_schema(),
+        *(t.schema for t in registry.contributions(TABLES) if t.schema),
+    ]
 
 
 def search_columns() -> list[str]:
     """The word index's columns (D105): the message's own text (its text, caption, link preview), then each kind of
     text a module adds to it (text read in pictures, transcripts, captions), so a search can ask where (`seen:`)."""
-    from kept.core import registry
 
-    return ["text", *(kind for kind, _ in registry.text_kinds())]
+    return ["text", *(kind for kind, _ in dataflow.text_kinds())]
 
 
 def search_schema() -> str:

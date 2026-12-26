@@ -295,7 +295,7 @@ class Runner:
     # ---- running
     def run(self, steps: Sequence[Step]) -> Report:
         """Run the steps in parallel until done; returns how many items each kept and how many failed."""
-        from kept.core import registry
+        from kept.core import dataflow
 
         with self._changed:
             for step in steps:
@@ -303,7 +303,7 @@ class Runner:
                 self._produces[step.name] = getattr(step, "produces", ())
                 self._ranks[step.name] = int(getattr(step, "rank", 0))
             for step in steps:  # by type: whoever makes what it accepts; plus any it names
-                typed = registry.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
+                typed = dataflow.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
                 self._after[step.name] = tuple(dict.fromkeys((*typed, *getattr(step, "after", ()))))
         threads = [
             threading.Thread(target=self._loop, args=(step,), name=f"step-{step.name}", daemon=True) for step in steps

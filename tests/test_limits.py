@@ -64,7 +64,11 @@ class LimitsTest(unittest.TestCase):
             writer.release()
 
     def declaring(self, **declared):
-        module = registry.Manifest("someone", "Someone", limits=declared)
+        module = registry.Manifest(
+            "someone",
+            "Someone",
+            contributes={"kept.limits": (declared,)},
+        )
         return mock.patch.object(registry, "modules", return_value=[module])
 
     def test_slots_come_from_the_declaration_the_setting_and_the_cap(self):

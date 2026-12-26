@@ -1002,10 +1002,6 @@ registry.register(
     registry.Manifest(
         "ocr",
         "Text in pictures",
-        accepts=OcrStep.accepts,
-        produces=OcrStep.produces,
-        publishes=("text-in-file", "card-part:file-text"),
-        consumes=("gpu",),
         resources="web",
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -1031,19 +1027,26 @@ registry.register(
                 ),
             ),
             "kept.health": (health,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    accepts=OcrStep.accepts,
+                    produces=OcrStep.produces,
+                    publishes=("text-in-file", "card-part:file-text"),
+                    consumes=("gpu",),
+                ),
+            ),
+            "kept.tables": (registry.Tables(names=("media_text", "media_description"), schema=SCHEMA),),
+            "kept.engines": ENGINES,
+            "kept.jobs": _jobs(),
+            "kept.models": _downloads(),
+            "kept.doctor": (_cannot_run,),
+            "kept.steps": (_steps,),
         },
-        engines=ENGINES,
         services={
             "documents": documents,
             "texts-of-message": texts_of_message,
             "texts-by-file": texts_by_file,
             "texts-in-files": texts_of,
         },
-        jobs=_jobs(),
-        models=_downloads(),
-        doctor=_cannot_run,
-        tables=("media_text", "media_description"),
-        schema=SCHEMA,
-        steps=_steps,
     )
 )

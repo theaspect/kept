@@ -231,14 +231,6 @@ registry.register(
     registry.Manifest(
         name="compare",
         title="Compare a folder",
-        caches={
-            "compare-files": registry.Cache(
-                "Folder comparisons",
-                "each compared file's hash, by path, and each folder's last result: a folder is read whole again "
-                "the next time",
-                compare.files_path,
-            )
-        },
         contributes={
             "kept.commands": (
                 {
@@ -287,19 +279,29 @@ registry.register(
                     )
                 },
             ),
-        },
-        jobs=(
-            Job(
-                "folder-compare",
-                "Compare a folder",
-                "Any folder on this PC checked against kept: which of its files are also in kept, which "
-                "pictures are similar to one in kept, which are not in kept (D116). Nothing is "
-                "copied.",
-                ("compare", "folder"),
-                (Param("path", "Folder", "folder", "the folder to compare"),),
-                holds=("folder-compare",),
+            "kept.caches": (
+                {
+                    "compare-files": registry.Cache(
+                        "Folder comparisons",
+                        "each compared file's hash, by path, and each folder's last result: a folder is read whole again "
+                        "the next time",
+                        compare.files_path,
+                    )
+                },
             ),
-        ),
+            "kept.jobs": (
+                Job(
+                    "folder-compare",
+                    "Compare a folder",
+                    "Any folder on this PC checked against kept: which of its files are also in kept, which "
+                    "pictures are similar to one in kept, which are not in kept (D116). Nothing is "
+                    "copied.",
+                    ("compare", "folder"),
+                    (Param("path", "Folder", "folder", "the folder to compare"),),
+                    holds=("folder-compare",),
+                ),
+            ),
+        },
         resources="web",
     )
 )

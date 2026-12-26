@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kept.core import config, units
+from kept.core import config, registry, units
 
 if TYPE_CHECKING:
     from _collections_abc import dict_items, dict_keys, dict_values
@@ -35,6 +35,10 @@ if TYPE_CHECKING:
 log = logging.getLogger("kept.models")
 HF = "https://huggingface.co"  # where most models come from, for the modules' entries
 CHUNK = 1 << 20
+
+
+# its point (D218): each module's downloads, each saying which settings need it (lean core item 15)
+MODELS_POINT = registry.declare(registry.Point("kept.models", object))
 
 
 @dataclass(frozen=True)
@@ -72,9 +76,8 @@ class _Catalog(dict[str, Model]):
             self._done = True
             from kept.core import registry
 
-            for module in registry.modules():
-                for model in module.models:
-                    self.setdefault(model.key, model)
+            for model in registry.contributions(MODELS_POINT):
+                self.setdefault(model.key, model)
         return self
 
     # ty rejects any override of dict.get's overloads, even this one that accepts all they do

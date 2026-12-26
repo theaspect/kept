@@ -143,12 +143,17 @@ registry.register(
             "kept.text-words": ("a linked post's captions",),
             "kept.commands": (imports_page.GROUPS,),
             "kept.routes": (imports_page.ROUTES,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    accepts=("link:",),
+                    produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
+                    consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
+                ),
+            ),
+            "kept.steps": (previews.steps,),
+            "kept.engines": ENGINES,
         },
-        accepts=("link:",),
-        produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
-        consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
-        steps=previews.steps,  # liked posts' previews and their files (D138), posts' translations (D141), in the background
-        engines=ENGINES,
+        # liked posts' previews and their files (D138), posts' translations (D141), in the background
         services={
             "capture-link": capture_link,
             "texts-of-message": texts_of_message,

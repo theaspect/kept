@@ -20,8 +20,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from kept.core import dataflow, units
 from kept.core import progress as program
-from kept.core import units
 from kept.core.progress import Progress
 from kept.core.settings import Settings
 from kept.core.throttle import Throttle
@@ -1496,9 +1496,9 @@ def _sync_steps(
 def _index_steps(label: str, settings: Settings) -> list:
     """No files this run: the messages' texts still go into the search by meaning (D053), through the steps of the
     modules that take text (the core names none)."""
-    from kept.core import registry
+    from kept.core import dataflow
 
-    steps = registry.steps(settings, None, label, accepting="text:")
+    steps = dataflow.steps(settings, None, label, accepting="text:")
     if not steps:
         program.drop("making the search index", "cannot run on this PC (Settings, This PC)")
     return steps
@@ -1507,9 +1507,8 @@ def _index_steps(label: str, settings: Settings) -> list:
 def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:
     """The steps that need no Telegram: every registered module's that can run here, as the settings enable them
     (D101; text in pictures, speech, the search index). The runner orders them by what they accept and produce."""
-    from kept.core import registry
 
-    return registry.steps(settings, chat_id, label)
+    return dataflow.steps(settings, chat_id, label)
 
 
 def _fmt(moment: int | None, missing: str) -> str:

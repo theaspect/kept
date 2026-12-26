@@ -68,36 +68,60 @@ registry.register(
             ),
             "kept.commands": (commands.GROUPS,),
             "kept.routes": (pages.ROUTES,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    produces=("message:", "file:", "text:transcript"),
+                    publishes=(
+                        "files-in",
+                        "files-of-message",
+                        "file-role",
+                        "links-of-message",
+                        "origin-of-message",
+                        "person-name",
+                        "links-never-asked",
+                        "sync-and-capture",
+                        "formats",
+                        "link-preview",
+                        "mirror-check",
+                        "sign-in-state",
+                        "logging",
+                        "item-of-message",
+                        "card-body",
+                        "card-preview",
+                        "version-change",
+                        "state-numbers",
+                        "web-link",
+                        "instant-view-html",
+                        "capture-parts",
+                        "picture-preview",
+                        "index-text",
+                        "chat-link",
+                        "public-link",
+                    ),
+                ),
+            ),
+            "kept.engines": ENGINES,
+            "kept.jobs": (
+                Job(
+                    "article-again",
+                    "Look at an article again",
+                    "Ask Telegram for an archived Instant View again: an "
+                    "article edited since is kept as a new version beside the old one (Q133).",
+                    ("telegram", "article-again"),
+                    (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
+                    holds=("source:telegram",),
+                ),
+                Job(
+                    "pictures",
+                    "Check the pictures",
+                    "Download the pictures of chats and people again and replace the "
+                    "ones that were another file's (possible for a picture kept before 2026-12-20). About 10 KB each, paced like any request; stopped, the next run "
+                    "goes on where it left.",
+                    ("telegram", "pictures"),
+                    holds=("source:telegram",),
+                ),
+            ),
         },
-        produces=("message:", "file:", "text:transcript"),
-        publishes=(
-            "files-in",
-            "files-of-message",
-            "file-role",
-            "links-of-message",
-            "origin-of-message",
-            "person-name",
-            "links-never-asked",
-            "sync-and-capture",
-            "formats",
-            "link-preview",
-            "mirror-check",
-            "sign-in-state",
-            "logging",
-            "item-of-message",
-            "card-body",
-            "card-preview",
-            "version-change",
-            "state-numbers",
-            "web-link",
-            "instant-view-html",
-            "capture-parts",
-            "picture-preview",
-            "index-text",
-            "chat-link",
-            "public-link",
-        ),
-        engines=ENGINES,
         services={
             "files-in": files.files_in,
             "files-of-message": files.files_of,
@@ -126,25 +150,5 @@ registry.register(
             "chat-link": card.chat_link,
             "public-link": card.public_link,  # a public post's address (D200)
         },  # where Telegram opens a chat (the home page's ↗, D173)
-        jobs=(
-            Job(
-                "article-again",
-                "Look at an article again",
-                "Ask Telegram for an archived Instant View again: an "
-                "article edited since is kept as a new version beside the old one (Q133).",
-                ("telegram", "article-again"),
-                (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
-                holds=("source:telegram",),
-            ),
-            Job(
-                "pictures",
-                "Check the pictures",
-                "Download the pictures of chats and people again and replace the "
-                "ones that were another file's (possible for a picture kept before 2026-12-20). About 10 KB each, paced like any request; stopped, the next run "
-                "goes on where it left.",
-                ("telegram", "pictures"),
-                holds=("source:telegram",),
-            ),
-        ),
     )
 )

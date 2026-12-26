@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kept.core import registry
+from kept.core import dataflow, registry
 from kept.core.shapes import Action
 from kept.sources.x.export import Export
 
@@ -152,7 +152,7 @@ def _processed() -> int:
     """Every source is read, heard and indexed as Telegram is (the user, 2026-12-18): the offline steps (text in
     pictures and videos, speech, the search index) for the X chats, as a sync runs them for the chat it syncs. What
     was done before is skipped by each step. The registry's steps on the runner, as `kept steps run` does."""
-    from kept.core import progress, registry, settings, units
+    from kept.core import progress, settings, units
     from kept.sources.x import posts
     from kept.steps import pipeline
     from kept.store import archive
@@ -170,7 +170,7 @@ def _processed() -> int:
         db.close()
     rules = settings.load()
     for chat_id, title in titles.items():
-        steps = registry.steps(rules, chat_id, title)
+        steps = dataflow.steps(rules, chat_id, title)
         if not steps:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1

@@ -588,12 +588,14 @@ def find(
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
     seen = _seen_in(db, q, {r[3]: (r[0], r[1]) for r in rows})
-    from kept.core import registry
+    from kept.core import dataflow, registry
 
     rankings, found_by, notes = [words], {}, []
     passages: dict[tuple[int, int], tuple[str, str]] = {}
-    for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
-        label = next((p.partition(":")[2] for p in module.publishes if p.startswith("search:")), module.name)
+    for module in dataflow.publishing("search"):  # every other way to search (D101): by meaning, today
+        label = next(
+            (p.partition(":")[2] for p in dataflow.flow_of(module).publishes if p.startswith("search:")), module.name
+        )
         try:
             hits = module.services["search"](db, " ".join(q.words), where, every, meaning_limit or limit, exhaustive)
         except registry.Unavailable as e:

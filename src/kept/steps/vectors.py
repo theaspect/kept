@@ -1114,11 +1114,30 @@ registry.register(
                 ),
             ),
             "kept.health": (health,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    accepts=EmbeddingStep.accepts,
+                    produces=EmbeddingStep.produces,
+                    publishes=("search:meaning", "search-keep-loaded", "search-warm"),
+                    consumes=("gpu",),
+                ),
+            ),
+            "kept.tables": (registry.Tables(names=("vector_docs", "vector_index"), schema=SCHEMA),),
+            "kept.steps": (_steps,),
+            "kept.models": DOWNLOADS,
+            "kept.doctor": (_cannot_run,),
+            "kept.caches": (
+                {
+                    "search-queries": registry.Cache(
+                        "Search queries' vectors",
+                        "each search's vector by meaning (a hash of its words, never the words): a search asked again skips "
+                        "the model's second",
+                        queries_path,
+                        _forget_queries,
+                    )
+                },
+            ),
         },
-        accepts=EmbeddingStep.accepts,
-        produces=EmbeddingStep.produces,
-        publishes=("search:meaning", "search-keep-loaded", "search-warm"),
-        consumes=("gpu",),
         services={
             "search": lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
                 db, query, where_sql, args, limit, exhaustive
@@ -1127,19 +1146,5 @@ registry.register(
             "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
             "search-warm": lambda: warm(_settings_now()),
         },  # the search box focused
-        tables=("vector_docs", "vector_index"),
-        schema=SCHEMA,
-        steps=_steps,
-        models=DOWNLOADS,
-        doctor=_cannot_run,
-        caches={
-            "search-queries": registry.Cache(
-                "Search queries' vectors",
-                "each search's vector by meaning (a hash of its words, never the words): a search asked again skips "
-                "the model's second",
-                queries_path,
-                _forget_queries,
-            )
-        },
     )
 )

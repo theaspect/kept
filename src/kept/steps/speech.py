@@ -844,10 +844,6 @@ registry.register(
     registry.Manifest(
         "whisper",
         "What is said in videos and voice messages",
-        accepts=("file:video", "file:audio"),
-        produces=SpeechStep.produces,
-        publishes=("text-in-file", "card-part:heard"),
-        consumes=("gpu",),
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -895,14 +891,21 @@ registry.register(
                 ),
             ),
             "kept.health": (health,),
+            "kept.dataflow": (
+                registry.Dataflow(
+                    accepts=("file:video", "file:audio"),
+                    produces=SpeechStep.produces,
+                    publishes=("text-in-file", "card-part:heard"),
+                    consumes=("gpu",),
+                ),
+            ),
+            "kept.tables": (registry.Tables(names=("media_speech",), schema=SCHEMA),),
+            "kept.engines": ENGINES,
+            "kept.jobs": _jobs(),
+            "kept.models": DOWNLOADS,
+            "kept.doctor": (_cannot_run,),
+            "kept.steps": (_steps,),
         },
-        engines=ENGINES,
         services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message},
-        tables=("media_speech",),
-        jobs=_jobs(),
-        models=DOWNLOADS,
-        doctor=_cannot_run,
-        schema=SCHEMA,
-        steps=_steps,
     )
 )

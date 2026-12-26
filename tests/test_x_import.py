@@ -185,15 +185,15 @@ class XImportTest(unittest.TestCase):
     def test_the_import_reads_hears_and_indexes_its_chats(self):
         from unittest import mock
 
-        from kept.core import registry
+        from kept.core import dataflow
         from kept.sources.x import imports_page
 
         path = self.export("a.zip", T2026)
-        with mock.patch.object(registry, "steps", return_value=[]) as asked, mock.patch("builtins.print"):
+        with mock.patch.object(dataflow, "steps", return_value=[]) as asked, mock.patch("builtins.print"):
             imports_page.import_command([str(path)])  # no step can run here: said, and nothing run
         chats = {call.args[1]: call.args[2] for call in asked.call_args_list}
         self.assertEqual(chats[posts.chat_ids(1)[0]], "X · @someone")  # every source as Telegram (2026-12-18)
-        with mock.patch.object(registry, "steps") as asked, mock.patch("builtins.print"):
+        with mock.patch.object(dataflow, "steps") as asked, mock.patch("builtins.print"):
             imports_page.import_command([str(path), "--no-steps"])
         asked.assert_not_called()
 

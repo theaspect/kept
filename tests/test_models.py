@@ -138,7 +138,7 @@ class ModelsTest(unittest.TestCase):
 
         self.models.stop()
         try:
-            owners = {m.key: module.name for module in registry.modules() for m in module.models}
+            owners = {m.key: module.name for module, m in registry.contributors(models.MODELS_POINT)}
             self.assertEqual(
                 owners,
                 {
