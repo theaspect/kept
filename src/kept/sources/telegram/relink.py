@@ -268,12 +268,33 @@ def _indented(text: dict[str, Any] | None) -> str:
     return "\n".join("      " + line for line in ((text or {}).get("text", "") or "(empty)").splitlines() or [""])
 
 
-def _say(title: str, change: Change, what: str, before: dict[str, Any] | None = None, after: Any = None) -> None:
+def _say(
+    title: str, change: Change, what: str, before: dict[str, Any] | None = None, after: Any = None, link: str = ""
+) -> None:
     """One message's line in the run's log (its own file, logs/jobs/<run>.log: the user asked to see each message
-    before and after, D229; kept.log keeps message text out unless payloads are on)."""
-    print(f"{what}: {title} · message {change.message_id}", flush=True)
+    before and after, and its link in kept, D229; kept.log keeps message text out unless payloads are on)."""
+    print(f"{what}: {title} · message {change.message_id}{f' · {link}' if link else ''}", flush=True)
     if before is not None:
         print(f"    before:\n{_indented(before)}\n    after:\n{_indented(after)}", flush=True)
+
+
+def _link(db: sqlite3.Connection, change: Change) -> str:
+    """The message's page in kept, as serve's address is opened (http://<viewer.name>:<viewer.port>/, D070)."""
+    from kept.core import settings
+    from kept.store import archive, ids
+
+    def given() -> int:
+        item = ids.item(db, change.chat_id, change.message_id)  # given now if it has none yet
+        db.commit()
+        return item
+
+    viewer = settings.load().viewer
+    try:
+        item = archive.writing(db, given, "relink: a message's link")
+    except sqlite3.Error as e:  # no link is no reason to stop editing
+        log.info("relink: no link for %s:%s: %s", change.chat_id, change.message_id, e)
+        return ""
+    return f"http://{viewer.name}:{viewer.port}/message/{item}"
 
 
 def _titles(db: sqlite3.Connection) -> dict[int, str]:
@@ -309,7 +330,7 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
         title = titles.get(change.chat_id, str(change.chat_id))
         if why:
             log.info("relink: %s:%s skipped: %s", change.chat_id, change.message_id, why)
-            _say(title, change, f"skipped ({why})")
+            _say(title, change, f"skipped ({why})", link=_link(db, change))
             counts["skipped"] += 1
             progress.update(1, skipped=1)
             continue
@@ -318,12 +339,12 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
             throttle.request(td, _request(change, wanted))
         except TdError as e:
             log.warning("relink: %s:%s not edited: %s", change.chat_id, change.message_id, e)
-            _say(title, change, f"refused by Telegram ({e})")
+            _say(title, change, f"refused by Telegram ({e})", link=_link(db, change))
             counts["failed"] += 1
             progress.update(1, failed=1)
             continue
         last = time.monotonic()
-        _say(title, change, "put back" if undo else "relinked", expected, wanted)
+        _say(title, change, "put back" if undo else "relinked", expected, wanted, _link(db, change))
         _record({**asdict(change), "at": time.strftime("%Y-%m-%d %H:%M:%S"), **({"undone": True} if undo else {})})
         archive.writing(
             db,

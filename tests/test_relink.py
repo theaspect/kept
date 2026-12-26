@@ -96,6 +96,27 @@ class NewTextTest(unittest.TestCase):
         self.assertTrue(change.preview["show_above_text"])
 
 
+class LinkInKeptTest(unittest.TestCase):
+    def test_a_messages_page_in_kept(self):
+        from kept.store import archive
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "OUTPUT_DIR", Path(folder)):
+            db = archive.connect()
+            try:
+                db.execute("PRAGMA foreign_keys = OFF")
+                db.execute(
+                    "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, first_seen_at) "
+                    "VALUES (7, 9, 0, 'user:1111', 1, 'now')"
+                )
+                db.commit()
+                change = relink.Change(7, 9, "text", text_of("a"), text_of("b"))
+                first = relink._link(db, change)
+                self.assertRegex(first, r"^http://localhost:\d+/message/\d+$")
+                self.assertEqual(relink._link(db, change), first)  # the same page each time
+            finally:
+                db.close()
+
+
 class FakeTelegram:
     """Messages by (chat, id), each with its text and whether it can be edited; edits change the text."""
 
@@ -126,8 +147,9 @@ class ApplyTest(unittest.TestCase):
         changes = [relink.change_of(r) for r in raws]
         moved = text_of("changed since", entity("textEntityTypeUrl", 0, 7))
         telegram = FakeTelegram({(1, 1): (old, True), (1, 2): (moved, True), (1, 3): (old, False)})  # 4: gone
+        page = "http://localhost:8765/message/42"  # made up: kept's page of the message
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "OUTPUT_DIR", Path(folder)), \
-                mock.patch.object(relink, "EDIT_GAP_SECONDS", 0), \
+                mock.patch.object(relink, "EDIT_GAP_SECONDS", 0), mock.patch.object(relink, "_link", return_value=page), \
                 mock.patch("kept.store.tags.set_custom") as tag, mock.patch("kept.core.progress.Progress"):  # fmt: skip
             db = mock.Mock()
             db.execute.return_value.fetchall.return_value = [(1, "A made-up chat")]
@@ -139,7 +161,7 @@ class ApplyTest(unittest.TestCase):
                 counts = relink.apply(None, db, telegram, changes)
             self.assertEqual((counts["edited"], counts["skipped"]), (1, 3))
             shown = said.getvalue()  # the run's log: each message before and after, each skip and why
-            self.assertIn("relinked: A made-up chat · message 1", shown)
+            self.assertIn(f"relinked: A made-up chat · message 1 · {page}", shown)
             self.assertIn(f"    before:\n      look {link}\n    after:\n      look https://fixupx.com/someone", shown)
             self.assertIn("skipped (it reads differently now than when planned): A made-up chat · message 2", shown)
             self.assertIn("skipped (Telegram no longer lets you edit it): A made-up chat · message 3", shown)
