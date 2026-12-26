@@ -511,7 +511,7 @@ What a rename touches:
   user name, the setup window's title, the localStorage key (one browser setting resets), the README and specs.
 - **Seen by Telegram:** `APP_VERSION = "tg-sync 0.1"` is the application version in Settings → Devices; changing it
   is harmless (the session stays).
-- **The repository folder** (`c:\Work\telegram-sync`) and the GitHub repository name: a rename on GitHub redirects;
+- **The repository folder** (`telegram-sync`) and the GitHub repository name: a rename on GitHub redirects;
   the local folder is the user's choice. Commits keep their history.
 - Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 

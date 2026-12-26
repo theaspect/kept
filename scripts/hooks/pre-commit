@@ -1,7 +1,10 @@
 #!/bin/sh
-# Blocks a commit whose staged changes hold the user's private Telegram content (.claude/CLAUDE.md, Secrets): a name,
-# a handle or a link from the archive, or a run of words a message holds (scripts/privacy_scan.py). On a PC without
-# kept's archive it lets the commit through, saying so.
-# Install once per clone: sh scripts/hooks/install
-PY=$(command -v python3 || command -v python)
-exec "$PY" -I scripts/privacy_scan.py scan --staged
+# Stops a commit whose staged changes hold something private: a word of the user's list (~/.config/private-words.toml),
+# or a name, a link or the words of a message from kept's archive; also an address that isn't GitHub's noreply one
+# (scripts/privacy_scan.py, D221). Turned on once per clone: git config core.hooksPath scripts/hooks
+# On Windows python3 can be a stub that only opens the store: try each until one has tomllib.
+for python in python3 python; do
+    "$python" -c "import tomllib" 2>/dev/null && exec "$python" -I "$(dirname "$0")/../privacy_scan.py" scan --staged
+done
+echo "privacy scan stopped: it needs Python 3.11 or newer" >&2
+exit 1

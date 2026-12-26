@@ -1,4 +1,7 @@
 #!/bin/sh
 # The same check on the commit message (scripts/hooks/pre-commit).
-PY=$(command -v python3 || command -v python)
-exec "$PY" -I scripts/privacy_scan.py scan --message "$1"
+for python in python3 python; do
+    "$python" -c "import tomllib" 2>/dev/null && exec "$python" -I "$(dirname "$0")/../privacy_scan.py" scan --message "$1"
+done
+echo "privacy scan stopped: it needs Python 3.11 or newer" >&2
+exit 1

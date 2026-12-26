@@ -59,9 +59,11 @@ the dependencies; `.claude/specs/` requirements, architecture, decisions ([CONTE
 - **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, in this repository's own git config.
 - **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, nothing under `third_party/` but
   the four submodule pointers, no `.env`, logs, or anything holding keys or message content.
-- **The privacy hooks** (`scripts/hooks`, D191; once per clone: `sh scripts/hooks/install`) check the staged lines and
-  the message against the archive's names, links and messages. A hit is a leak until judged: fix it, or record why not
-  (`python -I scripts/privacy_scan.py decide`, with `--where` when it holds for one place). Never `--no-verify`.
+- **The privacy hooks** (`scripts/hooks`, D191, D221; once per clone: `git config core.hooksPath scripts/hooks`) check
+  each commit's lines, file names, message and noreply address, and at a push every commit the remote lacks, against
+  the user's shared list (`~/.config/private-words.toml`: without it they stop) and the archive's names, links and
+  messages. A hit is a leak until judged: fix it, or record why not (`python -I scripts/privacy_scan.py decide`, with
+  `--where` when it holds for one place). Never `--no-verify`. After a new word: `scan --history`.
 - **`lib/plugpoints` is a git subtree** of theaspect/plugpoints (D218): change and commit it here; when kept is pushed,
   `git subtree push --prefix=lib/plugpoints plugpoints master` and watch that repo's CI too. A commit touching it reads
   well on its own: it becomes the plugpoints repo's.

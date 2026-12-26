@@ -272,5 +272,5 @@ kept" away from the Recycle Bin, the archive deleting itself (2026-12-24, caught
   moved, and its folder in the profile): `compare.kept_folders()` / `is_kept_own()`.
 - The refusal is made where the files are removed as well as where they are found, so a result saved before the
   fix cannot remove them either.
-- Paths compared as Windows names them in full (`Path.resolve()`), never as typed: `C:\Users\CONSTA~1` (an 8.3
-  name) and `C:\Users\Constantine` are one folder.
+- Paths compared as Windows names them in full (`Path.resolve()`), never as typed: `C:\Users\SOMEON~1` (an 8.3
+  name) and `C:\Users\Someone` are one folder.

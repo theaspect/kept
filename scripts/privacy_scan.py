@@ -1,4 +1,10 @@
-"""Find the user's private Telegram content in this repository: the privacy check before a commit (scripts/hooks).
+"""Find private things in this repository: the privacy check before a commit and a push (scripts/hooks, D221).
+
+Two sources of what is private, both outside the repository:
+- the user's own list, ~/.config/private-words.toml (or the file PRIVATE_WORDS names), shared by every project: regular
+  expressions in `words`, and `[[allowed]]` verdicts (match, repository, path, reason). Without it the check stops.
+- kept's archive (below); a PC without it is told so, and the list is still checked.
+The author's and committer's address must be GitHub's noreply one, or a commit would publish it.
 
 The repository is public, the archive is not (.claude/CLAUDE.md, Secrets). The terms come from the archive itself,
 read at each scan and never written anywhere: chat titles, people's names and @usernames, the t.me and X handles and
@@ -9,10 +15,11 @@ shows only what is new.
 
 Standard library only. Run from the repository (the default) or name it with --repo.
 
-    python -I scripts/privacy_scan.py scan [--staged | --history | --message FILE]
+    python -I scripts/privacy_scan.py scan [--staged | --history | --message FILE | --push REMOTE [URL]]
     python -I scripts/privacy_scan.py decide --term T [--term T2] --reason "..." [--where GLOB] [--leak]
 
-The archives read: the installed kept's (%LOCALAPPDATA%\\kept) and the source tree's (dev-data), those present.
+The archives read: the installed kept's (%LOCALAPPDATA%\\kept) and the source tree's (dev-data), those present, or
+the folders PRIVACY_ARCHIVES names (separated as PATH is; empty: none, as the tests use).
 Extra terms the archive does not hold (a search the user typed, say): one per line in .private/extra.terms.
 """
 
@@ -27,6 +34,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -58,11 +66,76 @@ NOT_HANDLES = {
     "tos",
 }
 SKIPPED = ("third_party/", ".private/")
+LIST = Path(os.environ.get("PRIVATE_WORDS") or Path.home() / ".config" / "private-words.toml")
+NOREPLY = "@users.noreply.github.com"
 
 
 def data_folders() -> list[Path]:
-    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "kept"
-    return [f for f in (local, REPO / "dev-data") if (f / "backup" / "archive.sqlite").is_file()]
+    named = os.environ.get("PRIVACY_ARCHIVES")
+    if named is not None:
+        candidates = [Path(f) for f in named.split(os.pathsep) if f]
+    else:
+        candidates = [
+            Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "kept",
+            REPO / "dev-data",
+        ]
+    return [f for f in candidates if (f / "backup" / "archive.sqlite").is_file()]
+
+
+class Shared:
+    """The user's list of private words, for every project: its words, and the verdicts that hold here."""
+
+    def __init__(self, known: dict) -> None:
+        self.words = [re.compile(word, re.IGNORECASE) for word in known["words"]]
+        if any(not each.get("reason") for each in known.get("allowed", [])):
+            raise ValueError(f"something allowed in {LIST} has no reason")
+        ours = repository()
+        self.allowed = [
+            (each["match"].casefold(), each.get("path") or "*")
+            for each in known.get("allowed", [])
+            if each.get("repository", ours) == ours
+        ]
+
+    def found(self, line: str, where: str) -> list[tuple[str, str]]:
+        hits = []
+        for word in self.words:
+            for match in word.finditer(line):
+                text = match[0].casefold()
+                if not any(text == allowed and fnmatch.fnmatch(where, path) for allowed, path in self.allowed):
+                    hits.append((text, "private word"))
+        return hits
+
+
+def shared_words() -> Shared:
+    """The user's list; SystemExit when it is missing or unreadable: whoever turned the hooks on wants them to check."""
+    try:
+        known = tomllib.loads(LIST.read_text(encoding="utf-8"))
+        if not known.get("words"):
+            raise ValueError("it has no words")
+        return Shared(known)
+    except (OSError, ValueError, re.error) as e:
+        raise SystemExit(
+            f"privacy scan stopped: no usable list of private words, {LIST} ({e}); its format: {__file__}"
+        ) from None
+
+
+def repository() -> str:
+    """The repository's name on GitHub (its origin's last part), else its folder's: what a verdict's `repository` names."""
+    try:
+        address = git("remote", "get-url", "origin").strip()
+    except subprocess.CalledProcessError:
+        address = git("rev-parse", "--show-toplevel").strip()
+    return re.split(r"[/\\:]", address.rstrip("/\\").removesuffix(".git"))[-1]  # a URL, or a Windows path
+
+
+def address(who: str, email: str) -> Iterator[tuple[str, str]]:
+    """The commit's address: GitHub's noreply one, or a stop (a new clone takes the global address, maybe a work one)."""
+    if not email.endswith(NOREPLY) and email != "noreply@github.com":  # the latter: made on GitHub's pages
+        raise SystemExit(
+            f"privacy scan stopped: {who} would publish {email}. Set this repository's git config user.email to your "
+            f"GitHub {NOREPLY} address"
+        )
+    yield who, email
 
 
 def read_only(path: Path) -> sqlite3.Connection:
@@ -221,14 +294,61 @@ def committed_runs() -> set[int]:
     return runs
 
 
-def staged() -> Iterator[tuple[str, str]]:
-    """(where, line): each line the staged changes add."""
+def added(diff: str) -> Iterator[tuple[str, str]]:
+    """(where, line): the name of each file a diff adds or renames, and each line it adds."""
     path = None
-    for line in git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff").splitlines():
-        if line.startswith("+++ "):
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            path = None
+        elif line.startswith("rename to "):
+            if not line[10:].startswith(SKIPPED):
+                yield line[10:], line[10:]
+        elif line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
+            if path and not path.startswith(SKIPPED):
+                yield path, path
         elif line.startswith("+") and path and not path.startswith(SKIPPED):
             yield path, line[1:]
+
+
+def staged() -> Iterator[tuple[str, str]]:
+    """(where, line): the commit's addresses, then each file name and line the staged changes add."""
+    for who, variable in (("the author", "GIT_AUTHOR_IDENT"), ("the committer", "GIT_COMMITTER_IDENT")):
+        yield from address(who, git("var", variable).split("<")[1].split(">")[0])
+    yield from added(git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "-M"))
+
+
+def pushed(remote: str, updates: str) -> Iterator[tuple[str, str]]:
+    """(where, line) of every commit the remote lacks (pre-push: a rebase or --no-verify skips the other hooks): known by
+    the remote's refs here, and by what the push says the remote has."""
+    for update in updates.splitlines():
+        if not update.strip():
+            continue
+        _, ours, name, theirs = update.split()
+        yield "the branch or tag", name
+        if set(ours) == {"0"}:  # a deletion publishes nothing
+            continue
+        known = [theirs] if set(theirs) != {"0"} and _exists(theirs) else []
+        for commit in git("rev-list", ours, "--not", f"--remotes={remote}", *known).split():
+            yield from one_commit(commit)
+
+
+def _exists(sha: str) -> bool:
+    try:
+        git("cat-file", "-e", f"{sha}^{{commit}}")
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
+def one_commit(commit: str) -> Iterator[tuple[str, str]]:
+    author, committer, names = git("show", "--no-patch", "--format=%ae%n%ce%n%an <> %cn", commit).split("\n")[:3]
+    yield from address(f"the author of {commit[:8]}", author)
+    yield from address(f"the committer of {commit[:8]}", committer)
+    yield f"commit {commit[:8]}", names
+    for line in git("show", "--no-patch", "--format=%B", commit).splitlines():
+        yield f"commit {commit[:8]}", line
+    yield from added(git("show", "--format=", "-U0", "--no-color", "--no-ext-diff", "-M", "-m", commit))
 
 
 def message(file: str) -> Iterator[tuple[str, str]]:
@@ -294,34 +414,41 @@ def allowed(decisions: list[dict[str, str]], term: str, where: str) -> bool:
 
 
 def scan(a: argparse.Namespace) -> int:
+    shared = shared_words()
     folders = data_folders()
     if not folders:
         print(
-            "privacy scan: no kept archive on this PC (%LOCALAPPDATA%\\kept, dev-data): nothing to compare with",
+            "privacy scan: no kept archive on this PC (%LOCALAPPDATA%\\kept, dev-data): only the list of private words",
             file=sys.stderr,
         )
-        return 0
     terms = Terms(folders)
-    if a.staged or a.message:  # the hook: only what is new to the repository, read once if a run needs it
+    if a.staged or a.message or a.push:  # a hook: only what is new to the repository, read once if a run needs it
         terms.committed = functools.cache(committed_runs)
-    lines = staged() if a.staged else history() if a.history else message(a.message) if a.message else tree()
+    if a.push:
+        lines = pushed(a.push[0], sys.stdin.read())
+    else:
+        lines = staged() if a.staged else history() if a.history else message(a.message) if a.message else tree()
     decisions = read_decisions()
     hits: dict[tuple[str, str], list[tuple[str, str]]] = collections.defaultdict(list)
     try:
         for where, line in lines:
-            for term, kind in terms.found(line):
-                if not allowed(decisions, term, where.split(" (")[0]):
+            place = where.split(" (")[0]
+            for term, kind in [*shared.found(line, place), *terms.found(line)]:
+                if not allowed(decisions, term, place):
                     hits[(term, kind)].append((where, line.strip()))
     finally:
         terms.close()
     if not hits:
         return 0
-    print(f"privacy scan: {len(hits)} private terms of the archive (read in {', '.join(map(str, folders))}):")
+    sources = [str(LIST), *map(str, folders)]
+    print(f"privacy scan: {len(hits)} private terms (read in {', '.join(sources)}):")
     for (term, kind), places in sorted(hits.items(), key=lambda kv: -len(kv[1])):
         print(f"\n  {term!r} ({kind}), {len(places)} lines:")
         for where, line in places[: a.shown]:
             print(f"    {where}: {line[:160]}")
-    print('\nFix each leak; or, for a term that is not one: privacy_scan.py decide --term T --reason "..."')
+    print(
+        '\nFix each leak; or, for a term that is not one: privacy_scan.py decide --term T --reason "..." [--where GLOB]'
+    )
     return 1
 
 
@@ -361,6 +488,9 @@ def main() -> int:
     which.add_argument("--staged", action="store_true", help="the lines the staged changes add")
     which.add_argument("--history", action="store_true", help="every version of every file, every commit message")
     which.add_argument("--message", help="a commit message's file (the commit-msg hook)")
+    which.add_argument(
+        "--push", nargs="+", metavar="REMOTE", help="the pre-push hook: its remote (and URL); the refs on stdin"
+    )
     s.add_argument("--shown", type=int, default=3, help="lines shown per term")
     d = sub.add_parser("decide", help="record a verdict on a term")
     d.add_argument("--term", required=True, action="append", help="repeat for several")

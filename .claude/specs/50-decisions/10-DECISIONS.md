@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D221 — The privacy hooks check pushes, addresses, file names and the user's shared list (2026-12-26)
+
+`scripts/privacy_scan.py` reads, beside the archive's terms, the user's list of private words shared by every project
+(`~/.config/private-words.toml`, or `PRIVATE_WORDS`: regular expressions, and `[[allowed]]` verdicts by match,
+repository and path). Without the list it stops; without the archive it says so and checks the list. It refuses an
+author or committer address that isn't GitHub's noreply one, checks file names (renames too) beside the added lines,
+and a third hook, `pre-push`, checks every commit the remote lacks: by the remote's refs and by what the push says the
+remote has, since a rebase or `--no-verify` skips the other two. The hooks are turned on with
+`git config core.hooksPath scripts/hooks` (executable in git), no longer copied into `.git/hooks`; `test_hooks.py` runs
+them with a real git on made-up words. The history's hits (Q236): the project's own former names judged not a leak;
+another project's name and this machine's paths taken out of the current files, left in old commits.
+*Why:* the same hooks in every project, and a push is the last place a private word can still be stopped. Rejected:
+the archive's terms alone, which know nothing of the user's other projects, addresses or paths.
+
 ## D220 — depbook in CI, and a weekly look at the dependencies (2026-12-26)
 
 CI's check job runs `depbook lint` and `depbook audit --no-gradle` (offline): a file in `.depbook/` out of order, or
@@ -406,7 +420,7 @@ too.
 
 Real names had reached the public repository: a channel's name and its post's address, the user's searches and the
 post's words, used as examples in the specs, comments and tests. The user: "do the cleanup, and force push and do
-like gda precommit hook to filter out private messages". Every commit, tags included, was rewritten with made-up
+like [another project's] precommit hook to filter out private messages". Every commit, tags included, was rewritten with made-up
 stand-ins (`git fast-export` and `fast-import`, built in), the search tests kept testing the same forms, and master
 and the tags force-pushed; the published 1.1.0 build stays as it was. Hooks in `scripts/hooks` (installed per clone
 by `sh scripts/hooks/install`) run `scripts/privacy_scan.py` on the staged lines and the message. Its terms come from
@@ -414,7 +428,7 @@ the archive itself at each run, never written down: chat titles, people's names 
 kept links, and any run of 8 words a message holds (6 matched common English; a run the last commit holds already is
 not new). A term judged harmless (a chat titled "Telegram") is recorded in the git-ignored `.private/decisions.tsv`.
 *Why:* the archive already knows every private name and grows; a list made once would miss each new chat, and kept in
-the repository it would itself be the leak. Rejected: a term list as in gda.
+the repository it would itself be the leak. Rejected: a term list, as another project keeps.
 
 ## D190 — A main page row is dragged by any part of it (2026-12-22)
 
@@ -2761,7 +2775,7 @@ Q26 (blocks across chats) is open: one chat for now; members carry their chat id
 Package `tg_sync` (`python -m tg_sync`), log `logs/tg-sync.log`, title "tg-sync"; the README says it is unofficial and
 uses the Telegram API (terms 2.2). The Hello key `telegram-sync.vault.v1`, the signed context
 `telegram-sync/vault/v1/`, the vault record `telegram-sync/vault/v1` and the TDLib patch's comment keep the old
-spelling. The folder `C:\Work\telegram-sync` is the user's to rename.
+spelling. The repository's folder (`telegram-sync`) is the user's to rename.
 *Why:* Telegram's API terms 2.3 forbid "Telegram" in an app's title unless preceded by "Unofficial"; the user chose
 "rename to tg-sync" over "Unofficial Telegram Sync". Stored names are key-derivation inputs: renaming them means a
 new key, an unreadable vault and a new login, for no gain.

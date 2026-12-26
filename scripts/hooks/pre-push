@@ -1,0 +1,8 @@
+#!/bin/sh
+# The same check on every commit the remote lacks: a rebase or --no-verify skips the other two hooks
+# (scripts/hooks/pre-commit). git passes the remote and its URL, and the refs to push on stdin.
+for python in python3 python; do
+    "$python" -c "import tomllib" 2>/dev/null && exec "$python" -I "$(dirname "$0")/../privacy_scan.py" scan --push "$1" "$2"
+done
+echo "privacy scan stopped: it needs Python 3.11 or newer" >&2
+exit 1

@@ -85,17 +85,37 @@ class PrivacyScanTest(unittest.TestCase):
         decisions.append({"term": "quillfeather", "where": "*", "verdict": "leak"})  # the latest verdict wins
         self.assertFalse(privacy_scan.allowed(decisions, "quillfeather", "docs/a.md"))
 
-    def test_no_archive_lets_the_commit_through(self):
-        args = mock.Mock(staged=True, history=False, message=None, shown=3)
-        err = io.StringIO()
-        with mock.patch.object(privacy_scan, "data_folders", return_value=[]), redirect_stderr(err):
+    def made_up_list(self):  # the user's real list stays out of the tests
+        return mock.patch.object(
+            privacy_scan, "shared_words", return_value=privacy_scan.Shared({"words": [r"\bzorblaxian\b"]})
+        )
+
+    def test_no_archive_still_checks_the_list(self):  # D221: only the archive may be missing, and it is said
+        args = mock.Mock(staged=True, history=False, message=None, push=None, shown=3)
+        err, out = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(privacy_scan, "data_folders", return_value=[]),
+            mock.patch.object(privacy_scan, "staged", return_value=iter([("notes.md", "plain words")])),
+            self.made_up_list(),
+            redirect_stderr(err),
+        ):
             self.assertEqual(privacy_scan.scan(args), 0)
         self.assertIn("no kept archive", err.getvalue())
+        with (
+            mock.patch.object(privacy_scan, "data_folders", return_value=[]),
+            mock.patch.object(privacy_scan, "staged", return_value=iter([("notes.md", "the Zorblaxian plan")])),
+            self.made_up_list(),
+            redirect_stderr(err),
+            redirect_stdout(out),
+        ):
+            self.assertEqual(privacy_scan.scan(args), 1)
+        self.assertIn("zorblaxian", out.getvalue())
 
     def test_a_staged_leak_stops_the_commit(self):
-        args = mock.Mock(staged=True, history=False, message=None, shown=3)
+        args = mock.Mock(staged=True, history=False, message=None, push=None, shown=3)
         out = io.StringIO()
         with (
+            self.made_up_list(),
             mock.patch.object(privacy_scan, "data_folders", return_value=[Path(self.tmp.name)]),
             mock.patch.object(privacy_scan, "staged", return_value=iter([("notes.md", "Quillfeather's post")])),
             mock.patch.object(privacy_scan, "read_decisions", return_value=[]),
