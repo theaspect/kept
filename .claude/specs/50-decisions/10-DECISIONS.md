@@ -12,8 +12,9 @@ packages (Lit's four npm packages, the two vision models and the three actions a
 rejected as the unchosen alternative; the two-week exceptions (TDLib, vcpkg, vcpkg-tool, OpenSSL: Q4; Python: Q82) as
 `early`, the advisories excluded by build (whisper-server's CVE-2026-150756, llama.cpp's RPC GHSA-j8rj-fmpv-wcxw,
 glslang's OSV-2026-1137) as `accept`. The tests that check the submodule commits and the models' SHA-256 against the
-approvals read the approved decisions and their facts (`tests/approvals.py`). A new yes is recorded in depbook and in
-the global `~/.claude/ALLOWLIST.md`. *Why not keep both: two lists of approvals drift.*
+approvals read the approved decisions and their facts (`tests/approvals.py`). A new yes is recorded in depbook alone:
+kept's entries left the global `~/.claude/ALLOWLIST.md` (the user, 2026-12-26: "cleanup global allowlist from kept
+records"). *Why not keep both: two lists of approvals drift.*
 
 ## D218 The provider/consumer core becomes a platform package of its own, like Eclipse's (2026-12-26)
 

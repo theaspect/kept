@@ -58,7 +58,7 @@ history in modest batches, and sync incrementally from a saved position per chat
 Every dependency, tool or download needs the user's yes first, with a trust analysis (global CLAUDE.md §New
 dependencies). **depbook** (skill `depbook`, `.depbook/`, group `personal`) holds each package's facts and this
 project's decisions, in place of ALLOWLIST.md (Q228): `check` a version before proposing it (approval, age,
-advisories); a new yes is `approve`d there and recorded in `~/.claude/ALLOWLIST.md` too. A *proposed* or *rejected*
+advisories); a new yes is `approve`d there, and only there (its entries left `~/.claude/ALLOWLIST.md`). A *proposed* or *rejected*
 package is not approved: do not fetch or build it. The Python side stays on the standard library.
 
 ## Version Control
