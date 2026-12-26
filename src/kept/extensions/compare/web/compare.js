@@ -78,7 +78,7 @@ function filesUnder(node) {
 class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
-                        confirm: { state: true }, order: { state: true }, run: { state: true },
+                        confirm: { state: true }, confirmTake: { state: true }, order: { state: true }, run: { state: true },
                         smallest: { state: true }, places: { state: true }, copied: { state: true },
                         recent: { state: true },
                         previewing: { state: true } };
@@ -371,6 +371,33 @@ class KeptCompare extends LitElement {
     this.confirm = false;
   }
 
+  // a similar picture bigger than kept's, by pixels: what it could become, the original of kept's picture (D224)
+  bigger(f) {
+    return f.state === 'looks' ? (f.looks || []).find(k => k.bigger) : undefined;
+  }
+
+  async takeOriginals(paths, ask = true) {
+    if (ask && !this.confirmTake) { this.confirmTake = true; return; }
+    this.confirmTake = false;
+    this.busy = true;
+    const answer = await post('/api/compare/original', { folder: this.folder, paths });
+    this.busy = false;
+    if (answer.error) { this.note = `⚠ ${answer.error}`; return; }
+    const refused = Object.entries(answer.refused || {});
+    this.note = html`${count(answer.taken.length)} taken in as originals: each file stays here and is now also in
+      kept.${refused.length ? html` ${count(refused.length)} not: ${refused.slice(0, 5).map(([p, why]) =>
+        html`<div class="muted">· ${p}: ${why}</div>`)}` : nothing}`;
+    const taken = new Map(answer.taken.map(t => [t.path, t]));
+    this.found = { ...this.found, files: this.found.files.map(f => {
+      const t = taken.get(f.path);
+      if (!t) return f;
+      const look = this.bigger(f) || {};
+      return { ...f, state: 'kept', kept: [{ chat: look.chat, container: look.container, item: look.item }], looks: [],
+        sha256: t.original };
+    }) };
+    if (taken.size) this.load();  // the figures counted again by the viewer
+  }
+
   async recycle() {
     if (!this.confirm) { this.confirm = true; return; }
     this.confirm = false;
@@ -411,6 +438,7 @@ class KeptCompare extends LitElement {
   result(found) {
     const files = found.files;
     const ticked = files.filter(f => this.ticked.has(f.path));
+    const biggerTicked = ticked.filter(f => this.bigger(f));
     const tickedBytes = ticked.reduce((n, f) => n + f.size, 0);
     const kinds = files.filter(f => this.shown.has(f.state));
     const listed = kinds.filter(f => f.size >= this.smallest);
@@ -451,6 +479,11 @@ class KeptCompare extends LitElement {
           <button class=${this.confirm ? 'danger' : 'main'} ?disabled=${!ticked.length || this.busy}
             @click=${() => this.recycle()}>${this.confirm ? `Really move ${count(ticked.length)} files?`
               : `Move ${count(ticked.length)} ticked (${size(tickedBytes)}) to the Recycle Bin`}</button>
+          ${biggerTicked.length ? html`<button class=${this.confirmTake ? 'danger' : ''} ?disabled=${this.busy}
+            title="Each bigger copy goes into kept as the original of the picture it looks like; the file stays here"
+            @click=${() => this.takeOriginals(biggerTicked.map(f => f.path))}>${this.confirmTake
+              ? `Really take ${count(biggerTicked.length)} in as originals?`
+              : `Take ${count(biggerTicked.length)} bigger ticked in as originals`}</button>` : nothing}
         </div>
       </div>
       ${listed.length ? nothing : html`<p class="empty">${hiddenCount
@@ -516,7 +549,10 @@ class KeptCompare extends LitElement {
     const why = f.state === 'kept' ? html`in ${f.kept.map((k, i) => html`${i ? ', ' : ''}<a href="/message/${k.item}"
         target="_blank">${k.chat}</a>`)}`
       : f.state === 'looks' ? html`looks like ${f.looks.slice(0, 2).map((k, i) => html`${i ? ', ' : ''}<a
-        href="/message/${k.item}" target="_blank">${k.chat}</a> (${k.distance} bits apart)`)}`
+        href="/message/${k.item}" target="_blank">${k.chat}</a> (${k.distance} bits apart)`)}${this.bigger(f)
+        ? html` · bigger: ${this.bigger(f).bigger.pixels.join('×')} against kept's ${this.bigger(f).bigger.kept.join('×')}
+          <button class="take" ?disabled=${this.busy} title="It goes into kept as the original of that picture; the file stays here"
+            @click=${() => this.takeOriginals([f.path], false)}>Take as original</button>` : nothing}`
       : label;
     const folder = withFolder && f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
     return html`<div class="line ${f.state}" data-path=${f.path} style=${`padding-left:${10 + depth * 18}px`}

@@ -3,7 +3,7 @@
 An extension that checks any folder on this PC against kept. It shows which of the folder's files are also in kept,
 which pictures are similar to one in kept, and which files are duplicated inside the folder. It is meant for tidying up
 a Downloads or photo folder, one not meant for kept: you see what is safe to remove because kept has a copy. Nothing
-is copied into kept.
+is copied into kept, unless you take a bigger copy of one of kept's pictures in as its original (below).
 
 [Back to the main README](../../../../README.md)
 
@@ -35,6 +35,19 @@ the box (the browser's own list, kept in this browser); taking one shows its las
 Pictures are compared by the small thumbnail a camera or a phone stores inside a JPEG, with the same fingerprint the
 archive uses for its own pictures, so a big folder does not need every picture decoded. Pictures in other formats are
 compared by their bytes only.
+
+## A bigger copy: the original
+
+Telegram recompresses the pictures it is sent, so a photo's copy in a folder (the camera's, the phone's) often has more
+pixels than kept's. A similar picture that is bigger says so on its row ("bigger: 4032×3024 against kept's 1280×960"),
+with **Take as original**; tick several and **Take … bigger ticked in as originals** asks once for all of them.
+
+- Only on your word, and only a file still as compared and bigger by pixels than kept's picture.
+- It is copied into kept as it is: the folder's file stays, and is then *also in kept*, so it can go to the Recycle Bin.
+- It belongs to the picture, so every message showing that picture gets it: the card keeps Telegram's copy, with a mark
+  under it ("🖼 Original · 4032×3024") that opens the original, and "has location" when the camera wrote where it was
+  taken (kept is on this PC: the location stays in the file).
+- **Remove…** on that mark forgets it after asking; its file goes to the Recycle Bin.
 
 ## Commands
 

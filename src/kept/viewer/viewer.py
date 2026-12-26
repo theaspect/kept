@@ -41,6 +41,7 @@ from kept.store import (
     ids,
     items,
     media,
+    originals,
     picture,
     places,
     probe,
@@ -328,9 +329,17 @@ class Archive(Reader):
         super().__init__(path)
         self._kinds: dict[int, str] | None = None
         self._looks: dict[int, sqlite3.Row] | None = None
+        self._originals: dict[str, dict[str, Any]] | None = None
         self._runs: list[tuple[int, set[int] | None, str, str]] | None = (
             None  # the runs with a log (run_log)  # every chat's title, kind, colour and photo, when preloaded
         )
+
+    def picture_originals(self) -> dict[str, dict[str, Any]]:
+        """Every picture's original (D224), read once a request: a handful the user approved, against one query per
+        card a page draws otherwise (bug pattern 10)."""
+        if self._originals is None:
+            self._originals = originals.all_of(self.db)
+        return self._originals
 
     LOOK = (
         "SELECT c.chat_id, c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
@@ -1007,12 +1016,17 @@ def message_part(
             )
     else:
         body = shaped(message)
-    files: dict[str, dict[str, Any]] = {}  # under each file the card draws: its codec line, the text read in it
-    for url in drawn_files([shown_versions or body, more, notes]):
-        if url not in files:
-            extra = {"meta": render.MEDIA_CAPTION.get()(url), "read": text_under(url)}
-            if any(extra.values()):
-                files[url] = {k: v for k, v in extra.items() if v}
+    files: dict[str, dict[str, Any]] = {}  # under each file the card draws: its codec line, the text read in it,
+    on_card = list(dict.fromkeys(drawn_files([shown_versions or body, more, notes])))  # a picture's original (D224)
+    bigger = a.picture_originals()
+    for url in on_card:
+        extra = {
+            "meta": render.MEDIA_CAPTION.get()(url),
+            "read": text_under(url),
+            "original": bigger.get(url.removeprefix("/media/")),
+        }
+        if any(extra.values()):
+            files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
     head: list[dict[str, Any]] = [
         {
@@ -3509,6 +3523,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setting()
         if urlsplit(self.path).path == "/api/tags":
             return self._post_tag()
+        if urlsplit(self.path).path == "/api/original/remove":  # a picture's original, removed on the card (D224)
+            return self._post_original_remove()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
         if urlsplit(self.path).path == "/api/errors/retry":  # skipped downloads, Try again (kept errors retry)
@@ -3937,6 +3953,35 @@ class Handler(BaseHTTPRequestHandler):
         log.info("viewer: %d skipped downloads to try again", done)
         found = {"retried": done, "chats": [c for c in chats if synced(c)]}
         return self.send_json(json.dumps(found).encode("utf-8"))
+
+    def _post_original_remove(self) -> None:
+        """Forget a picture's original (D224): its record goes, its stored file to the Recycle Bin."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 12:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            picture = str(json.loads(self.rfile.read(length))["picture"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(b'{"error": "not a picture"}', 400)
+        if not re.fullmatch(r"[0-9a-f]{64}", picture):
+            return self.send_json(b'{"error": "not a picture"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")  # a sync may be writing: wait for its commit
+        try:
+            removed = originals.remove(db, picture)
+            db.commit()
+        except originals.Refused as e:
+            db.rollback()
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("original of %s removed on the card", picture)
+        return self.send_json(json.dumps({"removed": removed}).encode("utf-8"))
 
     def _post_tag(self) -> None:
         """Add or remove one of the user's own tags on a message (D056); answers with the tag and its count in the chat."""

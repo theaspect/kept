@@ -3,6 +3,7 @@
 // strings count in natively), the message's own file by type, its caption above or below, Telegram's transcript.
 import { html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import '@kept/original.js';  // a picture's original under it (D224)
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 
@@ -110,10 +111,12 @@ function missing(f, what) {
 // The text read in a picture or a video's frames: drawn by the module that read it (D214), none without it
 export const pictureText = r => (PARTS['file-text'] ? PARTS['file-text'](r) : nothing);
 
-// Under a file: its codec line, and the text read in it
+// Under a file: its codec line, a picture's original (D224), and the text read in it
 const under = (url, extras) => {
   const e = (extras || {})[url] || {};
-  return html`${e.meta ? html`<div class="media-meta">${e.meta}</div>` : nothing}${e.read ? pictureText(e.read) : nothing}`;
+  return html`${e.meta ? html`<div class="media-meta">${e.meta}</div>` : nothing}${e.original
+    ? html`<kept-original picture=${url.replace('/media/', '')} .info=${e.original}></kept-original>` : nothing}${
+    e.read ? pictureText(e.read) : nothing}`;
 };
 
 export function image(f, alt, extras, cls = 'media') {

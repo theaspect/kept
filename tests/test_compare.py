@@ -141,9 +141,11 @@ class CompareTest(unittest.TestCase):
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
 
     def test_the_recycle_bin_is_asked_so_windows_warns_before_deleting_outright(self):  # 3.3 GB lost, 2026-12-24
-        self.assertTrue(compare.RECYCLE_FLAGS & compare.FOF_ALLOWUNDO)
-        self.assertTrue(compare.RECYCLE_FLAGS & compare.FOF_WANTNUKEWARNING)  # too big to recycle: Windows asks
-        self.assertFalse(compare.RECYCLE_FLAGS & 0x10)  # FOF_NOCONFIRMATION silenced that and deleted outright
+        from kept.core import recycle  # the Recycle Bin, moved to the core (D224)
+
+        self.assertTrue(recycle.RECYCLE_FLAGS & recycle.FOF_ALLOWUNDO)
+        self.assertTrue(recycle.RECYCLE_FLAGS & recycle.FOF_WANTNUKEWARNING)  # too big to recycle: Windows asks
+        self.assertFalse(recycle.RECYCLE_FLAGS & 0x10)  # FOF_NOCONFIRMATION silenced that and deleted outright
 
     def test_kepts_own_folder_is_never_compared_listed_or_removed(self):  # the archive offered itself, 2026-12-24
         from unittest import mock

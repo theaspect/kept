@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D224 — A kept picture's bigger original, taken from a compared folder on the user's word (2026-12-26)
+
+Q212 (a) built as Q235 chose: a picture in a compared folder that is similar to one kept holds and has more pixels
+(the folder's JPEG header against kept's probed size, else its own header) is offered on the Compare page, per file or
+for the ticked ones at once. Taken, it is copied into kept's store as it is (`store/originals.py`, `media.store`) and
+recorded in `picture_originals` (schema 45) against kept's picture's SHA-256, so every message showing that picture
+gets it; the folder's file stays and is then also in kept (the comparison and the Recycle Bin's check count originals).
+The card keeps Telegram's copy and adds `<kept-original>`: a mark opening the original, "has location" when its EXIF
+holds a GPS latitude (kept is local: the bytes stay untouched), and Remove…, which asks in place, deletes the record
+and sends the stored file to the Recycle Bin unless something else holds the same bytes. A page reads the originals
+once (bug pattern 10). The JPEG size reader and the Recycle Bin call moved to the core (`store/picture.py`,
+`core/recycle.py`), so the core never imports the comparison.
+*Why:* the user keeps the best copy without losing Telegram's, and nothing goes in without their word. Rejected:
+replacing Telegram's copy (it is what the chat holds); attaching to one message (the same picture is in several).
+
 ## D223 — The app builds to the same bytes in CI and here: LF sources, one compiler (2026-12-26)
 
 A local and a CI zip of one commit had the same Python side (app\kept.zip byte for byte) but 3 license texts and 9

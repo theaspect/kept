@@ -31,6 +31,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0042_rich_text",
     "archive_0043_chat_usernames",
     "archive_0044_queue_numbers",
+    "archive_0045_picture_originals",
 ]
 
 

@@ -135,6 +135,15 @@ def recycle(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     return compare.recycle(folder, chosen)
 
 
+def take(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
+    """Take what was ticked in as the originals of the kept pictures they look like (D224), each checked again first."""
+    folder = _folder(request)
+    if not compare.result(folder, None):
+        raise registry.Refused("compare the folder first")
+    chosen = [str(p) for p in request.get("paths") or []][:10000]
+    return compare.take_originals(folder, chosen, "compare page")
+
+
 def command(rest: list[str]) -> int:
     if not rest or rest[0].startswith("--"):
         print("kept compare folder PATH [--output json]: the folder to compare with the archive", file=sys.stderr)
@@ -266,6 +275,7 @@ registry.register(
                     "GET /api/compare/places": places,
                     "POST /api/compare/start": start,
                     "POST /api/compare/recycle": recycle,
+                    "POST /api/compare/original": take,
                 },
             ),
             "kept.pages": (

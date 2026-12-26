@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kept.core import units
+from kept.store import originals
+from kept.store.picture import jpeg_size as picture_jpeg_size
 
 if TYPE_CHECKING:
     from kept.core.progress import Progress
@@ -56,16 +58,7 @@ def _now() -> str:
 # ---------------------------------------------------------------- a JPEG's size and its EXIF thumbnail
 
 
-def jpeg_size(head: bytes) -> tuple[int, int] | None:
-    """(width, height) from a JPEG's frame header, without decoding it."""
-    pos = 2
-    while pos + 9 < len(head) and head[pos] == 0xFF:
-        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2 : pos + 4])[0]
-        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            height, width = struct.unpack(">HH", head[pos + 5 : pos + 9])
-            return width, height
-        pos += 2 + length
-    return None
+jpeg_size = picture_jpeg_size  # moved to store/picture.py (D224)
 
 
 def exif_thumbnail(head: bytes) -> bytes | None:
@@ -350,6 +343,16 @@ def compare(
             chunk,
         ):
             kept.setdefault(sha, []).append(_where(db, titles, chat, message))
+        # a picture's original taken in before (D224): kept holds these bytes too, beside the messages' picture
+        try:
+            for sha, chat, message in db.execute(
+                f"SELECT o.original, f.chat_id, f.message_id FROM picture_originals o JOIN message_files f "
+                f"ON f.sha256 = o.sha256 AND f.status = 'stored' WHERE o.original IN ({','.join('?' * len(chunk))})",
+                chunk,
+            ):
+                kept.setdefault(sha, []).append(_where(db, titles, chat, message))
+        except sqlite3.OperationalError:  # an archive before schema 45
+            pass
     # pictures that look the same: the folder's prints against the archive's, by the same pigeonhole as copies
     archive_prints = [
         (c, m, f + (1 << 63), a)
@@ -373,6 +376,11 @@ def compare(
     for i, f in enumerate(files):
         state = "kept" if f["sha256"] in kept else "looks" if i in looks else "only"
         counts[state] += 1
+        if state == "looks":  # bigger than kept's copy by pixels: it can be taken in as the original (D224)
+            for look in looks[i]:
+                sizes = originals.bigger(db, folder / f["rel"], look["sha256"]) if look.get("sha256") else None
+                if sizes:
+                    look["bigger"] = {"pixels": list(sizes[0]), "kept": list(sizes[1])}
         out.append(
             {
                 "path": f["rel"],
@@ -564,13 +572,90 @@ def _forget(db: sqlite3.Connection, folder: Path, gone: list[str]) -> None:
 
 
 def stored(db: sqlite3.Connection) -> set[str]:
-    """The SHA-256 of every file kept holds: a file with one of them is also in kept."""
+    """The SHA-256 of every file kept holds: a file with one of them is also in kept (a picture's original too)."""
     return {
         r[0]
         for r in db.execute(
             "SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored'"
         )
-    }
+    } | originals.originals(db)
+
+
+def take_originals(folder: Path, chosen: list[str], how: str) -> dict[str, Any]:
+    """Take each chosen file in as the original of the kept picture it looks like (D224), on the user's word: only a
+    file the comparison found similar and bigger, unchanged since. The file stays where it is, and is then also in
+    kept (the page can move it to the Recycle Bin). Returns what was taken and why the rest was not."""
+    from kept.store import archive
+
+    folder = Path(folder).resolve()
+    rows = {f["path"]: f for f in chosen_files(folder, chosen)["files"]}
+    taken: list[dict[str, Any]] = []
+    refused: dict[str, str] = {}
+    hashes, db = files_db(), archive.connect()
+    try:
+        head = hashes.execute("SELECT id FROM comparisons WHERE folder = ?", (_key(folder),)).fetchone()
+        for rel in chosen:
+            row = rows.get(rel)
+            look = next((x for x in (row or {}).get("looks", []) if x.get("bigger")), None)
+            path = (folder / rel).resolve()
+            if row is None or row["state"] != "looks" or look is None:
+                refused[rel] = "not a bigger copy of a picture in kept: compare again"
+                continue
+            if folder not in path.parents:
+                refused[rel] = "outside the folder"
+                continue
+            known = hashes.execute("SELECT size, mtime_ns FROM folder_files WHERE path = ?", (str(path),)).fetchone()
+            try:
+                stat = path.stat()
+            except OSError:
+                refused[rel] = "no longer there"
+                continue
+            if not known or (known[0], known[1]) != (stat.st_size, stat.st_mtime_ns):
+                refused[rel] = "changed since the comparison: compare again"
+                continue
+            try:
+                done = originals.take(db, path, look["sha256"], how)
+            except originals.Refused as e:
+                refused[rel] = str(e)
+                continue
+            db.commit()
+            log.info(
+                "compare: %s taken in as the original of %s (%sx%s)",
+                path,
+                look["sha256"],
+                done["width"],
+                done["height"],
+            )
+            where = {k: v for k, v in look.items() if k in ("chat", "container", "item")}
+            hashes.execute(
+                "UPDATE compared_files SET state = 'kept', kept = ?, looks = NULL, sha256 = ? WHERE comparison = ? "
+                "AND path = ?",
+                (json.dumps([where], ensure_ascii=False), done["original"], head[0], rel),
+            )
+            taken.append({"path": rel, **done})
+        _recount(hashes, folder)  # the figures counted again: a taken file is also in kept now
+        hashes.commit()
+    finally:
+        db.close()
+        hashes.close()
+    return {"taken": taken, "refused": refused}
+
+
+def _recount(db: sqlite3.Connection, folder: Path) -> None:
+    """The folder's figures counted again from its files' states."""
+    head = db.execute("SELECT id FROM comparisons WHERE folder = ?", (_key(folder),)).fetchone()
+    if not head:
+        return
+    counts = {s: 0 for s in STATES}
+    sizes = {s: 0 for s in STATES}
+    for state, n, b in db.execute(
+        "SELECT state, count(*), coalesce(sum(size), 0) FROM compared_files WHERE comparison = ? GROUP BY state",
+        (head[0],),
+    ):
+        counts[state], sizes[state] = n, b
+    db.execute(
+        "UPDATE comparisons SET counts = ?, bytes = ? WHERE id = ?", (json.dumps(counts), json.dumps(sizes), head[0])
+    )
 
 
 def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
@@ -662,43 +747,4 @@ def recycle(folder: Path, chosen: list[str]) -> dict[str, Any]:
     return {"moved": moved, "refused": refused}
 
 
-# SHFileOperationW's flags: to the Recycle Bin (undo), no progress window, and Windows' own warning when a file is
-# too big for the Recycle Bin. With "no confirmation" Windows deleted such a file outright and still reported success:
-# 80 files, 3.3 GB, were lost from a Downloads folder that way (2026-12-24; kept held them all). Never add
-# FOF_NOCONFIRMATION (0x10) here: it silences that warning.
-FO_DELETE, FOF_SILENT, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 0x4, 0x40, 0x400, 0x4000
-RECYCLE_FLAGS = FOF_ALLOWUNDO | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI
-
-
-def _to_recycle_bin(path: Path) -> bool:
-    """Windows' own move to the Recycle Bin (SHFileOperationW with undo), without dialogs."""
-    import ctypes
-    from ctypes import wintypes
-
-    class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [
-            ("hwnd", wintypes.HWND),
-            ("wFunc", wintypes.UINT),
-            ("pFrom", wintypes.LPCWSTR),
-            ("pTo", wintypes.LPCWSTR),
-            ("fFlags", ctypes.c_ushort),
-            ("fAnyOperationsAborted", wintypes.BOOL),
-            ("hNameMappings", ctypes.c_void_p),
-            ("lpszProgressTitle", wintypes.LPCWSTR),
-        ]
-
-    operation = SHFILEOPSTRUCTW(
-        None,
-        FO_DELETE,
-        str(path) + "\0",
-        None,
-        RECYCLE_FLAGS,
-        False,
-        None,
-        None,
-    )
-    return (
-        ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) == 0
-        and not operation.fAnyOperationsAborted
-        and not path.exists()
-    )
+from kept.core.recycle import to_recycle_bin as _to_recycle_bin  # noqa: E402  (moved to the core, D224)

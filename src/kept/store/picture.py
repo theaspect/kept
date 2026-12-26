@@ -12,8 +12,22 @@ and how close is "similar, have a look", is configurable (`[duplicates]`).
 import json
 import math
 import sqlite3
+import struct
 
 from kept.store import items
+
+
+def jpeg_size(head: bytes) -> tuple[int, int] | None:
+    """(width, height) from a JPEG's frame header, without decoding it."""
+    pos = 2
+    while pos + 9 < len(head) and head[pos] == 0xFF:
+        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2 : pos + 4])[0]
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            height, width = struct.unpack(">HH", head[pos + 5 : pos + 9])
+            return width, height
+        pos += 2 + length
+    return None
+
 
 ZIGZAG = [
     0,
