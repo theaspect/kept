@@ -15,7 +15,8 @@ analysis.
 ## Layout
 
 `src/plugpoints/__init__.py` the package; `tests/` one file per topic (the registry, the build, the upload);
-`build_backend.py` the PEP 517 backend and build script; `publish.py` the upload; `.github/workflows/` CI and publish.
+`build_backend.py` the PEP 517 backend and build script; `publish.py` the upload; `.github/workflows/` CI and publish;
+`.claude/specs/20-DECISIONS.md` the decisions, newest on top: log a new one there, never in kept's log.
 
 ## Commands
 
