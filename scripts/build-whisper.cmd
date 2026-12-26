@@ -1,16 +1,16 @@
 @echo off
-rem Builds whisper-cli from third_party\whisper.cpp (tag v1.9.6, ALLOWLIST.md): the command-line tool only. The server
+rem Builds whisper-cli from third_party\whisper.cpp (tag v1.9.6, depbook): the command-line tool only. The server
 rem (whisper-server) is never built: CVE-2026-150756 is in it.
 rem   build-whisper.cmd          -> build\bin\whisper-cli.exe         (CPU)
 rem   build-whisper.cmd vulkan   -> build\bin\whisper-cli-vulkan.exe  (GPU through Vulkan; its build pieces come from
-rem                                 the pinned vcpkg: vulkan-headers, vulkan-loader, shaderc, ALLOWLIST.md, Q44)
+rem                                 the pinned vcpkg: vulkan-headers, vulkan-loader, shaderc, depbook, Q44)
 setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
 
 call "%~dp0vsdev.cmd" || exit /b 1
 
-if not exist third_party\whisper.cpp\CMakeLists.txt (echo third_party\whisper.cpp missing: see ALLOWLIST.md & exit /b 1)
+if not exist third_party\whisper.cpp\CMakeLists.txt (echo third_party\whisper.cpp missing: see depbook, .depbook/ & exit /b 1)
 set "COMMON=-G Ninja -DGGML_CCACHE=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_CURL=OFF -DWHISPER_SDL2=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON"
 if not exist build\bin mkdir build\bin
 

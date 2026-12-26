@@ -15,13 +15,13 @@ python-version = "3.12"
 root = ["src", "scripts", "tests", "lib/plugpoints/src"]  # where `import kept`, `import build`, `import made_up_archive`, `import plugpoints` resolve
 
 [tool.ty.src]
-exclude = ["third_party", "build", "dist", "dev-data"]
+exclude = ["third_party", "build", "dist", "dev-data", ".claude/skills"]
 
 [tool.ruff]  # lint and format (D174); `.venv\Scripts\ruff check` (requirements-dev.txt)
 line-length = 120
 target-version = "py312"
 src = ["src", "tests", "scripts", "lib/plugpoints/src"]
-extend-exclude = ["third_party", "build", "dist", "dev-data"]
+extend-exclude = ["third_party", "build", "dist", "dev-data", ".claude/skills"]  # .claude/skills: copies of tools made elsewhere (depbook)
 
 [tool.ruff.format]  # Black's style, once over everything (Q185); the specs' code examples are prose, left as written
 exclude = ["*.md"]

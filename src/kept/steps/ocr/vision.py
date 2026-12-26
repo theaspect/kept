@@ -287,7 +287,7 @@ from kept.core import config  # noqa: E402
 
 log = logging.getLogger("kept.vision")
 
-# key -> (title, model file, projector file), in third_party/models (ALLOWLIST.md, Q72)
+# key -> (title, model file, projector file), in third_party/models (depbook, Q72)
 MODELS = {
     "vision-4b": ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
     "vision-0.8b": ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),

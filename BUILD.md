@@ -3,7 +3,8 @@
 How to build kept from this repository into the Windows app (`dist\kept-<version>-<commit>-win64.zip`, installed to
 `%LOCALAPPDATA%\Programs\kept`), what it is made of, what is downloaded and what is cached. Releases and data
 upgrades: [70-RELEASES](.claude/specs/20-technical/70-RELEASES.md). Every third-party piece below is pinned and has a
-trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md): fetch nothing that is not listed there as approved.
+trust analysis in depbook ([.depbook/](.depbook/), `python .claude/skills/depbook/depbook.py list`): fetch nothing
+it does not list as approved.
 
 ## In short
 
@@ -128,10 +129,10 @@ once per new machine `python -m kept.hello_key selftest` from `src\` (two finger
 
 ## Moving a pin
 
-A new version of a submodule is a new approval first (ALLOWLIST.md: trust analysis, age, OSV). Then
+A new version of a submodule is a new approval first (depbook: `check`, the trust analysis, the user's yes). Then
 `git -C third_party/<name> fetch --depth 1 origin tag <tag>` and `git -C third_party/<name> checkout <tag>`, record
-the commit in ALLOWLIST.md, and commit the new pointer: the diff shows the old and new commit. A test fails while the
-repository pins a commit that ALLOWLIST.md does not name. Check the new version's CMake for build-time downloads.
+the commit in its depbook entry, and commit the new pointer: the diff shows the old and new commit. A test fails while the
+repository pins a commit no approved depbook entry names. Check the new version's CMake for build-time downloads.
 
 ## Versions and releases
 
@@ -178,6 +179,6 @@ compares with a zip built here and lists the files that differ.
 - **"is at ..., not the pinned ...":** a checkout in `third_party\` is at another commit; move it away (or check
   out the pin) and run again. Nothing in `third_party\` is ever overwritten.
 - **Build-time downloads:** a C++ project's CMake may download on its own. llama.cpp did (a prebuilt chat UI from
-  Hugging Face, stopped with `-DLLAMA_USE_PREBUILT_UI=OFF`, ALLOWLIST); check a new pin's CMake for `file(DOWNLOAD`
+  Hugging Face, stopped with `-DLLAMA_USE_PREBUILT_UI=OFF`, depbook); check a new pin's CMake for `file(DOWNLOAD`
   and `FetchContent` before building it.
 - **A `.dirty` build:** commit or stash first; a release is built from a clean tree.

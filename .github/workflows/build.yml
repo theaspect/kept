@@ -2,7 +2,7 @@
 # the pinned sources, with the cache keeping what takes long (TDLib, vcpkg's packages, the GPU parts). The app zip is
 # kept as the run's artifact; a pushed tag vX.Y.Z also publishes it as that release (D178: the tag is the user's
 # word, pushed by scripts/publish.py --publish).
-# Every action is pinned by commit, approved in .claude/ALLOWLIST.md (Q182); nothing here holds a secret.
+# Every action is pinned by commit, approved in depbook, .depbook/ (Q182); nothing here holds a secret.
 name: build
 
 on:

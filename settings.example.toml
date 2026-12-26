@@ -48,7 +48,7 @@ web_min_delay_seconds = 3.0
 # "x": X's own captions (uploaded or automatic) of a linked x.com post's video, read from X's video server
 #      (video.twimg.com) once per post; X learns which videos are archived. Only for posts with a video.
 # "whisper": speech-to-text on each stored video without captions, on this PC: whisper.cpp's command-line tool
-#      (scripts\build-whisper.cmd) with the model in the models folder (ALLOWLIST.md), CPU only.
+#      (scripts\build-whisper.cmd) with the model in the models folder (depbook), CPU only.
 # "fxembed": X's captions as FxEmbed lists them (FxEmbed#2858): only their text is read from X, two requests
 #      fewer per video; when FxEmbed could not read them, the next source is tried.
 sources = ["fxembed", "x", "whisper"]

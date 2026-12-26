@@ -847,7 +847,7 @@ about 400 words), all pointing back to a message; a local model first (Qwen3-Emb
 llama.cpp; modes `load` in the viewer by default, `cli`, `server`), OpenRouter later; vec1 inline in the archive
 by default or in a separate attached file, no Python fallback; one search box fusing FTS5 and vector ranks, each hit
 labelled; "Similar messages"; indexing as the last step of a sync and as `tg-sync embed`. Dependencies proposed in
-ALLOWLIST.md (llama.cpp `b12870`, the model by SHA-256, SQLite's own vec1 0.8 from the 3.54.1 source instead of
+depbook (llama.cpp `b12870`, the model by SHA-256, SQLite's own vec1 0.8 from the 3.54.1 source instead of
 sqlite-vec, Q55), awaiting the user's yes.
 
 ### Models: describe images, read their text, transcribe videos (researched 2026-12-14)

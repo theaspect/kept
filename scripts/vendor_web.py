@@ -1,11 +1,11 @@
-"""Vendor the frontend's libraries (Q74, ALLOWLIST.md: Lit, Web Awesome) into src/kept/viewer/web/vendor/.
+"""Vendor the frontend's libraries (Q74, depbook: Lit, Web Awesome) into src/kept/viewer/web/vendor/.
 
     python scripts\\vendor_web.py
 
 Each npm tarball is checked against the integrity pinned HERE (not the registry's word at fetch time) before it is
 opened; it is unpacked with tarfile's "data" filter (nothing outside the target, no links or devices); only the
 browser files are kept; and every kept file's SHA-256 goes to vendor/MANIFEST.json, which a test checks. To upgrade:
-a new version needs its own yes in ALLOWLIST.md, then its version and integrity here.
+a new version needs its own yes in depbook, then its version and integrity here.
 """
 
 import base64

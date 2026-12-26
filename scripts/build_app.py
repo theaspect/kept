@@ -5,7 +5,7 @@
     python scripts/build_app.py --install    also install it to %LOCALAPPDATA%\\Programs\\kept, with a Start-menu
                                              shortcut (the program only: the data folder is never touched)
 
-The app: python/ (python.org's embeddable Python, ALLOWLIST: checked by SHA-256 and its Authenticode signature),
+The app: python/ (python.org's embeddable Python, depbook: checked by SHA-256 and its Authenticode signature),
 app/kept.zip (the program: its code compiled, with its source, and its web files; D125), bin/ (tdjson.dll and the
 other native pieces, llama.cpp's tools in bin/llama/), kept.exe (double-click: serve and its tray icon) and kept.com
 (`kept <command>` in a terminal). No models (D074: the app downloads them).
@@ -33,7 +33,7 @@ from kept.viewer import icon
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
-PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"  # ALLOWLIST, Q82
+PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"  # depbook, Q82
 PYTHON_PTH = "python314._pth"
 SIGNER = "Python Software Foundation"
 

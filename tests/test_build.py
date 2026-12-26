@@ -74,8 +74,8 @@ class SemverTest(unittest.TestCase):
 
 
 class SubmoduleTest(unittest.TestCase):
-    def test_each_submodule_is_pinned_where_allowlist_approved_it(self):
-        """A submodule's commit moves only with its approval (Q86): the repository's pin is the one ALLOWLIST names."""
+    def test_each_submodule_is_pinned_where_depbook_approved_it(self):
+        """A submodule's commit moves only with its approval (Q86): the repository's pin is one depbook approved."""
         import subprocess
 
         root = Path(__file__).resolve().parents[1]
@@ -93,9 +93,11 @@ class SubmoduleTest(unittest.TestCase):
         self.assertEqual(
             sorted(pins), ["third_party/llama.cpp", "third_party/td", "third_party/vcpkg", "third_party/whisper.cpp"]
         )
-        approved = (root / ".claude" / "ALLOWLIST.md").read_text(encoding="utf-8")
+        from approvals import approved_text
+
+        approved = approved_text()
         for path, commit in pins.items():
-            self.assertIn(commit[:8], approved, f"{path} at {commit[:8]}: not the commit ALLOWLIST.md approved")
+            self.assertIn(commit[:8], approved, f"{path} at {commit[:8]}: not a commit depbook approved")
 
 
 class TransitionalTest(unittest.TestCase):

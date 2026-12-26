@@ -37,7 +37,7 @@ class Server(BaseHTTPRequestHandler):
         pass
 
 
-# Where models come from (ALLOWLIST.md): Hugging Face, the OpenCV zoo by commit, ONNX Runtime's own release (Q163)
+# Where models come from (depbook, .depbook/): Hugging Face, the OpenCV zoo by commit, ONNX Runtime's own release (Q163)
 APPROVED_HOSTS = (
     "https://huggingface.co/",
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/",
@@ -169,10 +169,12 @@ class ModelsTest(unittest.TestCase):
                     self.assertGreater(f.size, 100_000, f.name)
                     if f.member:  # a file inside a zip: the zip pinned too
                         self.assertRegex(f.zip_sha256, r"^[0-9a-f]{64}$", f.name)
-            approved = (Path(__file__).resolve().parents[1] / ".claude" / "ALLOWLIST.md").read_text(encoding="utf-8")
+            from approvals import approved_text
+
+            approved = approved_text()
             for model in models.MODELS.values():
                 for f in model.files:
-                    self.assertIn(f.sha256, approved, f"{f.name}: not the hash ALLOWLIST.md approved")
+                    self.assertIn(f.sha256, approved, f"{f.name}: not a hash depbook approved")
                     if f.member:
                         self.assertIn(f.zip_sha256, approved, f"{f.name}: its zip's hash is not the approved one")
         finally:

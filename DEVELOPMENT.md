@@ -339,7 +339,7 @@ stateDiagram-v2
   (D166); `--analyze` compares with and without SQLite's statistics, rounds in turn, and lists the query plans that
   changed. The copy is deleted after; the data folder is only read.
 - Lint and coverage (D174): development tools only, pinned by hash in `requirements-dev.txt` (approved in
-  `.claude/ALLOWLIST.md`): `python -m venv .venv`, then
+  depbook, `.depbook/`): `python -m venv .venv`, then
   `.venv\Scripts\python -m pip install --require-hashes --no-deps -r requirements-dev.txt`. `.venv\Scripts\ruff check`
   and `.venv\Scripts\ruff format --check` must pass (pyproject.toml says which rules; CI runs both; `ruff format`
   before a commit, D179); `.venv\Scripts\python -m coverage run -m unittest

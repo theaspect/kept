@@ -7,7 +7,7 @@ message without captions, read once per model (`media_speech`, by sha256: a vide
 Telegram refused (no Premium) or is not listed.
 
 The sound goes to temporary 16 kHz mono WAVs through Windows' Media Foundation (build/bin/win_audio.dll); whisper.cpp's
-command-line tool (v1.9.6, ALLOWLIST.md: never the server) hears a **batch** of them in one run, so the model loads
+command-line tool (v1.9.6, approved in depbook: never the server) hears a **batch** of them in one run, so the model loads
 once per batch, not per video (10-15 s each on the CPU); the WAVs are deleted. Backend: "vulkan" (the GPU through its
 own driver, build/bin/whisper-cli-vulkan.exe) or "cpu" (build/bin/whisper-cli.exe); a missing Vulkan build falls back
 to the CPU one. The text joins the message's search and shows under it.
@@ -75,7 +75,7 @@ class WhisperEngine:
         helper = config.BIN_DIR / "win_audio.dll"
         for path, how in (
             (cli, "scripts\\build-whisper.cmd"),
-            (model, "the model in ALLOWLIST.md"),
+            (model, "the model kept downloads on the Data folder page"),
             (helper, "scripts\\build-win-audio.cmd"),
         ):
             if not path.exists():
@@ -710,7 +710,7 @@ DECLARES = {
         label="Model file",
         kind="text",
         advanced=True,
-        help="From the project folder (ALLOWLIST.md lists the approved one).",
+        help="From the project folder (the approved one, by its SHA-256).",
         applies="sync",
     ),
     "transcripts.whisper_cli": dict(

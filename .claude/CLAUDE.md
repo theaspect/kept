@@ -56,10 +56,10 @@ history in modest batches, and sync incrementally from a saved position per chat
 ## Dependencies
 
 Every dependency, tool or download needs the user's yes first, with a trust analysis (global CLAUDE.md §New
-dependencies). Approved ranges: [ALLOWLIST.md](ALLOWLIST.md); a new yes is recorded there and in
-`~/.claude/ALLOWLIST.md`. *Proposed* entries are not approved: do not fetch or build them. The Python side stays on
-the standard library. **depbook** (skill `depbook`, `.depbook/`, group `personal`) holds each package's facts and
-decisions too: `check` a version before proposing it (age, approval, advisories from OSV and the project's feed).
+dependencies). **depbook** (skill `depbook`, `.depbook/`, group `personal`) holds each package's facts and this
+project's decisions, in place of ALLOWLIST.md (Q228): `check` a version before proposing it (approval, age,
+advisories); a new yes is `approve`d there and recorded in `~/.claude/ALLOWLIST.md` too. A *proposed* or *rejected*
+package is not approved: do not fetch or build it. The Python side stays on the standard library.
 
 ## Version Control
 
@@ -71,7 +71,7 @@ decisions too: `check` a version before proposing it (age, approval, advisories 
   (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d376bb6` carry the
   global one; rewriting them changes history and needs the user's yes.
 - **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, nothing under `third_party/` but the four submodule
-  pointers (their commits as ALLOWLIST approved), no `.env`,
+  pointers (their commits as depbook approved), no `.env`,
   logs, or anything holding keys or message content.
 - **The privacy hooks** (`scripts/hooks`, D191; install once per clone: `sh scripts/hooks/install`) check the
   staged lines and the message against the archive's names, links and messages. A hit is a leak until judged:

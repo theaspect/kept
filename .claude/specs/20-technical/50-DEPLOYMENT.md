@@ -52,7 +52,7 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 | Video and audio decoding | Media Foundation (`win_audio.dll`) | needs a choice: ffmpeg (a dependency) |
 
 - **Docker image:** a multi-stage build (build TDLib, whisper.cpp, llama.cpp and vec1 from the pinned sources of
-  ALLOWLIST.md; copy them and the Python program into a slim image). Volumes: the archive (`output/`), TDLib's data,
+  depbook; copy them and the Python program into a slim image). Volumes: the archive (`output/`), TDLib's data,
   the vault, the models. One port: the viewer.
 - **Windows: the kept app (D074), the first distribution.** See below.
 - **To do, in this order:** the Docker image (above); a Python package (`pip install`, the native pieces fetched or
@@ -63,7 +63,7 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 **The program** (replaced whole on upgrade), `%LOCALAPPDATA%\Programs\kept\`:
 
 ```
-python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app\kept.zip
+python\        python.org's embeddable Python 3.14.11 (depbook), its ._pth pointing at ..\app\kept.zip
 app\kept.zip   the program (D125): its code compiled for that Python, with the source, and the viewer's files
 bin\           tdjson.dll and its DLLs, hello_key, win_ocr, win_audio, vec1, whisper-cli, llama.cpp's tools
 kept.com       the command: `kept sync`, `kept serve`... in a terminal
@@ -97,7 +97,7 @@ rebuildable\     kept makes these again on its own: safe to delete
   logs\
   before-upgrade\          the archive copied before each migration (the last three)
 downloadable\    fetched again when needed
-  models\                  Whisper, the embedding and vision models (by SHA-256, from ALLOWLIST)
+  models\                  Whisper, the embedding and vision models (by SHA-256, from depbook)
 test\            the same layout for Telegram's test servers (--test)
 ```
 

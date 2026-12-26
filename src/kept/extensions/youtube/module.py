@@ -1,6 +1,6 @@
 """YouTube videos as a module of its own (D202): its settings ([youtube], off until the user turns it on: it fetches
 from YouTube, possibly with the user's own cookies), its step (videos the archive links to, downloaded with yt-dlp),
-its downloads (yt-dlp, Deno, FFmpeg: ALLOWLIST.md, each pinned by SHA-256), its pace and its card part."""
+its downloads (yt-dlp, Deno, FFmpeg: depbook, each pinned by SHA-256), its pace and its card part."""
 
 import logging
 from dataclasses import dataclass

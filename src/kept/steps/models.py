@@ -1,5 +1,5 @@
 """The models kept can use (D074: never packed with the app; downloaded on demand into the data folder's
-downloadable/models/, ALLOWLIST.md: each approved and pinned by SHA-256).
+downloadable/models/, depbook: each approved and pinned by SHA-256).
 
 Each module declares its own models (its manifest's `models`, lean core item 15: D154): the files, pinned, and
 which of its settings need them; this file gathers them (`MODELS`) and keeps the machinery alone.

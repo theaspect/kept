@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q228 | 2026-12-26 | ALLOWLIST.md's 29 approved items into depbook (just installed): (a) each with its facts and approved range, marked as the earlier yes with its date, ALLOWLIST.md pointing to depbook; (b) only new ones from now on | "228 yes" | D219 |
 | Q227 | 2026-12-26 | plugpoints' repo layout: (a) the package at the repo's top, kept unchanged; (b) the usual src/ layout, as PyPI expects, kept finding it at a new place | "let's target pypi publishing" | D218: (b), at lib/plugpoints/src/plugpoints |
 | Q226 | 2026-12-26 | Its repo: theaspect/plugpoints, Apache-2.0 like kept; public or private? | "go apache 2.0 wtith proper readme and build script" (and PyPI the target: public) | D218 |
 | Q225 | 2026-12-26 | plugpoints in its own repo now, inside kept for easy changes: (a) git subtree (ordinary files in kept, pushed and pulled with git subtree); (b) a submodule (two commits per change, the build's git archive skips it) | "a" | D218: lib/plugpoints, a git subtree of theaspect/plugpoints |

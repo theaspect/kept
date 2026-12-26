@@ -1,5 +1,5 @@
 @echo off
-rem Builds llama.cpp from third_party\llama.cpp (tag b12870, ALLOWLIST.md, D053) for search by meaning:
+rem Builds llama.cpp from third_party\llama.cpp (tag b12870, depbook, D053) for search by meaning:
 rem   llama.dll and the ggml DLLs  (mode "load": loaded into the viewer through ctypes)
 rem   llama-embedding.exe          (mode "cli")
 rem   llama-server.exe             (mode "server": started by us on 127.0.0.1 only)
@@ -13,7 +13,7 @@ pushd "%ROOT%" || exit /b 1
 
 call "%~dp0vsdev.cmd" || exit /b 1
 
-if not exist third_party\llama.cpp\CMakeLists.txt (echo third_party\llama.cpp missing: see ALLOWLIST.md & exit /b 1)
+if not exist third_party\llama.cpp\CMakeLists.txt (echo third_party\llama.cpp missing: see depbook, .depbook/ & exit /b 1)
 set "VK=%ROOT%\third_party\vcpkg\installed\x64-windows"
 if not exist "%VK%\lib\vulkan-1.lib" (echo Vulkan build pieces missing: run scripts\build-whisper.cmd vulkan first & exit /b 1)
 

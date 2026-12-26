@@ -168,7 +168,7 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
   [30-TODO](.claude/specs/10-product/30-TODO.md).
 - Dependencies: the Python side uses the standard library only. Every third-party piece (TDLib, OpenSSL, zlib,
   whisper.cpp, llama.cpp, Lit, Web Awesome, the models...) is pinned and has a trust analysis in
-  [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md). Nothing new is added without one.
+  depbook ([.depbook/](.depbook/)). Nothing new is added without one.
 
 ## Built with
 
@@ -186,7 +186,7 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
 | [Lit](https://lit.dev/) and [Web Awesome](https://github.com/shoelace-style/webawesome) | the viewer's pages, served as they are (no build step) |
 | [FxEmbed](https://github.com/FxEmbed/FxEmbed) | threads, captions and translations of linked x.com posts (can be turned off) |
 
-Every one is pinned to an exact version or commit, with its trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md).
+Every one is pinned to an exact version or commit, with its trust analysis in depbook ([.depbook/](.depbook/)).
 
 ## License
 

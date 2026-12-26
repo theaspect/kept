@@ -11,7 +11,7 @@ take it like any other video.
 It is off until you turn it on: it fetches from YouTube, possibly signed in as you.
 
 1. **Settings > Data and models:** download **YouTube** (230 MB: yt-dlp, Deno and FFmpeg, each checked against its
-   pinned SHA-256; see ALLOWLIST.md).
+   pinned SHA-256; see depbook, .depbook/).
 2. **Settings > YouTube videos:** switch on *Download linked YouTube videos*.
 
 The background run then fetches one video at a time, 30 seconds apart.

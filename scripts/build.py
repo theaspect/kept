@@ -5,7 +5,7 @@
     python scripts/build.py --force tdlib llama    build those parts again even if built
     python scripts/build.py --list       what each part is, and whether it is built
 
-**Fetching:** every source is approved and pinned in .claude/ALLOWLIST.md. TDLib, vcpkg, whisper.cpp and llama.cpp are
+**Fetching:** every source is approved and pinned in depbook (.depbook/). TDLib, vcpkg, whisper.cpp and llama.cpp are
 git submodules (Q86): the repository records their commits, and a missing one is fetched with
 `git submodule update --init --depth 1`; a checkout at another commit stops the build. The rest are files, each
 checked by SHA-256 (vcpkg.exe also by its Microsoft signature); anything else stops the build. A source already there
@@ -53,7 +53,7 @@ class Stop(Exception):
     """The build cannot go on safely: what is wrong, and what to do. Nothing of the user's was changed."""
 
 
-# ---------------------------------------------------------------- sources (ALLOWLIST.md: approved, pinned)
+# ---------------------------------------------------------------- sources (depbook: approved, pinned)
 
 
 @dataclass(frozen=True)

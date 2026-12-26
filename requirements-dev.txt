@@ -1,5 +1,5 @@
 # Development tools only (D174): never in the app, which stays on the standard library (D003). Each approved with
-# its trust analysis in .claude/ALLOWLIST.md (Q182, Q187) and pinned by the hash of its Windows wheel, so pip installs
+# its trust analysis in depbook, .depbook/ (Q182, Q187) and pinned by the hash of its Windows wheel, so pip installs
 # that file or nothing:
 #     python -m venv .venv
 #     .venv\Scripts\python -m pip install --require-hashes --no-deps -r requirements-dev.txt

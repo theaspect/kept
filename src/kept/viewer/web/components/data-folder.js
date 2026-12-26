@@ -166,7 +166,7 @@ class KeptDataFolder extends LitElement {
         <div class="row"><wa-button size="s" appearance="outlined" @click=${() => this.startJob('models-check')}
           title="hash every downloaded model file against its pinned SHA-256 (kept models check)">Check the
           files</wa-button></div>
-        <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download
+        <p>Downloaded at the approved versions, each checked by its SHA-256; a partial download
           resumes.</p>` : html`<p>Reading the data folder…</p>`}
     </section>`;
   }
