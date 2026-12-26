@@ -5,6 +5,7 @@ status = "approved"
 date = 2026-12-26
 [accepted]
 "GHSA-j8rj-fmpv-wcxw" = { reason = "GGML_RPC stays off: the RPC backend is never built" }
+"GHSA-96jg-mvhq-q7q7" = { reason = "not affected: fixed in b7824, we use b12870; depbook can't compare b-number tags (Q229)" }
 +++
 Embeddings for search by meaning (D053), and pictures read by the vision models: `llama.dll` through `ctypes`,
 `llama-embedding`, `llama-server` (started with `--no-webui`), `llama-mtmd-cli`; one pinned build for all.

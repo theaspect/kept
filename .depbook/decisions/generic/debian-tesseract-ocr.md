@@ -3,6 +3,8 @@ versions = ["5.5.0-1+b1"]
 scope = "build"
 status = "approved"
 date = 2026-12-26
+[early]
+"5.5.0-1+b1" = "no registry gives its date; looked up: upstream 5.5.0 released 2024-11-10, well past 14 days (Q229)"
 +++
 OCR for the Linux image (Q69) in place of Windows' own, called as a command (`tesseract <image> - -l rus+eng tsv`).
 Research only so far: nothing downloaded or run.

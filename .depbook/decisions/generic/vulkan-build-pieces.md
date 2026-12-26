@@ -5,6 +5,8 @@ status = "approved"
 date = 2026-12-26
 [accepted]
 "OSV-2026-1137" = { reason = "glslc compiles only whisper.cpp's and llama.cpp's own shaders, once, at build time" }
+[early]
+"1.4.363.0" = "no registry gives its date; looked up: the 1.4.363.0 tags dated 2026-09-18, well past 14 days (Q229)"
 +++
 whisper.cpp's and llama.cpp's Vulkan backends (`GGML_VULKAN`), so they run on the RTX 3050 Ti through Vulkan,
 without NVIDIA's CUDA toolkit. Built by the pinned vcpkg (commit `d7174ea7`), installed only under

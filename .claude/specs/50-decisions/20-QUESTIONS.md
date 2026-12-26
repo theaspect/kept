@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q231 | 2026-12-26 | The user's own matter, outside this repository | "q231 do" | done there; nothing changed here |
+| Q230 | 2026-12-26 | Eleven changes to the project: 1 --version; 2 exit codes a difference; 3 tests by name a difference; 4 Windows-only CI a difference; 5 permissions {}; 6 depbook in CI and weekly; 7 --only-binary; 8 when to try the real thing; 9 no private path in CLAUDE.md; 10 CLAUDE.md in sections (Layout, Commands, Rules, Dependencies, Releases); 11 the depbook copy changed in its own repo | "q230 do" | all eleven done |
+| Q229 | 2026-12-26 | depbook 0.2.0's findings: 1 accept Deno's GHSA-4c96 (no upper bound in the repo's advisory); 2 accept llama.cpp's GHSA-96jg (fixed in b7824); 3 accept Lit's publisher warnings (trusted publishing) until 2027-06-26; 4 early for the 13 generic versions with no registry date; 5 repos add depbook and gda; 6 depbook improvements | "229 do 1-5, i copied 6 myself" | 1-5 recorded in depbook; 6 taken by the user to depbook |
 | Q228 | 2026-12-26 | ALLOWLIST.md's 29 approved items into depbook (just installed): (a) each with its facts and approved range, marked as the earlier yes with its date, ALLOWLIST.md pointing to depbook; (b) only new ones from now on | "228 yes" | D219 |
 | Q227 | 2026-12-26 | plugpoints' repo layout: (a) the package at the repo's top, kept unchanged; (b) the usual src/ layout, as PyPI expects, kept finding it at a new place | "let's target pypi publishing" | D218: (b), at lib/plugpoints/src/plugpoints |
 | Q226 | 2026-12-26 | Its repo: theaspect/plugpoints, Apache-2.0 like kept; public or private? | "go apache 2.0 wtith proper readme and build script" (and PyPI the target: public) | D218 |
