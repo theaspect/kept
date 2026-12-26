@@ -167,6 +167,28 @@ code points it starts at 26: the emoji is one code point but two UTF-16 units. C
 content; when either changes on re-read or update, store the new state as a new version. Edits made while the tool
 was off are caught only by re-reading.
 
+## Editing: which messages can be edited (checked 2026-12-26 in TDLib's source at v1.8.71, third_party/td)
+
+`MessagesManager::can_edit_message` (MessagesManager.cpp) decides; TDLib reports it per message as
+`messageProperties.can_be_edited` (`getMessageProperties`).
+
+- Never: a forward, a message not sent yet, one sent through another user's inline bot, one with a reply keyboard
+  (not an inline one), a paid suggested post, a secret chat's.
+- Saved Messages: any time (no time limit in your own chat).
+- A private chat or a basic group: only your own messages, within the time limit.
+- A supergroup: only your own; no time limit if you may pin messages there (`can_pin_messages`: an admin's right, or
+  the members' default `chat.permissions`), else the time limit.
+- A channel: with the right to edit messages, any post, also another admin's, with no time limit; with only the right
+  to post, your own posts within the time limit.
+- The time limit: the option `edit_time_limit`, from the server's config (ConfigManager.cpp); TDLib's default when it
+  has none is 2 days (172,800 s), counted from the message's date (5 minutes more while an edit is under way).
+- Kinds with something to edit (`is_editable_message_content`, MessageContentType.cpp): text, animation, audio,
+  document, game, paid media, photo, rich text, to-do list, video, voice note, widget. A live location and an open poll
+  have their own "edits" (stop, close); a sticker, video note, contact, location, dice, story and every service
+  message cannot be edited.
+- Unverified: the server's `edit_time_limit` on this account (TDLib's default is assumed, D228); whether `is_outgoing`
+  is set on posts you made in a channel you run (assumed, as the archive marks them).
+
 ## API Terms of Service (core.telegram.org/api/terms, read 2026-12-14)
 
 - §2.3: "the title of your app must not include the word 'Telegram'", except when preceded by "Unofficial".

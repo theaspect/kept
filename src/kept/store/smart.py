@@ -7,7 +7,8 @@
 - `tag:<name>`: messages carrying one of your own tags (added in the viewer).
 - Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
   the message or its previews), `site:twitter|x|youtube|yt`,
-  `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
+  `is:edited|deleted|failed|pending|broken|direct|forwarded`, `is:mine|editable` (yours; yours Telegram would let you
+  edit, D228), `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `source:telegram|x` (whose archive the chat is in, D227), `after:<date>`,
   `before:<date>`: a date YYYY-MM-DD, or a relative time
   as in Grafana, `now` and the minus optional: `after:1M` (= now-1M), `after:7d/d`, last month `after:1M/M
@@ -22,6 +23,7 @@
 import logging
 import re
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -94,6 +96,7 @@ class Query:
     sources: list[tuple[str, bool]] = field(default_factory=list)  # from: name or id
     chats: list[tuple[str, bool]] = field(default_factory=list)  # in: name or id
     origins: list[tuple[str, bool]] = field(default_factory=list)  # source: telegram, x (the module's name)
+    own: list[tuple[str, bool]] = field(default_factory=list)  # is:mine, is:editable (D228)
     hosts: list[tuple[str, bool]] = field(default_factory=list)  # site: any other site, part of its host name
     types: list[tuple[str, bool]] = field(default_factory=list)  # type: a file's extension ("pdf")
     seen: list[tuple[str, bool]] = field(default_factory=list)  # seen: where the words are (an index column)
@@ -109,6 +112,7 @@ class Query:
             or self.sources
             or self.chats
             or self.origins
+            or self.own
             or self.hosts
             or self.types
             or self.after
@@ -139,6 +143,8 @@ def parse(text: str) -> Query:
         low = value.lower()
         if kind == "is" and low == "forwarded":
             q.tags.append(("direct", not excluded))
+        elif kind == "is" and low in ("mine", "editable"):  # yours; yours Telegram still lets you edit (D228)
+            q.own.append((low, excluded))
         elif (kind, low) in TAG_TERMS:
             q.tags.append((TAG_TERMS[(kind, low)], excluded))
         elif kind == "tag" and tags.normalize(value):
@@ -506,6 +512,32 @@ def _source_sql(name: str) -> tuple[str, list[Any]]:
     return "(" + " AND ".join(["m.chat_id NOT BETWEEN ? AND ?"] * len(others)) + ")", [n for b in others for n in b]
 
 
+# TDLib's can_edit_message (v1.8.71, MessagesManager.cpp; 10-TELEGRAM-API §Editing): the kinds of message it edits, and
+# its default edit_time_limit (the server's config may set another; Telegram asks again before each edit)
+EDITABLE_KINDS = ("text", "animatedemoji", "photo", "video", "animation", "document", "audio", "voice", "paidmedia")
+EDITABLE_KINDS += ("game", "richmessage", "todolist")
+EDIT_TIME_LIMIT = 2 * 86400
+
+
+def _own_sql(name: str) -> tuple[str, list[Any]]:
+    """is:mine: sent from your account (forwards and X archives' own posts too). is:editable: what Telegram would let
+    you edit, as far as the archive knows (D228): yours, not a forward, a kind with text or a caption, and in Saved
+    Messages, a channel (as its admin: kept does not store your rights there), a supergroup whose members may pin, or
+    else sent within the edit time limit."""
+    if name == "mine":
+        return "m.is_outgoing = 1", []
+    marks = ", ".join("?" * len(EDITABLE_KINDS))
+    # correlated EXISTS, by each table's key: `-is:editable` over IN lists ran for minutes (NOT of an OR of IN lists);
+    # this way 0.7 s either way over every message of the archive (2026-12-26)
+    return (
+        "(m.is_outgoing = 1 AND EXISTS (SELECT 1 FROM message_facts f WHERE f.chat_id = m.chat_id AND f.message_id = "
+        f"m.message_id AND coalesce(f.forwarded, 0) = 0 AND f.kind IN ({marks})) AND EXISTS (SELECT 1 FROM chats c "
+        "WHERE c.chat_id = m.chat_id AND (c.kind IN ('saved', 'channel') OR (c.kind = 'supergroup' AND "
+        "json_extract(c.raw, '$.permissions.can_pin_messages') = 1) OR (c.kind IN ('private', 'group', 'supergroup') "
+        "AND m.date >= ?))))"
+    ), [*EDITABLE_KINDS, int(time.time()) - EDIT_TIME_LIMIT]
+
+
 def conditions(q: Query) -> tuple[str, list[Any]]:
     """SQL conditions on `m` (messages) for every filter of the query (not the words), and their parameters."""
     sql, args = "", []
@@ -521,6 +553,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
             f"message_facts WHERE forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?)))"
         )
         args += [*sender_args, *chat_args, *user_args, f"%{name}%"]
+    for name, excluded in q.own:
+        cond, cond_args = _own_sql(name)
+        sql += f" AND {'NOT ' if excluded else ''}{cond}"
+        args += cond_args
     for name, excluded in q.origins:  # source: by the chat's id: each other source's band (D115, D227)
         cond, cond_args = _source_sql(name)
         sql += f" AND {'NOT ' if excluded else ''}{cond}"

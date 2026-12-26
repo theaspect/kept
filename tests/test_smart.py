@@ -85,6 +85,42 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(pick("source:x"), [-800])
             self.assertEqual(pick("-source:telegram"), [-800])
 
+    def test_mine_and_editable_as_tdlib_decides(self):  # D228: TDLib's can_edit_message, as far as the archive knows
+        import json
+        import sqlite3
+        import time
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE messages (chat_id, message_id, date, is_outgoing)")
+        db.execute("CREATE TABLE message_facts (chat_id, message_id, kind, forwarded)")
+        db.execute("CREATE TABLE chats (chat_id, kind, raw)")
+        pin = json.dumps({"permissions": {"can_pin_messages": True}})
+        db.executemany("INSERT INTO chats VALUES (?, ?, ?)", [(1, "saved", "{}"), (2, "private", "{}"),
+            (3, "channel", "{}"), (4, "supergroup", "{}"), (5, "supergroup", pin), (6, "x-posts", "{}")])  # fmt: skip
+        old, new = int(time.time()) - 30 * 86400, int(time.time()) - 3600
+        rows = [  # chat, message, date, yours, kind, forwarded
+            (1, 1, old, 1, "text", 0),  # Saved Messages: any time
+            (1, 2, old, 1, "text", 1),  # a forward: never
+            (1, 3, old, 1, "sticker", 0),  # nothing to edit
+            (2, 4, old, 1, "text", 0),  # a private chat: too old
+            (2, 5, new, 1, "photo", 0),  # within two days
+            (2, 6, new, 0, "text", 0),  # theirs
+            (3, 7, old, 1, "video", 0),  # your channel's post: any time
+            (4, 8, old, 1, "text", 0),  # a supergroup where you may not pin: too old
+            (5, 9, old, 1, "text", 0),  # members may pin: any time
+            (6, 10, new, 1, "text", 0),  # an X archive's post: yours, not Telegram's
+        ]
+        db.executemany("INSERT INTO messages VALUES (?, ?, ?, ?)", [r[:4] for r in rows])
+        db.executemany("INSERT INTO message_facts VALUES (?, ?, ?, ?)", [(r[0], r[1], r[4], r[5]) for r in rows])
+
+        def pick(text):
+            sql, args = smart.conditions(smart.parse(text))
+            return [r[0] for r in db.execute(f"SELECT message_id FROM messages m WHERE 1{sql} ORDER BY 1", args)]
+
+        self.assertEqual(pick("is:editable"), [1, 5, 7, 9])
+        self.assertEqual(pick("is:mine"), [1, 2, 3, 4, 5, 7, 8, 9, 10])
+        self.assertEqual(pick("is:mine -is:editable"), [2, 3, 4, 8, 10])
+
     def test_hashtags_are_filters(self):
         q = smart.parse("#Утро -#tea beans")
         self.assertEqual(q.tags, [("hashtag:утро", False), ("hashtag:tea", True)])

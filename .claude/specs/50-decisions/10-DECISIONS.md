@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D228 — Search's is:mine and is:editable (2026-12-26)
+
+The user wants "only items that editable by me", to find the x.com links to replace with fixupx.com (Q244 to Q247).
+`is:mine`: sent from your account (`messages.is_outgoing`; forwards and an X archive's own posts too). `is:editable`
+follows TDLib's `can_edit_message` (10-TELEGRAM-API §Editing) as far as the archive knows: yours, not a forward
+(`message_facts.forwarded`), a kind with text or a caption (`message_facts.kind`), in a Telegram chat, and in Saved
+Messages, a channel, or a supergroup whose members may pin (`chats.raw` permissions) at any time, else within TDLib's
+default edit time limit of 2 days from its date. What the archive cannot know, it assumes: that you may edit your
+channels' posts (it does not store your admin rights) and the server's limit; the edit itself asks Telegram again.
+Correlated EXISTS by each table's key: an IN-list form took minutes for `-is:editable`; this one 0.7 s either way
+over the whole archive.
+*Why:* "is:" holds a message's state, and these are; the user agreed to is:editable (Q248) with is:mine beside it.
+Rejected: `from:me` (from: already means sender or a forward's origin), `can:edit` (a new kind of filter for one value),
+asking Telegram while searching (a request per message, slow, and only possible with the secret store unlocked).
+
 ## D227 — Search's source: filter, by the chat's source (2026-12-26)
 
 The user: "how to search only in telegram? source: ?", "i want filter to search only in telegram messages".

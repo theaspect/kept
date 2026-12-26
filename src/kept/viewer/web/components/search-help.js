@@ -21,6 +21,8 @@ const FILTERS = html`<table>
     <code>is:direct</code> <code>is:forwarded</code></td><td>state: deleted in Telegram, a download failed or waits, a link
     Telegram has no preview for, written in the chat or forwarded</td></tr>
   <tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>written by a chat or person, or forwarded from them (name or id)</td></tr>
+  <tr><td><code>is:mine</code> <code>is:editable</code></td><td>sent by you; sent by you and Telegram would still let you
+    edit it (not a forward; in Saved Messages or your channels any time, elsewhere for 2 days)</td></tr>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
   <tr><td><code>source:telegram</code> <code>source:x</code></td><td>only Telegram's chats, or only your X archives'</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>

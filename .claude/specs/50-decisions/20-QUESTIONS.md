@@ -4,6 +4,12 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q248 | 2026-12-26 | A filter for messages you can edit: `is:editable` (TDLib's rule as far as the archive knows), checked against TDLib first, with `is:mine` beside it? | "248 yes" | D228 |
+| Q247 | 2026-12-26 | Replacing a link marks each message "edited" for everyone in its chat, and changes its preview: fine? | "247 yes whatever" | — |
+| Q246 | 2026-12-26 | How: a kept command, a dry run first (per chat, before/after samples), then edits on the user's word, slow, logged, the old text kept in the archive's versions | "246 yes, definitely a dry run but a how we write a change is an open question" | open: how a change is written |
+| Q245 | 2026-12-26 | Which messages get the new link: all yours Telegram lets you edit, or only Saved Messages and your channels? | "245 all my editable" | — |
+| Q244 | 2026-12-26 | Which links: x.com, twitter.com, www. and mobile. too, all to fixupx.com? | "244 all" | — |
+| — | 2026-12-26 | "how to search only in telegram? source: ?", "i want filter to search only in telegram messages" | `source:telegram` | D227 |
 | — | 2026-12-26 | "after:2026-09-01 should allow relative ranges 1 months. take a reference in grafana queries" | Grafana's relative times in after:/before: | D226 |
 | Q243 | 2026-12-26 | depbook 0.3.0 names five accepts as not needed: drop them (llama.cpp's GHSA-96jg, -8947, -vgg9, -g4cc; Deno's GHSA-4c96), keep GHSA-j8rj and the RPC CVEs, limit vcpkg's GHSA-p322 to d7174ea (`--versions`), then commit and push | "234 do" (243 meant) | .depbook decisions |
 | Q242 | 2026-12-26 | Update depbook to 0.3.0 in kept and plugpoints (the depbook session's relay), then `advisories`, `--used`, `lint` | "242 do" | depbook 0.3.0 |

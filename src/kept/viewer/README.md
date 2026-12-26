@@ -130,6 +130,7 @@ search index by meaning, if it is built, and each hit says whether it matched by
 | `type:pdf` | a file's type or extension |
 | `site:twitter` `site:youtube` | links to the site, on any of its addresses and mirrors |
 | `is:edited` `is:deleted` `is:failed` `is:gone` `is:pending` `is:broken` `is:direct` `is:forwarded` | state |
+| `is:mine` `is:editable` | sent by you; sent by you and still editable in Telegram as far as the archive knows (not a forward, a kind with text or a caption; Saved Messages, your channels and supergroups where members may pin any time, elsewhere within 2 days) |
 | `seen:text` `seen:ocr` `seen:transcript` `seen:captions` | where the words were found: the message itself, text in its pictures, what is said in it, a linked post's captions |
 | `from:"someone"` `from:1111111` | forwarded from a chat or person, by name or id |
 | `in:"Saved Messages"` | only this chat |
