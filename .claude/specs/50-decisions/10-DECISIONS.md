@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D225 — The search index keeps its model loaded while it works (2026-12-26)
+
+The user saw a GPU monitor's sawtooth: the mend's index step, after the whole archive, embedded a sync's new texts 8
+to 11 at a time, each batch a new `llama-embedding` loading the 4B model onto the card (6 to 10 s, about a second of
+it embedding), every 15 to 18 s for hours: the card went from idle to 32 W and back each time. Q241 (a): in modes
+`load` and `server` the index runs its own llama-server (`LlamaServer(for_index=True)`) on its device, started at its
+first batch and stopped by `EmbeddingStep.close`, which the pipeline calls when the step gives the card to a waiting
+step, rests, or ends; no idle timer of its own. Mode `cli` still runs a process per batch. The same vectors (cosine
+0.99994 on 32 made-up passages of 1,500 characters), so the index stays one. Serve's queries keep their own CPU server
+(D177): the card is the index's while it holds the lease.
+*Why:* the model loads once a turn on the card, not once a batch. Rejected: gathering 32 texts or two minutes before
+a batch (each batch still reloads the model, and new texts wait); sharing serve's query server (it runs on the CPU,
+in another process than a job's run).
+
 ## D224 — A kept picture's bigger original, taken from a compared folder on the user's word (2026-12-26)
 
 Q212 (a) built as Q235 chose: a picture in a compared folder that is similar to one kept holds and has more pixels

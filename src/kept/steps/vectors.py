@@ -2,8 +2,9 @@
 
 What gets a vector (Q51, "everything possible"): each message's text (with its link preview), the text read in each
 picture and video, and each transcript; a long text is cut into passages that overlap a little. The model runs
-through llama.cpp: the index with the `llama-embedding` tool, in batches (mode `cli`); a search in serve with the
-model kept loaded in a llama-server (modes `load` and `server`, D177; Q53), the same vectors. Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
+through llama.cpp, kept loaded in a llama-server (modes `load` and `server`): the index's on its device while the
+step works (D225), a search's in serve on the CPU (D177; Q53); mode `cli` runs the `llama-embedding` tool once per
+batch instead. The same vectors either way. Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
 alone), normalised, so one table serves either model; a different model re-embeds everything.
 
 Storage, in derived.sqlite (D066): `vector_docs` (migration 29) says what each vector is; the vec1 table
@@ -209,7 +210,8 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
 
 
 class LlamaCli:
-    """Mode `cli`: llama.cpp's `llama-embedding`, one run per batch (the model loads each time; fine for indexing)."""
+    """Mode `cli`, and a command's query: llama.cpp's `llama-embedding`, one run per batch (the model loads each time:
+    fine for one batch, not for a sync's trickle of new texts, D225)."""
 
     name = "llama.cpp"
 
@@ -279,16 +281,21 @@ class LlamaCli:
 
 
 class LlamaServer:
-    """The query's model kept loaded (D177): llama.cpp's llama-server in embedding mode, on the CPU, 127.0.0.1, a
-    random port and key. A search started `llama-embedding`, which loaded the 4B model each time: 8 to 11 s a new
-    query (2026-12-21); loaded, about 1.4 s. The same vectors as llama-embedding's (cosine 0.99993 on the same text),
-    so the index made by it is searched as before. Started on first use (or `warm`: the search box focused), stopped
-    after IDLE_SECONDS without a query; it ends with serve (core/children.py)."""
+    """A model kept loaded: llama.cpp's llama-server in embedding mode, 127.0.0.1, a random port and key. The same
+    vectors as llama-embedding's (cosine 0.99993 on the same text; 0.99994 on 32 passages of 1,500 characters), so
+    either one's index is searched by the other's queries. It ends with its process (core/children.py).
+
+    - Serve's queries (D177), on the CPU: a search started `llama-embedding`, which loaded the 4B model each time, 8 to
+      11 s a new query (2026-12-21); loaded, about 1.4 s. Started on first use (or `warm`: the search box focused),
+      stopped after IDLE_SECONDS without a query.
+    - The index (D225), on its device: loaded at the step's first batch and stopped when the step gives up the card
+      or ends (EmbeddingStep.close). A sync's new texts come 8 to 11 at a time, and loading the 4B model was most of
+      each 6 to 10 s batch: the card ran hot and cooled every 15 s for hours (2026-12-26)."""
 
     name = "llama.cpp"
     IDLE_SECONDS = 1800.0
 
-    def __init__(self, model: Path) -> None:
+    def __init__(self, model: Path, device: str = "cpu", for_index: bool = False) -> None:
         self.exe = LLAMA_BIN / "llama-server.exe"
         if not self.exe.exists():
             raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
@@ -299,7 +306,8 @@ class LlamaServer:
         self.model = model
         self.title = model.stem
         self.version = f"{model.stem}:{DIMENSIONS}"  # as LlamaCli's: the same vectors
-        self.uses_gpu = False
+        self.uses_gpu = device == "gpu"
+        self.for_index = for_index  # its owner stops it (the step's close), not an idle watch
         self._lock = threading.Lock()
         self._server: subprocess.Popen[bytes] | None = None
         self._base = self._key = ""
@@ -336,7 +344,7 @@ class LlamaServer:
             "-ub",
             "2048",
             "-ngl",
-            "0",
+            "99" if self.uses_gpu else "0",
         ]
         started = time.monotonic()
         self._server = subprocess.Popen(
@@ -358,11 +366,14 @@ class LlamaServer:
                     timeout=2,
                 )
                 log.info(
-                    "search by meaning: %s loaded in %.1f s, kept loaded for searches",
+                    "search by meaning: %s loaded in %.1f s on the %s, kept loaded for %s",
                     self.title,
                     time.monotonic() - started,
+                    "GPU" if self.uses_gpu else "CPU",
+                    "the search index while it has work" if self.for_index else "searches",
                 )
-                threading.Thread(target=self._idle_watch, name="embed-idle", daemon=True).start()
+                if not self.for_index:
+                    threading.Thread(target=self._idle_watch, name="embed-idle", daemon=True).start()
                 return
             except OSError:
                 time.sleep(0.2)
@@ -405,7 +416,8 @@ class LlamaServer:
             data=json.dumps({"input": prompts}).encode("utf-8"),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
-        data = json.load(self._opener.open(request, timeout=120))["data"]
+        wait = 600 + 30 * len(texts) if self.for_index else 120  # an index's batch, on the CPU too: LlamaCli's bound
+        data = json.load(self._opener.open(request, timeout=wait))["data"]
         log.debug(
             "llama-server: %s in %.1f s (%s)",
             units.count(len(texts), "text"),
@@ -428,6 +440,8 @@ class LlamaServer:
 
     def close(self) -> None:
         with self._lock:
+            if self.for_index and self._running():
+                log.info("search by meaning: %s unloaded (the search index gave up the card or is done)", self.title)
             self._stop()
 
 
@@ -494,12 +508,15 @@ def engine_from(settings: "Settings", for_query: bool = False) -> Engine | None:
 
 
 def engine_for(rules: "SearchSettings", for_query: bool = False) -> Engine:
-    """The engine [search] asks for; Unavailable when it cannot run here. A query in serve: the model kept loaded
-    (D177); in a command, and for the index: a process per batch."""
+    """The engine [search] asks for; Unavailable when it cannot run here. Mode `cli`: a process per batch, always.
+    Otherwise a query in serve: the model kept loaded on the CPU (D177), in a command a process; the index: its own
+    server on its device, loaded while the step works (D225)."""
     model = config.model_path(MODELS.get(rules.embedding_model, rules.embedding_model))
-    if for_query and RESIDENT_QUERIES and rules.embedding_mode != "cli":
-        return resident(model)
-    return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
+    if rules.embedding_mode == "cli":
+        return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
+    if not for_query:
+        return LlamaServer(model, rules.embedding_device, for_index=True)
+    return resident(model) if RESIDENT_QUERIES else LlamaCli(model, "cpu")
 
 
 # ---------------------------------------------------------------- the step (D061)
@@ -522,6 +539,12 @@ class EmbeddingStep:
 
     scope = "the archive"  # the index is of every chat
     locks = (("index", "write"),)  # one run writes the index (D150): a second would embed the same passages
+
+    def close(self) -> None:
+        """The pipeline calls it when the step gives up the card or ends: its kept-loaded model stops (D225); the next
+        batch loads it again."""
+        if isinstance(self.engine, LlamaServer):
+            self.engine.close()
 
     def message_share(self, db: sqlite3.Connection) -> float | None:
         """Of the messages with text, those whose text is in the index by this model (Q118; every chat)."""
@@ -897,7 +920,7 @@ class SearchSettings:
 
     meaning: bool = True  # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
     embedding_model: str = "4b"  # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
-    embedding_mode: str = "load"  # load (in the viewer), cli, server (Q53); only cli is built so far
+    embedding_mode: str = "load"  # load and server: kept loaded (D177, D225); cli: a process per batch (Q53)
     embedding_device: str = "gpu"  # gpu or cpu, for indexing
 
 
@@ -1025,14 +1048,15 @@ DECLARES = {
         kind="choice",
         advanced=True,
         choices={
-            "load": "kept loaded by the viewer (fastest searches)",
+            "load": "kept loaded (fastest)",
             "cli": "a process per batch",
             "server": "llama-server on this PC",
         },
-        help="How a search's words are turned into the model's numbers. Kept loaded: the viewer keeps the model in "
-        "memory (about 2.5 GB with the 4B model) from the first search, or from a click in the search box, "
-        "until 30 minutes without one; then a search takes about a second, not ten. A process per batch: the "
-        "model loads for every search. Making the index always runs a process per batch.",
+        help="How texts are turned into the model's numbers. Kept loaded: the viewer keeps the model in memory "
+        "(about 2.5 GB with the 4B model) from the first search, or from a click in the search box, until 30 "
+        "minutes without one; then a search takes about a second, not ten. Making the index keeps it loaded "
+        "on its device while there is work, and lets it go when another step needs the card or the index is "
+        "done. A process per batch: the model loads for every search and every batch of the index.",
         applies="now",
     ),
 }

@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q241 | 2026-12-26 | The index reloads its 4B model for each trickle batch of 8 to 11 texts (the GPU's sawtooth): (a) keep it loaded while the step works, (b) gather 32 texts or 2 minutes, (c) leave it | "241 ф" ("a" in the Russian layout), "a" | D225 |
 | Q240 | 2026-12-26 | Accept depbook 0.2.2's eight new findings, each checked against our pins: llama.cpp's two ggml-rpc CVEs (RPC off) and three GHSAs fixed before b12870; vcpkg's GHSA-p322 (openssldir no longer set at our commit); yt-dlp's two 2023 GHSAs | "240 yes", "and push" | .depbook decisions |
 | Q239 | 2026-12-26 | Update depbook to 0.2.2 in kept and plugpoints (the depbook session's relay), then `advisories --used` | "239 go" | depbook 0.2.2 |
 | Q238 | 2026-12-26 | Push hooks (D221), identical builds (D223) and the bigger original (D224)? | "push" | pushed, CI watched |

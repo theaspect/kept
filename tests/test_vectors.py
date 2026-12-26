@@ -147,7 +147,7 @@ class FuseTest(unittest.TestCase):
 
 
 class EngineTest(unittest.TestCase):  # D177: serve's searches through a model kept loaded
-    def test_serves_queries_use_the_kept_loaded_model_the_index_a_process(self):
+    def test_serves_queries_use_the_kept_loaded_model_and_the_index_its_own(self):
         from types import SimpleNamespace
         from unittest import mock
 
@@ -158,19 +158,43 @@ class EngineTest(unittest.TestCase):  # D177: serve's searches through a model k
             model = bin_dir / "model.gguf"
             model.write_bytes(b"made-up")
             rules = lambda mode: SimpleNamespace(  # noqa: E731 (engine_from is a stand-in in the full run: test_links)
-                meaning=True, embedding_model=str(model), embedding_mode=mode, embedding_device="cpu"
+                meaning=True, embedding_model=str(model), embedding_mode=mode, embedding_device="gpu"
             )
             with mock.patch.object(vectors, "LLAMA_BIN", bin_dir), mock.patch.object(vectors, "_resident", {}):
                 pick = lambda mode, query: type(vectors.engine_for(rules(mode), for_query=query))  # noqa: E731
-                with mock.patch.object(vectors, "RESIDENT_QUERIES", False):  # a command: no server
+                with mock.patch.object(vectors, "RESIDENT_QUERIES", False):  # a command: no server for a query
                     self.assertIs(pick("load", True), vectors.LlamaCli)
+                    self.assertIs(pick("load", False), vectors.LlamaServer)  # the index keeps its model (D225)
                 with mock.patch.object(vectors, "RESIDENT_QUERIES", True):  # serve
                     self.assertIs(pick("load", True), vectors.LlamaServer)
-                    self.assertIs(pick("load", False), vectors.LlamaCli)  # the index: a process per batch
                     self.assertIs(pick("cli", True), vectors.LlamaCli)  # as the setting says
+                    self.assertIs(pick("cli", False), vectors.LlamaCli)
                     one = vectors.engine_for(rules("load"), for_query=True)
                     self.assertIs(vectors.engine_for(rules("server"), for_query=True), one)  # one per model
+                    self.assertFalse(one.uses_gpu)  # a query: the CPU, whoever holds the card
                     self.assertEqual(one.version, vectors.LlamaCli(model).version)  # the same vectors: one index
+                    index = vectors.engine_for(rules("load"))
+                    self.assertIsNot(index, one)  # the step's own, never the searches'
+                    self.assertTrue(index.uses_gpu and index.for_index)
+                    self.assertEqual(vectors.EmbeddingStep(index).uses, ("gpu",))  # the card's lease, as before
+
+    def test_the_index_lets_its_kept_loaded_model_go_when_the_step_closes(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as folder:
+            bin_dir = Path(folder)
+            (bin_dir / "llama-server.exe").write_bytes(b"made-up")
+            model = bin_dir / "model.gguf"
+            model.write_bytes(b"made-up")
+            with mock.patch.object(vectors, "LLAMA_BIN", bin_dir):
+                engine = vectors.LlamaServer(model, "gpu", for_index=True)
+            server = mock.Mock()
+            server.poll.return_value = None  # running
+            engine._server = server
+            vectors.EmbeddingStep(engine).close()  # the pipeline: the card given up, or the step done
+            server.terminate.assert_called_once()
+            self.assertIsNone(engine._server)
+            vectors.EmbeddingStep(engine).close()  # closing again is harmless
 
 
 if __name__ == "__main__":
