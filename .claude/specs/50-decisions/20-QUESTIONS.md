@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-26 | "after:2026-09-01 should allow relative ranges 1 months. take a reference in grafana queries" | Grafana's relative times in after:/before: | D226 |
 | Q243 | 2026-12-26 | depbook 0.3.0 names five accepts as not needed: drop them (llama.cpp's GHSA-96jg, -8947, -vgg9, -g4cc; Deno's GHSA-4c96), keep GHSA-j8rj and the RPC CVEs, limit vcpkg's GHSA-p322 to d7174ea (`--versions`), then commit and push | "234 do" (243 meant) | .depbook decisions |
 | Q242 | 2026-12-26 | Update depbook to 0.3.0 in kept and plugpoints (the depbook session's relay), then `advisories`, `--used`, `lint` | "242 do" | depbook 0.3.0 |
 | Q241 | 2026-12-26 | The index reloads its 4B model for each trickle batch of 8 to 11 texts (the GPU's sawtooth): (a) keep it loaded while the step works, (b) gather 32 texts or 2 minutes, (c) leave it | "241 ф" ("a" in the Russian layout), "a" | D225 |

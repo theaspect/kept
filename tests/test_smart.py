@@ -27,7 +27,35 @@ class ParseTest(unittest.TestCase):
     def test_urls_stay_words_and_mistakes_are_reported(self):
         q = smart.parse("https://x.com/a has:nothing before:soon")
         self.assertEqual(q.words, ["https://x.com/a"])
-        self.assertEqual(q.problems, ["unknown filter has:nothing", "before:soon is not a date (YYYY-MM-DD)"])
+        self.assertEqual(
+            q.problems,
+            ["unknown filter has:nothing", "before:soon is not a date (YYYY-MM-DD) nor a time like now-1M or now-7d/d"],
+        )
+
+    def test_relative_times_as_in_grafana(self):  # D226
+        from datetime import datetime
+
+        from kept.core import dates
+
+        q = smart.parse("cats after:now-1M before:now/d")
+        self.assertEqual((q.after, q.before, q.problems), ("now-1M", "now/d", []))  # kept as typed: stays relative
+        self.assertEqual(smart.parse("after:now-1x").problems[0][:25], "after:now-1x is not a dat")
+        now = datetime(2026, 3, 31, 15, 45, 30)  # a Tuesday
+        at = lambda text, end=False: datetime.fromtimestamp(dates.moment(text, end, now))  # noqa: E731
+        self.assertEqual(at("now"), now)
+        self.assertEqual(at("now-1M"), datetime(2026, 2, 28, 15, 45, 30))  # by the calendar: no 31 February
+        self.assertEqual(at("now-1y"), datetime(2025, 3, 31, 15, 45, 30))
+        self.assertEqual(at("now-7d"), datetime(2026, 3, 24, 15, 45, 30))
+        self.assertEqual(at("now-90m"), datetime(2026, 3, 31, 14, 15, 30))  # m: minutes, as Grafana's
+        self.assertEqual(at("now+2h"), datetime(2026, 3, 31, 17, 45, 30))
+        self.assertEqual(at("now-1M/M"), datetime(2026, 2, 1))  # since the first of last month
+        self.assertEqual(at("now-1M/M", end=True), datetime(2026, 3, 1))  # before: to its end
+        self.assertEqual(at("now/w"), datetime(2026, 3, 30))  # weeks start on Monday
+        self.assertEqual(at("now/d", end=True), datetime(2026, 4, 1))
+        self.assertEqual(at("now-1y/y"), datetime(2025, 1, 1))
+        self.assertEqual(at("2026-01-15"), datetime(2026, 1, 15))  # a date as before
+        self.assertEqual(at("2026-01-15", end=True), datetime(2026, 1, 15))  # before:: that day's start, exclusive
+        self.assertEqual(dates.moment(""), None)
 
     def test_hashtags_are_filters(self):
         q = smart.parse("#Утро -#tea beans")

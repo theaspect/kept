@@ -8,7 +8,8 @@
 - Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
-  `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
+  `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`: a date YYYY-MM-DD, or a relative time
+  as in Grafana, `after:now-1M`, `after:now-7d/d`, `before:now/w` (core/dates.py, D226).
 - `seen:text|ocr|transcript|captions` (with words): where the words were found: the message's own text (caption, link
   preview), text read in its pictures, what is said in its videos and voice messages (`seen:speech` too), a linked
   post's captions; `-seen:ocr` leaves that kind out (D105).
@@ -145,10 +146,10 @@ def parse(text: str) -> Query:
         elif kind == "in" and value:
             q.chats.append((value, excluded))
         elif kind in ("after", "before"):
-            if dates.valid(value):
+            if dates.valid_moment(value):  # as typed: a relative time stays relative in the address (D226)
                 setattr(q, kind, value)
             else:
-                q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD)")
+                q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD) nor a time like now-1M or now-7d/d")
         elif kind == "site" and re.fullmatch(r"[a-z0-9][a-z0-9.-]*", low):  # any site, by part of its address
             q.hosts.append((low, excluded))
         elif kind == "type" and re.fullmatch(r"\.?[a-z0-9]+", low):  # a file's type: its extension
@@ -511,10 +512,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         args += [f".{extension}", MIME_OF.get(extension, extension)]
     if q.after:  # by place: the dates the pages show (a forward at its original's time, D165, Q177)
         sql += " AND m.place >= ?"
-        args.append(dates.day_start(q.after))
+        args.append(dates.moment(q.after))
     if q.before:
         sql += " AND m.place < ?"
-        args.append(dates.day_start(q.before))
+        args.append(dates.moment(q.before, end=True))
     if q.not_words:
         sql += " AND m.rowid NOT IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
         args.append(fts(q.not_words, prefix_last=False, joiner=" OR ", forms=False))  # left out: only as written

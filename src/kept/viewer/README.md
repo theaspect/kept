@@ -135,6 +135,7 @@ search index by meaning, if it is built, and each hit says whether it matched by
 | `in:"Saved Messages"` | only this chat |
 | `#hashtag` / `tag:name` | Telegram's hashtags / your own tags |
 | `after:2026-01-01` `before:2026-02-01` | sent on or after, before a day |
+| `after:now-1M` `after:now-7d` `after:now-1M/M` `before:now/w` | relative, as in Grafana (s m h d w M y; `m` minutes, `M` months; `/unit` rounds to its start, or for `before:` its end); kept as typed in the address, so a saved link always means the last month |
 | `-is:deleted` `-cats` | a minus excludes a filter or a word |
 
 On a chat's page the box starts with `in:"<that chat>"`: words typed after it search that chat; delete it to search

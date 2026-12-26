@@ -287,7 +287,7 @@ COMMANDS.update(
         ("messages", "search"): Reading(
             "search every archived chat by words and by meaning; filters: #hashtag, tag:name, has:video|photo|voice|"
             'link|preview|iv, site:twitter|youtube, is:edited|deleted|forwarded|direct, from:"name", in:"chat", '
-            "after:/before:YYYY-MM-DD; - in front excludes",
+            "after:/before:YYYY-MM-DD or now-1M, now-7d/d (Grafana's relative times); - in front excludes",
             (
                 Opt("query", "text", "words and filters", required=True),
                 Opt("chat", "int", "only this chat"),
