@@ -21,6 +21,36 @@ defaults:
     shell: bash
 
 jobs:
+  lint:
+    name: lint, types, coverage, dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Development tools, pinned by hash
+        run: |
+          py=$(ls -d "$RUNNER_TOOL_CACHE"/Python/3.12.*/x64/bin/python3 2>/dev/null | sort -V | tail -1)
+          "${py:-python3}" -m venv .venv
+          .venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt
+      - name: ruff
+        run: |
+          .venv/bin/ruff check --output-format github
+          .venv/bin/ruff format --check
+      - name: ty
+        run: .venv/bin/ty check src
+      - name: Tests, with coverage
+        run: |
+          .venv/bin/python -m coverage run -m unittest
+          .venv/bin/python -m coverage report
+      - name: depbook (its files in order, everything used approved; offline)
+        run: |
+          python3 -I .claude/skills/depbook/depbook.py lint
+          python3 -I .claude/skills/depbook/depbook.py audit --no-gradle
+
   test:
     name: test and build (${{ matrix.os }}, ${{ matrix.python }})
     strategy:

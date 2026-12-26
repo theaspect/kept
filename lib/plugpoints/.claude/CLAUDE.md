@@ -21,7 +21,9 @@ analysis.
 
 - **Tests:** `python -m unittest` from the root.
 - **Build:** `python build_backend.py --out dist`: the same bytes for the same tree.
-- **Lint**, where the pinned tools are installed: `ruff check`, `ruff format --check`, `ty check src`.
+- **Lint, as CI does:** once, `python -m venv .venv` and `.venv/Scripts/python -m pip install --require-hashes
+  --no-deps --only-binary :all: -r requirements-dev.txt`; then `ruff check`, `ruff format --check`, `ty check src`,
+  `python -m coverage run -m unittest` with `.venv`'s tools, never the PATH's.
 
 ## Rules
 
@@ -33,14 +35,12 @@ analysis.
 
 ## Dependencies
 
-None, and its workflows use no action. A new one needs the owner's yes, with a trust analysis.
+None in the package, and its workflows use no action. The development tools (ruff, ty, coverage) are approved in
+depbook (`.depbook/`; its copy in `.claude/skills/depbook/` is changed only in its own repository, theaspect/depbook):
+CI runs `depbook lint` and `depbook audit`, and `depbook.yml` runs `stale` and `advisories --used` each week. A new
+one needs the owner's yes, with a trust analysis.
 
 ## Releases
 
 The version is in `pyproject.toml` alone (Semantic Versioning). Push a tag `v<version>`: `publish.yml` checks the tag
 against the version, tests, builds, and waits in the `pypi` environment for the owner's approval before uploading.
-
-## Deliberate Differences
-
-- **No dependency book:** it has no dependency and its workflows use no action, so there is nothing to approve or audit.
-- **No lint job in CI yet:** it would install the linters here, which waits for the owner's yes.

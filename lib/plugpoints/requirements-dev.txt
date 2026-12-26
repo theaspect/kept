@@ -1,0 +1,13 @@
+# Development tools only, never in the package (which stays on the standard library). Each approved in depbook
+# (.depbook/) and pinned by the hash of its wheel for Windows and for Linux, so pip installs that file or nothing:
+#     python -m venv .venv
+#     .venv/Scripts/python -m pip install --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt
+ruff==0.17.6 \
+    --hash=sha256:9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d \
+    --hash=sha256:aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4
+ty==1.2.0 \
+    --hash=sha256:1b419b704d3cecec92759ec1ea29d6dddd34e55dfbf4a7fa366493e3fa5d22f2 \
+    --hash=sha256:338c38a9a5a1d67f58d218ffdb1befde846de879379a0904761924dc70459219
+coverage==7.18.0 \
+    --hash=sha256:87d3f47400b417932abc384b4f9bc3de6e3f2850676efad14d9b634f25d1c5d1 \
+    --hash=sha256:d1a1a25e4b1090df14e09d75f6d9d72540533861ddc1c42e496aa00a92a49155
