@@ -46,7 +46,7 @@ modules publish; a card picks a renderer by part type (D100); the Doctor and Thi
 are given; the top bar links the pages modules register. A new module shows up everywhere without a change to the
 core or the UI; a removed one disappears.
 
-In Eclipse's terms: publishing and consuming services is OSGi's service registry; a module is a bundle (here a
+In Eclipse's terms (and plugpoints', D218: points declared by their consumers, plug-ins contributing by id): publishing and consuming services is OSGi's service registry; a module is a bundle (here a
 Python package with its manifest); accepting and producing data is a dataflow the scheduler runs, closer to a
 pipeline than to an extension point. kept's own "extension points" (D068: an ordered list on the settings page, like
 "video transcript sources") become the modules accepting the same type, in the order the user sets.
@@ -179,6 +179,14 @@ The options weighed:
    its manifest's `levels` and `guide_checks` (D215). Its kind of text is named in the search help by its
    `text_words` (D216). A source declares how its chats behave (D217): its band of ids, synced or imported, its "now"
    words and its mark (`chats`, a `registry.ChatSource`).
+6. **The platform apart: plugpoints (D218).** The registry's engine is a package of its own, `src/plugpoints/`,
+   importing nothing of kept (test_plugpoints checks), to move to a repo of its own when a second project uses it.
+   A consumer declares a `Point` (an id such as `kept.tray`, the type of its contributions, one or many, their
+   order); a `Plugin` contributes to points by id in `contributes`, publishes `services` and has its own files in
+   `resources`; a `Registry` holds one build's plug-ins in the order its composition (`kept.installed`) gives.
+   *Step 1 done 2026-12-26:* kept's `registry` runs on it (`registry.REGISTRY`), a `Manifest` is a Plugin with
+   kept's fields (`static` became `resources`), and app\kept.zip carries plugpoints beside kept. *Next:* each of
+   Manifest's own fields moved to a point declared by its consumer, a group at a time, until Manifest is gone.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

@@ -39,6 +39,7 @@ SIGNER = "Python Software Foundation"
 
 DIST = ROOT / "dist"
 APP = DIST / "kept"
+PACKAGES = ("kept", "plugpoints")  # src's packages app\\kept.zip carries: kept, and its platform beside it (D218)
 CACHE = ROOT / "third_party" / "python"
 LAUNCHER = ROOT / "build" / "launcher"
 SKIP_BIN = {".lib", ".exp", ".pdb", ".ilk"}
@@ -227,7 +228,8 @@ def pack_program() -> dict:
     staging = DIST / "kept-package"
     if staging.exists():
         shutil.rmtree(staging)
-    copy_committed("src/kept", staging / "kept")
+    for package in PACKAGES:
+        copy_committed(f"src/{package}", staging / package)
     made = release_build()
     (staging / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
     epoch = str(int(commit_time().timestamp()))
@@ -238,9 +240,9 @@ def pack_program() -> dict:
             "-X",
             "utf8",
             str(ROOT / "scripts" / "pack_kept.py"),
-            str(staging / "kept"),
             str(APP / "app" / "kept.zip"),
             epoch,
+            *(str(staging / package) for package in PACKAGES),
         ],
         capture_output=True,
         text=True,

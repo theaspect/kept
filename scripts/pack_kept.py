@@ -1,7 +1,7 @@
-"""app\\kept.zip (D125): kept's package, compiled and zipped. build_app.py runs it on the app's own Python, so the
-compiled files are that Python's.
+"""app\\kept.zip (D125): kept's packages (kept, and plugpoints beside it: D218), compiled and zipped. build_app.py
+runs it on the app's own Python, so the compiled files are that Python's.
 
-    python pack_kept.py PACKAGE_DIR TARGET_ZIP EPOCH
+    python pack_kept.py TARGET_ZIP EPOCH PACKAGE_DIR...
 
 Every .py goes in with its .pyc beside it, where Python's zipimport looks (it never writes one to a zip):
 - the compiled code, so nothing is compiled again at each start;
@@ -43,10 +43,11 @@ def entries(package: Path) -> list[tuple[str, bytes]]:
     return sorted(found)
 
 
-def pack(package: Path, target: Path, epoch: int) -> int:
-    """`package` (a folder named kept) into `target`; returns how many of its own files went in."""
+def pack(packages: list[Path], target: Path, epoch: int) -> int:
+    """The `packages` (folders named kept, plugpoints) into `target`, each at the zip's top; returns how many of their
+    own files went in."""
     stamp = datetime.fromtimestamp(max(epoch, ZIP_EPOCH), UTC).timetuple()[:6]
-    files = entries(package)
+    files = sorted(entry for package in packages for entry in entries(package))
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w") as z:
         for name, data in files:
@@ -57,11 +58,11 @@ def pack(package: Path, target: Path, epoch: int) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
+    if len(argv) < 3:
         print(__doc__)
         return 2
-    package, target, epoch = Path(argv[0]), Path(argv[1]), int(argv[2])
-    count = pack(package, target, epoch)
+    target, epoch, packages = Path(argv[0]), int(argv[1]), [Path(a) for a in argv[2:]]
+    count = pack(packages, target, epoch)
     print(f"{target.name}: {count} files and their compiled code, for Python {sys.version.split()[0]}")
     return 0
 

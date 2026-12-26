@@ -292,6 +292,6 @@ registry.register(
                 "compare.js",
             )
         },
-        static="web",
+        resources="web",
     )
 )

@@ -41,8 +41,8 @@ ignore = [
 "scripts/*" = ["E402", "ANN"]  # ANN: with the tests (D181, stage 3)
 
 [tool.ruff.lint.isort]
-known-first-party = ["kept"]
+known-first-party = ["kept", "plugpoints"]
 
 [tool.coverage.run]  # `.venv\Scripts\python -m coverage run -m unittest discover -s tests`, then `coverage report` (D174)
 branch = true
-source = ["src/kept"]
+source = ["src/kept", "src/plugpoints"]

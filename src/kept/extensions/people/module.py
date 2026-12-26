@@ -375,7 +375,7 @@ registry.register(
                 "People", "🧑 People", "faces in the pictures, grouped into people", "kept-people", "people.js"
             )
         },
-        static="web",
+        resources="web",
         offer=registry.Offer(
             "faces.enabled",
             "Find people in pictures",

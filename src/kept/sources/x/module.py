@@ -136,7 +136,7 @@ registry.register(
             mark=("source-x", "X (Twitter): an import of your data export", X_MARK),
         ),
         text_words="a linked post's captions",
-        static="web",
+        resources="web",
         card_parts="card-parts.js",
         accepts=("link:",),
         produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),

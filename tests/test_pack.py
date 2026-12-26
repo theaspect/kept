@@ -28,12 +28,15 @@ class PackTest(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = Path(tempfile.mkdtemp())
         cls.package = cls.temp / "staging" / "kept"
-        shutil.copytree(ROOT / "src" / "kept", cls.package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        skip = shutil.ignore_patterns("__pycache__", "*.pyc")
+        shutil.copytree(ROOT / "src" / "kept", cls.package, ignore=skip)
+        cls.platform = cls.temp / "staging" / "plugpoints"
+        shutil.copytree(ROOT / "src" / "plugpoints", cls.platform, ignore=skip)
         made = {"version": "9.9.9", "build": "9.9.9+20260101.1111111", "commit": "1111111", "built_at": "2026-01-01"}
         (cls.package / "build.json").write_text(json.dumps(made), encoding="utf-8")
         cls.program = cls.temp / "program"
         cls.archive = cls.program / "app" / "kept.zip"
-        pack_kept.pack(cls.package, cls.archive, EPOCH)
+        pack_kept.pack([cls.package, cls.platform], cls.archive, EPOCH)
 
     @classmethod
     def tearDownClass(cls):
@@ -72,7 +75,7 @@ class PackTest(unittest.TestCase):
 
     def test_the_same_package_makes_the_same_bytes(self):
         again = self.temp / "again.zip"
-        pack_kept.pack(self.package, again, EPOCH)
+        pack_kept.pack([self.package, self.platform], again, EPOCH)
         self.assertEqual(again.read_bytes(), self.archive.read_bytes())
 
     def test_kept_runs_from_the_zip(self):

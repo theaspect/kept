@@ -52,9 +52,9 @@ def capture_parts(
     variants: list[Tab] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes: list[dict[str, Any]] = []  # typed parts (D101), drawn by the browser
-    # card-parts services are dicts of kind -> part maker, though registry types every service as a function
+    # card-parts services are dicts of kind -> part maker
     makers = registry.services("card-parts")
-    parts = {kind: make for made in makers for kind, make in made.items()}  # ty: ignore[missing-attribute]
+    parts = {kind: make for made in makers for kind, make in made.items()}
     context = message_data.CardContext(caps, media_url, iv_by_url, shown)
     # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
     # captured. Every other link (Q93) gets its own row of tabs below, under its address.

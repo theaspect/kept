@@ -7,25 +7,25 @@ every step or outside producer whose results match what it accepts. Which module
 `kept.installed` (the composition of this build); the core imports that list and nothing else. A module left out of
 it counts for nothing even when something imports it (D152): `modules()` keeps the manifests registered from the
 installed packages, and those a test registers for its length (`trial`).
+
+The engine is plugpoints (D218): registration in the build's order, a test's trial modules, services, each module's
+own files. A Manifest is a plugpoints Plugin with kept's own fields, moved to extension points a group at a time.
 """
 
-import importlib
 import logging
-import threading
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
+
+import plugpoints
+from plugpoints import Plugin, Point, Unavailable  # noqa: F401  (kept's code says registry.Unavailable, .Point)
 
 if TYPE_CHECKING:  # importlib.resources is loaded where a folder is asked for
     from importlib.resources.abc import Traversable
     from pathlib import Path
 
 log = logging.getLogger("kept.registry")
-
-
-class Unavailable(Exception):
-    """A module's service cannot run here (its model missing, switched off): the reason, said instead of an error."""
 
 
 class LoginRequired(Exception):
@@ -37,9 +37,10 @@ class Refused(Exception):
 
 
 @dataclass(frozen=True)
-class Manifest:
-    name: str  # "ocr", "whisper", "embeddings"
-    title: str  # for people: "Text in pictures"
+class Manifest(Plugin):
+    """A module (D101): a plugpoints Plugin (its name, title, services, contributions to points, own files in
+    `resources`, served at /static/modules/<name>/) with kept's own fields, each moving to a point (D218)."""
+
     accepts: tuple[str, ...] = ()  # data types it works on
     produces: tuple[str, ...] = ()  # data types it makes (each result with its provenance, D090)
     publishes: tuple[str, ...] = ()  # services others may call
@@ -51,7 +52,6 @@ class Manifest:
     parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
     health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
     engines: tuple = ()  # its engines in extension points (D068): check, Test, limits
-    services: dict = field(default_factory=dict)  # service name -> the function others call (its tables stay its own)
     tables: tuple[str, ...] = ()  # its own tables in the shared databases (Q117): no one else's code reads them
     schema: str = ""  # its tables' statements in derived.sqlite (made with the file)
     steps: Callable[..., list] | None = None  # (settings, chat_id, label) -> its runner steps that can run here
@@ -69,12 +69,10 @@ class Manifest:
     # on in Settings that cannot run here (lean core item 18)
     pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
     caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
-    static: str = ""  # its own browser files: a folder beside the code registering it ("web"),
-    # served at /static/modules/<name>/
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
     tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
     stages: tuple = ()  # its Stage entries: its circles on a run's strip (D212)
-    card_parts: str = ""  # the file in its `static` folder drawing its parts of a message card (D214): it exports
+    card_parts: str = ""  # the file in its `resources` folder drawing its parts of a message card (D214): it exports
     # parts(kit) -> {type: (part, card) => template}
     levels: dict = field(default_factory=dict)  # its part of the guide's levels (D215): "light" | "recommended" |
     # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
@@ -108,7 +106,7 @@ class ChatSource:
     mark: tuple[str, str, str] = ("", "", "")  # on a chat's picture: (class, words, the mark drawn as SVG)
 
 
-_sources: tuple[object, dict[str, ChatSource]] | None = None  # (the modules it was read from, name -> its chats)
+_sources: tuple[int, dict[str, ChatSource]] | None = None  # (the registry's generation read, name -> its chats)
 
 
 def chat_sources() -> dict[str, ChatSource]:
@@ -116,8 +114,8 @@ def chat_sources() -> dict[str, ChatSource]:
     per set of modules)."""
     global _sources
     every = modules()
-    if _sources is None or _sources[0] is not _ordered:
-        _sources = (_ordered, {m.name: m.chats for m in every if m.chats is not None})
+    if _sources is None or _sources[0] != REGISTRY.generation:
+        _sources = (REGISTRY.generation, {m.name: m.chats for m in every if m.chats is not None})
     return _sources[1]
 
 
@@ -187,7 +185,7 @@ class Offer:
 @dataclass(frozen=True)
 class Page:
     """A module's page (D116): its title, its link in the viewer's header, and the component it draws (a script of
-    its own `static` folder: /static/modules/<module>/<script>)."""
+    its own `resources` folder: /static/modules/<module>/<script>)."""
 
     title: str
     link: str  # the header's words: "🔍 Compare"
@@ -198,7 +196,7 @@ class Page:
 
 def card_part_scripts() -> list[str]:
     """Each module's card-parts file, as the page loads it (D214), in the build's order."""
-    return [f"/static/modules/{m.name}/{m.card_parts}" for m in modules() if m.card_parts and m.static]
+    return [f"/static/modules/{m.name}/{m.card_parts}" for m in modules() if m.card_parts and m.resources]
 
 
 def pages() -> dict[str, tuple[Manifest, Page]]:
@@ -207,125 +205,44 @@ def pages() -> dict[str, tuple[Manifest, Page]]:
 
 
 def static_dir(name: str) -> "Traversable | None":
-    """The folder of a module's own browser files (its `static`, beside the code that registered it) as an
+    """The folder of a module's own browser files (its `resources`, beside the code that registered it) as an
     importlib.resources Traversable, or None: a folder in the source tree, a place inside app\\kept.zip (D125)."""
-    from importlib import resources
-
-    module = next((m for m in modules() if m.name == name and m.static), None)
-    if module is None:
-        return None
-    return resources.files(_from[name]).joinpath(*module.static.split("/"))
+    return REGISTRY.resources(name)
 
 
-_modules: dict[str, Manifest] = {}
-_from: dict[str, str] = {}  # manifest name -> the package that registered it
-_ordered: list[Manifest] | None = None  # modules() in the build's order, until the next register()
-_loaded = False
-_single: dict[str, Callable] = {}  # service(): the provider of each service asked for, until the next register()
-_guard = threading.Lock()
-_trials: set[str] = set()  # manifests a test registered (trial): counted as installed for its length
+def _composition() -> list[str]:
+    from kept import installed
+
+    return list(installed.MODULES)
+
+
+# the modules of this build (D218): kept.installed says which packages, in their order
+REGISTRY = plugpoints.Registry(_composition)
 
 
 def register(manifest: Manifest) -> Manifest:
     """Called by a module when it is imported; registering the same name again replaces it (a reload, a test)."""
-    import sys
-
-    global _ordered
-    _modules[manifest.name] = manifest
-    _from[manifest.name] = sys._getframe(1).f_globals.get("__name__", "")
-    _ordered = None
-    _single.clear()
+    REGISTRY.register(manifest, sys._getframe(1).f_globals.get("__name__", ""))
     return manifest
-
-
-def load() -> None:
-    """Import the modules this build carries (kept.installed.MODULES), once."""
-    global _loaded
-    with _guard:
-        if _loaded:
-            return
-        _loaded = True
-    from kept import installed
-
-    for name in installed.MODULES:
-        importlib.import_module(name)
 
 
 def modules() -> list[Manifest]:
     """Every installed module, in the build's order (kept.installed), whatever order they were imported in: a
     manifest registered from a package installed.py does not name is left out (D152), but a test's (`trial`)."""
-    global _ordered
-    load()
-    if _ordered is None:  # asked for every message a sync records: sorted once
-        from kept import installed
-
-        place = {name: i for i, name in enumerate(installed.MODULES)}
-        kept = [m for m in _modules.values() if _from.get(m.name, "") in place or m.name in _trials]
-        for m in _modules.values():
-            if m not in kept:
-                log.debug("module %s (from %s) is not in installed.py: left out", m.name, _from.get(m.name, "?"))
-        _ordered = sorted(kept, key=lambda m: place.get(_from.get(m.name, ""), len(place)))
-    return list(_ordered)
+    return cast(list[Manifest], REGISTRY.plugins())  # kept registers Manifests only
 
 
-@contextmanager
-def trial(*manifests: Manifest) -> Generator[Manifest | tuple[Manifest, ...]]:
-    """Register made-up manifests for a test's length, counted as installed; then they are gone again."""
-    global _ordered
-    for manifest in manifests:
-        _modules[manifest.name] = manifest
-        _from[manifest.name] = "a test"
-        _trials.add(manifest.name)
-    _ordered = None
-    _single.clear()
-    try:
-        yield manifests[0] if len(manifests) == 1 else manifests
-    finally:
-        for manifest in manifests:
-            _modules.pop(manifest.name, None)
-            _from.pop(manifest.name, None)
-            _trials.discard(manifest.name)
-        _ordered = None
-        _single.clear()
-
-
-def services(name: str) -> list[Callable]:
-    """The functions every module publishes under a service name, in the build's order: "documents" (the texts it
-    made, for the search index), "texts-of-message" (what it read in one message's files)."""
-    return [m.services[name] for m in modules() if name in m.services]
+load = REGISTRY.load  # import the modules this build carries, once
+trial = REGISTRY.trial  # made-up manifests for a test's length, counted as installed
+services = REGISTRY.services  # every function published under a service name, in the build's order
+ask = REGISTRY.ask  # the one published function's answer, or `missing`
 
 
 def service(name: str, source: str | None = None) -> Callable:
     """The one function published under a service name: the first in the build's order, or, for a message's own
     services (its card, its files, its links: store/items.py), the one its source's module publishes (D060, D115:
     `source` is that module's name). Unavailable when no module publishes it."""
-    if source is not None:
-        mine = _single.get(f"{source}/{name}")
-        if mine is not None:
-            return mine
-        for module in modules():
-            if module.name == source and name in module.services:
-                _single[f"{source}/{name}"] = module.services[name]
-                return module.services[name]
-        raise Unavailable(f"{source} publishes no {name!r}")
-    found = _single.get(name)
-    if found is not None:
-        return found
-    providers = services(name)
-    if not providers:
-        raise Unavailable(f"no module publishes {name!r}")
-    _single[name] = providers[0]
-    return providers[0]
-
-
-def ask(name: str, *args: Any, missing: Any = None) -> Any:
-    """The answer of the one function published under `name`, or `missing` when no module publishes it (a module
-    not in this build: nothing read, nothing heard)."""
-    try:
-        provider = service(name)
-    except Unavailable:
-        return missing
-    return provider(*args)
+    return REGISTRY.service(name, source)
 
 
 def commands() -> dict[str, tuple[str, dict]]:

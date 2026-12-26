@@ -4,6 +4,12 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q224 | 2026-12-26 | (Q221 again) The browser half: (a) plugpoints Python only for now, kept keeping its own loaders in the page (card parts, module pages); (b) a JavaScript loader for any point's browser files too | "согласен а" (agreed, a) | D218: Python only |
+| Q223 | 2026-12-26 | The name, weighed: plugpoints (both halves of Eclipse's model, free on PyPI), extpoints, plugboard, patchbay, switchboard (taken), outlets (backwards), sockets (Python's socket) | "давай" (go ahead: plugpoints) | D218: plugpoints |
+| Q222 | 2026-12-26 | The platform package's name: plugboard, extpoints, sockets, or one of the user's? | "let's weight the names" | weighed: Q223 |
+| Q221 | 2026-12-26 | The platform package with a browser half too (a loader for modules' browser files, as message-body.js loads card parts), or Python only? | "don't understand" | explained again: Q224 |
+| Q220 | 2026-12-26 | How far: (a) the whole way, Manifest's fields becoming extension points declared by their consumers; (b) only the reusable engine under kept's Manifest | "a" | D218 |
+| Q219 | 2026-12-26 | The provider/consumer core extracted as a reusable package (like Eclipse's platform): (a) a package in this repo, importing nothing of kept, moved out when a second project uses it; (b) its own repo now | "let's for now it live in a package in the repo later will be migrated out when i will have a second project" | D218 |
 | Q218 | 2026-12-25 | Telegram's own failed downloads (and link captures) still retried on every sync: the same 3-tries limit as X? | "yes do the same" | D207 |
 | Q217 | 2026-12-25 | Remove from kept: (a) deleted, a copy of the archive first and files to the Recycle Bin; (b) deleted outright; (c) hidden only, nothing deleted | "let's do c for now but should also stop any jobs related to that chat" | D206 |
 | Q216 | 2026-12-25 | A Remove from kept for a chat already in kept (its messages, versions, tags, search entries, the files no other chat holds)? | "we should be able to remove chats from kept too" | how: Q217 |

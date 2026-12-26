@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D218 The provider/consumer core becomes a platform package of its own, like Eclipse's (2026-12-26)
+
+The registry mixes a reusable engine (registration in the build's order, a test's trial manifests, services, each
+module's own files, data-type families) with kept's own extension points: about 35 Manifest fields, each one a point
+the core knows by name, each new one a change to the core's dataclass. As in Eclipse, an extension point is to be
+declared by its consumer (an id, the type of its contributions, one or many, their order) and a module contributes to
+it by the point's id, never importing its consumer; the platform knows no point. Named plugpoints (Q223), Python only (Q224: kept keeps
+its own loaders of browser files). It lives in this repo, `src/plugpoints/`, a package of its own that imports nothing of kept (a test checks), moved to a repo of its own once a second project uses it
+(Q219). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
+declared points a group at a time, one commit each, until Manifest is gone. *Why not its own repo now: a dependency
+to approve and version before a second user exists. Why not only the engine: every new point would still change the
+core.*
+
 ## D217 A chat's source says how its chats behave, never "is it Telegram?" (2026-12-26)
 
 The last of the places the core knew a module. The pages asked `from_telegram(chat)` to choose "syncing now" or

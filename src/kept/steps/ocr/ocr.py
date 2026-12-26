@@ -1008,7 +1008,7 @@ registry.register(
         consumes=("gpu",),
         settings="ocr",
         text_words="text in its pictures",
-        static="web",
+        resources="web",
         card_parts="card-parts.js",
         stages=(  # short, so the name never wraps under the circle
             registry.Stage(

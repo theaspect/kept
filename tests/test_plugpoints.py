@@ -1,0 +1,100 @@
+"""plugpoints (D218): the platform kept's modules plug into, apart from kept. Its points, plug-ins, services and build
+order, on a registry of made-up plug-ins; and that it imports nothing of kept, so it can move to a repo of its own."""
+
+import ast
+import sys
+import unittest
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from plugpoints import Plugin, Point, Registry, Unavailable
+
+
+@dataclass(frozen=True)
+class Item:
+    label: str
+    order: int = 0
+
+
+ITEMS = Point("test.items", Item)
+SORTED = Point("test.items", Item, order=lambda item: item.order)
+ONE = Point("test.one", str, many=False)
+
+
+def made(composition: tuple[str, ...] = ("first", "second")) -> Registry:
+    registry = Registry(lambda: composition)
+    registry._loaded = True  # nothing to import: the plug-ins are registered by hand, as from those packages
+    return registry
+
+
+class PlugpointsTest(unittest.TestCase):
+    def test_the_build_order_is_the_compositions_not_the_registrations(self):
+        registry = made()
+        registry.register(Plugin("b", "B", contributes={"test.items": (Item("from b"),)}), "second")
+        registry.register(Plugin("a", "A", contributes={"test.items": (Item("from a"),)}), "first")
+        self.assertEqual([p.name for p in registry.plugins()], ["a", "b"])
+        self.assertEqual([i.label for i in registry.contributions(ITEMS)], ["from a", "from b"])
+
+    def test_a_plugin_from_a_package_outside_the_build_counts_for_nothing(self):
+        registry = made()
+        registry.register(Plugin("stray", "Stray", services={"s": lambda: 1}), "elsewhere")
+        self.assertEqual(registry.plugins(), [])
+        with self.assertRaises(Unavailable):
+            registry.service("s")
+        self.assertEqual(registry.ask("s", missing="none"), "none")
+
+    def test_a_point_orders_its_contributions_and_checks_their_type(self):
+        registry = made()
+        registry.register(Plugin("a", "A", contributes={"test.items": (Item("late", 20), Item("early", 10))}), "first")
+        self.assertEqual([i.label for i in registry.contributions(SORTED)], ["early", "late"])
+        self.assertEqual([p.name for p, _ in registry.contributors(SORTED)], ["a", "a"])
+        registry.register(Plugin("b", "B", contributes={"test.items": ("not an Item",)}), "second")
+        with self.assertRaisesRegex(TypeError, "b contributes a str to test.items"):
+            registry.contributions(ITEMS)
+
+    def test_a_point_taking_one_uses_the_first(self):
+        registry = made()
+        with self.assertRaises(Unavailable):
+            registry.one(ONE)
+        registry.register(Plugin("b", "B", contributes={"test.one": ("b's",)}), "second")
+        registry.register(Plugin("a", "A", contributes={"test.one": ("a's",)}), "first")
+        self.assertEqual(registry.one(ONE), "a's")
+
+    def test_services_first_in_order_or_the_named_plugins(self):
+        registry = made()
+        registry.register(Plugin("a", "A", services={"greet": lambda who: f"a greets {who}"}), "first")
+        registry.register(Plugin("b", "B", services={"greet": lambda who: f"b greets {who}"}), "second")
+        self.assertEqual(registry.ask("greet", "someone"), "a greets someone")
+        self.assertEqual(registry.service("greet", "b")("someone"), "b greets someone")
+        self.assertEqual(len(registry.services("greet")), 2)
+        with self.assertRaises(Unavailable):
+            registry.service("greet", "c")
+
+    def test_a_trial_counts_for_its_length_and_every_change_is_seen(self):
+        registry = made()
+        before = registry.generation
+        with registry.trial(Plugin("t", "T", contributes={"test.items": (Item("tried"),)})):
+            self.assertEqual([i.label for i in registry.contributions(ITEMS)], ["tried"])
+        self.assertEqual(registry.contributions(ITEMS), [])  # gone again, the cached lookup with it
+        self.assertGreater(registry.generation, before)
+
+    def test_a_plugin_without_files_has_no_folder(self):
+        registry = made()
+        registry.register(Plugin("a", "A"), "first")
+        self.assertIsNone(registry.resources("a"))
+        self.assertIsNone(registry.resources("missing"))
+
+    def test_it_imports_nothing_of_kept(self):  # D218: it moves to a repo of its own when a second project uses it
+        for path in (ROOT / "src" / "plugpoints").rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+                if isinstance(node, ast.ImportFrom):
+                    names = [node.module or ""]
+                self.assertFalse([n for n in names if n.split(".")[0] == "kept"], path.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

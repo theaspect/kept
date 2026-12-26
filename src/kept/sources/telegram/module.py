@@ -55,7 +55,7 @@ registry.register(
         name="telegram",
         title="Telegram",
         chats=registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),  # D217
-        static="web",
+        resources="web",
         card_parts="card-parts.js",
         stages=(  # its three tracks' circles (D212); links their own, beside the reading (Q103)
             registry.Stage("reading messages", "💬", "Messages", 10),

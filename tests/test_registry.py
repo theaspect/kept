@@ -227,9 +227,7 @@ class RegistryTest(unittest.TestCase):
             with self.assertRaises(registry.Unavailable):
                 registry.service("made-up-stray")
         finally:
-            registry._modules.pop(stray.name, None)
-            registry._from.pop(stray.name, None)
-            registry._ordered = None
+            registry.REGISTRY.forget(stray.name)
 
     def test_the_core_imports_no_modules_code(self):  # lean core item 14: only installed.py names them
         import re
