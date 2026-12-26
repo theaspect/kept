@@ -14,7 +14,7 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-from kept.core import config
+from kept.core import config, registry
 
 PROGRAM_FILE = config.program_settings_file()  # first: beside the program (Q83)
 SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # then the data's; the page's changes on top (archive)
@@ -374,18 +374,18 @@ class Settings:
         return Settings(sections={**self.sections, name: value}, **core_values)
 
 
+# its point (D101, D218): each module's section of the settings
+SECTIONS = registry.declare(registry.Point("kept.settings", registry.SettingsSection))
+
+
 def module_defaults() -> dict[str, Any]:
     """Each registered module's section with its defaults (D101)."""
-    from kept.core import registry
-
-    return {m.settings: m.settings_type() for m in registry.modules() if m.settings_type is not None}
+    return {s.key: s.defaults() for s in registry.contributions(SECTIONS) if s.defaults is not None}
 
 
 def module_sections(data: dict[str, Any]) -> dict[str, Any]:
     """Each registered module's section parsed by the module from its table of the layered values."""
-    from kept.core import registry
-
-    return {m.settings: m.parse(data.get(m.settings, {})) for m in registry.modules() if m.parse is not None}
+    return {s.key: s.parse(data.get(s.key, {})) for s in registry.contributions(SECTIONS) if s.parse is not None}
 
 
 def file_layers() -> list[tuple[str, dict[str, Any]]]:

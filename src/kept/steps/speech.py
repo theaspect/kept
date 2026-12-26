@@ -848,7 +848,6 @@ registry.register(
         produces=SpeechStep.produces,
         publishes=("text-in-file", "card-part:heard"),
         consumes=("gpu",),
-        settings="transcripts",
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -886,12 +885,17 @@ registry.register(
             "kept.text-words": ("what is said in it",),
             "kept.chat-settings": (CHAT_SETTINGS,),
             "kept.commands": (_command_tree(),),
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="transcripts",
+                    section=SECTION,
+                    declares=DECLARES,
+                    defaults=TranscriptSettings,
+                    parse=parse_settings,
+                ),
+            ),
+            "kept.health": (health,),
         },
-        section=SECTION,
-        declares=DECLARES,
-        settings_type=TranscriptSettings,
-        parse=parse_settings,
-        health=health,
         engines=ENGINES,
         services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message},
         tables=("media_speech",),

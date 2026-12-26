@@ -45,12 +45,6 @@ class Manifest(Plugin):
     produces: tuple[str, ...] = ()  # data types it makes (each result with its provenance, D090)
     publishes: tuple[str, ...] = ()  # services others may call
     consumes: tuple[str, ...] = ()  # services it calls on others
-    settings: str = ""  # its section of the settings ("ocr": [ocr] in settings.toml)
-    section: tuple = ()  # (icon, title, what it is about, folded by default) on the page
-    declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (core/catalog.py)
-    settings_type: type | None = None  # its section's class: its defaults
-    parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
-    health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
     engines: tuple = ()  # its engines in extension points (D068): check, Test, limits
     tables: tuple[str, ...] = ()  # its own tables in the shared databases (Q117): no one else's code reads them
     schema: str = ""  # its tables' statements in derived.sqlite (made with the file)
@@ -64,6 +58,17 @@ class Manifest(Plugin):
     doctor: Callable[..., list] | None = None  # (settings, running step names) -> [(key, what, unit, why)]: its steps
     # on in Settings that cannot run here (lean core item 18)
     caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
+
+
+@dataclass(frozen=True)
+class SettingsSection:
+    """A module's section of the settings (D101), contributed to `kept.settings` (core/settings.py)."""
+
+    key: str  # its table in settings.toml: "ocr" for [ocr]
+    defaults: type | None = None  # its section's class: its defaults
+    parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
+    section: tuple = ()  # (icon, title, what it is about, folded by default) on the page
+    declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (core/catalog.py)
 
 
 @dataclass(frozen=True)

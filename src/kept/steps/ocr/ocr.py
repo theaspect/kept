@@ -1006,7 +1006,6 @@ registry.register(
         produces=OcrStep.produces,
         publishes=("text-in-file", "card-part:file-text"),
         consumes=("gpu",),
-        settings="ocr",
         resources="web",
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -1026,12 +1025,13 @@ registry.register(
             "kept.text-words": ("text in its pictures",),
             "kept.chat-settings": (CHAT_SETTINGS,),
             "kept.commands": (_command_tree(),),
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="ocr", section=SECTION, declares=DECLARES, defaults=OcrSettings, parse=parse_settings
+                ),
+            ),
+            "kept.health": (health,),
         },
-        section=SECTION,
-        declares=DECLARES,
-        settings_type=OcrSettings,
-        parse=parse_settings,
-        health=health,
         engines=ENGINES,
         services={
             "documents": documents,

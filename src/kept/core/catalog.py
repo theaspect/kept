@@ -15,8 +15,8 @@ from dataclasses import asdict, fields
 from datetime import UTC, datetime
 from typing import Any
 
+from kept.core import registry, urls
 from kept.core import settings as settings_file
-from kept.core import urls
 
 # ---- the declarations ----
 
@@ -82,15 +82,17 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
 }
 
 
+# its point (D101, D218): each module's checks for This PC, (settings) -> [{what, state, detail, fix}]
+HEALTH = registry.declare(registry.Point("kept.health", object))
+
+
 def _published() -> tuple[dict[str, tuple], dict[str, dict[str, Any]]]:
     """The sections and settings the modules publish (D101): their manifests, in the build's order."""
-    from kept.core import registry
-
     sections, declared = {}, {}
-    for module in registry.modules():
-        if module.section:
-            sections[module.settings] = module.section
-        declared.update(module.declares)
+    for section in registry.contributions(settings_file.SECTIONS):
+        if section.section:
+            sections[section.key] = section.section
+        declared.update(section.declares)
     return sections, declared
 
 
@@ -738,9 +740,8 @@ def health() -> list[dict[str, Any]]:
 
     current = settings_file.load()
     found = []
-    for module in registry.modules():  # each module's own checks (D101), in the build's order
-        if module.health is not None:
-            found += module.health(current)
+    for health in registry.contributions(HEALTH):  # each module's own checks (D101), in the build's order
+        found += health(current)
     found.append(_proxy_health(current.proxy))
     for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)):
         found.append(

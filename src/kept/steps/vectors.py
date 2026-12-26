@@ -1108,12 +1108,17 @@ registry.register(
                 },
             ),
             "kept.guide-checks": ({"Search by meaning": ("Search by meaning", True)},),
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="search", section=SECTION, declares=DECLARES, defaults=SearchSettings, parse=parse_settings
+                ),
+            ),
+            "kept.health": (health,),
         },
         accepts=EmbeddingStep.accepts,
         produces=EmbeddingStep.produces,
         publishes=("search:meaning", "search-keep-loaded", "search-warm"),
         consumes=("gpu",),
-        settings="search",
         services={
             "search": lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
                 db, query, where_sql, args, limit, exhaustive
@@ -1123,11 +1128,6 @@ registry.register(
             "search-warm": lambda: warm(_settings_now()),
         },  # the search box focused
         tables=("vector_docs", "vector_index"),
-        section=SECTION,
-        declares=DECLARES,
-        settings_type=SearchSettings,
-        parse=parse_settings,
-        health=health,
         schema=SCHEMA,
         steps=_steps,
         models=DOWNLOADS,

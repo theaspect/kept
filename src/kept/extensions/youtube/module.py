@@ -241,16 +241,16 @@ MANIFEST = registry.register(
                     )
                 },
             ),
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="youtube", section=SECTION, declares=DECLARES, defaults=YouTubeSettings, parse=parse_settings
+                ),
+            ),
+            "kept.health": (health,),
         },
         accepts=youtube.VideoStep.accepts,
         produces=youtube.VideoStep.produces + ("capture:youtube",),
         consumes=("net:youtube.com",),
-        settings="youtube",
-        section=SECTION,
-        declares=DECLARES,
-        settings_type=YouTubeSettings,
-        parse=parse_settings,
-        health=health,
         steps=_steps,
         limits={"net:youtube.com": Limit(1, EVERY)},  # one video at a time, 30 s between two starts
         services={"card-parts": {youtube.CAPTURE: youtube.card_part}},

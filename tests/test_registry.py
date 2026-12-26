@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from kept.core import registry
+from kept.core import settings as settings_file
 from kept.core.settings import LinkSettings, Settings
 from kept.steps import pipeline
 from kept.steps.ocr.ocr import OcrSettings
@@ -27,6 +28,8 @@ CONSUMERS = (
     "kept.store.items",
     "kept.store.chat_settings",
     "kept.cli.tree",
+    "kept.core.settings",
+    "kept.core.catalog",
 )
 
 
@@ -99,7 +102,8 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(found["whisper"].produces, ("text:transcript",))
         self.assertEqual(found["embeddings"].accepts, ("text:",))
         self.assertEqual([m.name for m in registry.publishing("search")], ["embeddings"])  # by meaning
-        self.assertTrue(all(found[n].steps is not None and found[n].settings for n in ("ocr", "whisper", "embeddings")))
+        sectioned = {m.name for m, _ in registry.contributors(settings_file.SECTIONS)}
+        self.assertTrue(all(found[n].steps is not None and n in sectioned for n in ("ocr", "whisper", "embeddings")))
         self.assertEqual(found["x"].engines[0].key, "fxembed")  # the sources' engines are theirs too (step 4)
         self.assertEqual(found["telegram"].engines[0].point, "transcripts.voice_sources")
 

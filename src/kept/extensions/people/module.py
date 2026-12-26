@@ -350,12 +350,6 @@ registry.register(
         title="People",
         accepts=people.FacesStep.accepts,
         produces=people.FacesStep.produces,
-        settings="faces",
-        section=SECTION,
-        declares=DECLARES,
-        settings_type=FacesSettings,
-        parse=parse_settings,
-        health=health,
         tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
         schema=people.SCHEMA,
         steps=_steps,
@@ -390,6 +384,12 @@ registry.register(
                     )
                 },
             ),
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="faces", section=SECTION, declares=DECLARES, defaults=FacesSettings, parse=parse_settings
+                ),
+            ),
+            "kept.health": (health,),
         },
     )
 )
