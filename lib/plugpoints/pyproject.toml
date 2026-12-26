@@ -1,0 +1,48 @@
+[build-system]
+# built by the standard library alone: build_backend.py, in this tree, is the PEP 517 backend (nothing to download)
+requires = []
+build-backend = "build_backend"
+backend-path = ["."]
+
+[project]
+name = "plugpoints"
+version = "0.1.0"
+description = "Extension points and plug-ins, after Eclipse's platform: consumers declare points, plug-ins contribute by id. Standard library only."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Constantine" }]
+keywords = ["plugins", "plug-ins", "extension points", "eclipse", "registry", "services", "modular"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/theaspect/plugpoints"
+Source = "https://github.com/theaspect/plugpoints"
+Issues = "https://github.com/theaspect/plugpoints/issues"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "ANN"]
+ignore = ["E501", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402", "ANN"]  # the tests put src on the path first, then import plugpoints
+
+[tool.ruff.lint.isort]
+known-first-party = ["plugpoints"]

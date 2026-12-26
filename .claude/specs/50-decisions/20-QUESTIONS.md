@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q227 | 2026-12-26 | plugpoints' repo layout: (a) the package at the repo's top, kept unchanged; (b) the usual src/ layout, as PyPI expects, kept finding it at a new place | "let's target pypi publishing" | D218: (b), at lib/plugpoints/src/plugpoints |
+| Q226 | 2026-12-26 | Its repo: theaspect/plugpoints, Apache-2.0 like kept; public or private? | "go apache 2.0 wtith proper readme and build script" (and PyPI the target: public) | D218 |
+| Q225 | 2026-12-26 | plugpoints in its own repo now, inside kept for easy changes: (a) git subtree (ordinary files in kept, pushed and pulled with git subtree); (b) a submodule (two commits per change, the build's git archive skips it) | "a" | D218: lib/plugpoints, a git subtree of theaspect/plugpoints |
 | Q224 | 2026-12-26 | (Q221 again) The browser half: (a) plugpoints Python only for now, kept keeping its own loaders in the page (card parts, module pages); (b) a JavaScript loader for any point's browser files too | "согласен а" (agreed, a) | D218: Python only |
 | Q223 | 2026-12-26 | The name, weighed: plugpoints (both halves of Eclipse's model, free on PyPI), extpoints, plugboard, patchbay, switchboard (taken), outlets (backwards), sockets (Python's socket) | "давай" (go ahead: plugpoints) | D218: plugpoints |
 | Q222 | 2026-12-26 | The platform package's name: plugboard, extpoints, sockets, or one of the user's? | "let's weight the names" | weighed: Q223 |

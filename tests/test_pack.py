@@ -31,7 +31,7 @@ class PackTest(unittest.TestCase):
         skip = shutil.ignore_patterns("__pycache__", "*.pyc")
         shutil.copytree(ROOT / "src" / "kept", cls.package, ignore=skip)
         cls.platform = cls.temp / "staging" / "plugpoints"
-        shutil.copytree(ROOT / "src" / "plugpoints", cls.platform, ignore=skip)
+        shutil.copytree(ROOT / "lib" / "plugpoints" / "src" / "plugpoints", cls.platform, ignore=skip)
         made = {"version": "9.9.9", "build": "9.9.9+20260101.1111111", "commit": "1111111", "built_at": "2026-01-01"}
         (cls.package / "build.json").write_text(json.dumps(made), encoding="utf-8")
         cls.program = cls.temp / "program"

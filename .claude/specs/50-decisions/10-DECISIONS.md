@@ -9,10 +9,14 @@ module's own files, data-type families) with kept's own extension points: about 
 the core knows by name, each new one a change to the core's dataclass. As in Eclipse, an extension point is to be
 declared by its consumer (an id, the type of its contributions, one or many, their order) and a module contributes to
 it by the point's id, never importing its consumer; the platform knows no point. Named plugpoints (Q223), Python only (Q224: kept keeps
-its own loaders of browser files). It lives in this repo, `src/plugpoints/`, a package of its own that imports nothing of kept (a test checks), moved to a repo of its own once a second project uses it
-(Q219). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
-declared points a group at a time, one commit each, until Manifest is gone. *Why not its own repo now: a dependency
-to approve and version before a second user exists. Why not only the engine: every new point would still change the
+its own loaders of browser files). It started in this repo as `src/plugpoints/` (Q219); the user then chose its own repo at once (Q225-Q227):
+theaspect/plugpoints, Apache-2.0, laid out for PyPI (`src/plugpoints/`, its tests, a README, a build of the standard
+library alone that is also its PEP 517 backend), kept holding it at `lib/plugpoints/` as a git subtree: ordinary
+files changed and committed in kept, sent with `git subtree push --prefix=lib/plugpoints plugpoints master`, taken
+back with `git subtree pull`. kept finds it from the source tree through `kept/__init__.py`; app\kept.zip carries it
+beside kept. It imports only the standard library (its tests check). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
+declared points a group at a time, one commit each, until Manifest is gone. *Why a subtree, not a submodule: one commit per change, and
+the build's `git archive` takes it as it is. Why not only the engine: every new point would still change the
 core.*
 
 ## D217 A chat's source says how its chats behave, never "is it Telegram?" (2026-12-26)

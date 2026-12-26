@@ -42,10 +42,11 @@ jobs:
           .venv\Scripts\ruff check --output-format github
           .venv\Scripts\ruff format --check
       - name: ty (the tests' types come later, D181)
-        run: .venv\Scripts\ty check src scripts
+        run: .venv\Scripts\ty check src scripts lib/plugpoints/src
       - name: Tests, with coverage
         run: |
           .venv\Scripts\python -m coverage run -m unittest discover -s tests
+          .venv\Scripts\python -m coverage run -a -m unittest discover -s lib/plugpoints/tests
           .venv\Scripts\python -m coverage report --skip-covered --sort=cover
 
   build:

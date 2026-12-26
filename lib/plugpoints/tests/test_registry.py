@@ -1,7 +1,9 @@
-"""plugpoints (D218): the platform kept's modules plug into, apart from kept. Its points, plug-ins, services and build
-order, on a registry of made-up plug-ins; and that it imports nothing of kept, so it can move to a repo of its own."""
+"""The registry: points, plug-ins, services and the build's order, on made-up plug-ins; the README's example as
+written; and that the package imports the standard library alone."""
 
 import ast
+import re
+import subprocess
 import sys
 import unittest
 from dataclasses import dataclass
@@ -87,13 +89,27 @@ class PlugpointsTest(unittest.TestCase):
         self.assertIsNone(registry.resources("a"))
         self.assertIsNone(registry.resources("missing"))
 
-    def test_it_imports_nothing_of_kept(self):  # D218: it moves to a repo of its own when a second project uses it
+    def test_it_imports_the_standard_library_alone(self):
         for path in (ROOT / "src" / "plugpoints").rglob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
-                if isinstance(node, ast.ImportFrom):
+                if isinstance(node, ast.ImportFrom) and not node.level:
                     names = [node.module or ""]
-                self.assertFalse([n for n in names if n.split(".")[0] == "kept"], path.name)
+                outside = [n for n in names if n.split(".")[0] not in sys.stdlib_module_names | {"plugpoints"}]
+                self.assertFalse(outside, path.name)
+
+    def test_the_readmes_example_runs_as_written(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        example = re.search(r"## A quick example\s+```python\n(.*?)```", readme, re.S)
+        self.assertIsNotNone(example)
+        assert example is not None
+        run = subprocess.run(
+            [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'src')!r})\n" + example[1]],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.splitlines(), ["Monthly report", "report for 2026-01"])
 
 
 if __name__ == "__main__":

@@ -39,7 +39,10 @@ SIGNER = "Python Software Foundation"
 
 DIST = ROOT / "dist"
 APP = DIST / "kept"
-PACKAGES = ("kept", "plugpoints")  # src's packages app\\kept.zip carries: kept, and its platform beside it (D218)
+# the packages app\\kept.zip carries, from where the tree has them: kept, and its platform beside it (D218: its own
+# repo's, a git subtree at lib/plugpoints)
+PACKAGES = {"kept": "src/kept", "plugpoints": "lib/plugpoints/src/plugpoints"}
+TESTS = ("tests", "lib/plugpoints/tests")  # kept's, and its platform's
 CACHE = ROOT / "third_party" / "python"
 LAUNCHER = ROOT / "build" / "launcher"
 SKIP_BIN = {".lib", ".exp", ".pdb", ".ilk"}
@@ -228,8 +231,8 @@ def pack_program() -> dict:
     staging = DIST / "kept-package"
     if staging.exists():
         shutil.rmtree(staging)
-    for package in PACKAGES:
-        copy_committed(f"src/{package}", staging / package)
+    for package, where in PACKAGES.items():
+        copy_committed(where, staging / package)
     made = release_build()
     (staging / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
     epoch = str(int(commit_time().timestamp()))
@@ -337,7 +340,11 @@ def run_lint() -> None:
     if not (tools / "ruff.exe").is_file():
         say("Lint skipped: no .venv with the pinned tools (BUILD.md); CI checks it")
         return
-    for command in (["ruff", "check"], ["ruff", "format", "--check"], ["ty", "check", "src", "scripts"]):
+    for command in (
+        ["ruff", "check"],
+        ["ruff", "format", "--check"],
+        ["ty", "check", "src", "scripts", "lib/plugpoints/src"],
+    ):
         result = subprocess.run(
             [str(tools / f"{command[0]}.exe"), *command[1:]],
             cwd=ROOT,
@@ -353,19 +360,20 @@ def run_lint() -> None:
 
 
 def run_tests() -> None:
-    say(f"Testing on the bundled Python {PYTHON_VERSION}...")
-    result = subprocess.run(
-        [str(APP / "python" / "python.exe"), "-X", "utf8", "-m", "unittest", "discover", "-s", "tests"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    tail = (result.stdout + result.stderr).strip().splitlines()[-30:]
-    say("\n".join(tail))
-    if result.returncode:
-        raise SystemExit("tests failed on the bundled Python")
+    for folder in TESTS:
+        say(f"Testing {folder} on the bundled Python {PYTHON_VERSION}...")
+        result = subprocess.run(
+            [str(APP / "python" / "python.exe"), "-X", "utf8", "-m", "unittest", "discover", "-s", folder],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        tail = (result.stdout + result.stderr).strip().splitlines()[-30:]
+        say("\n".join(tail))
+        if result.returncode:
+            raise SystemExit(f"{folder} failed on the bundled Python")
 
 
 def running_from(folder: Path) -> list[str]:

@@ -1,4 +1,4 @@
-"""plugpoints: extension points and the plug-ins contributing to them, after Eclipse's platform (kept's D218).
+"""plugpoints: extension points and the plug-ins contributing to them, after Eclipse's platform.
 
 - A consumer declares a `Point`: its id, the type of what is contributed to it, one or many, their order.
 - A plug-in (`Plugin`) contributes to points by their ids, so it never imports its consumers, and publishes services:

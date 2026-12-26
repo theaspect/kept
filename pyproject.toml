@@ -8,11 +8,11 @@ license-files = ["LICENSE"]
 dependencies = []  # standard library only (D003)
 
 [tool.pyright]
-extraPaths = ["src"]
+extraPaths = ["src", "lib/plugpoints/src"]
 
 [tool.ty.environment]  # the type checker (D181): `.venv\Scripts\ty check`
 python-version = "3.12"
-root = ["src", "scripts", "tests"]  # where `import kept`, `import build`, `import made_up_archive` resolve
+root = ["src", "scripts", "tests", "lib/plugpoints/src"]  # where `import kept`, `import build`, `import made_up_archive`, `import plugpoints` resolve
 
 [tool.ty.src]
 exclude = ["third_party", "build", "dist", "dev-data"]
@@ -20,7 +20,7 @@ exclude = ["third_party", "build", "dist", "dev-data"]
 [tool.ruff]  # lint and format (D174); `.venv\Scripts\ruff check` (requirements-dev.txt)
 line-length = 120
 target-version = "py312"
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "lib/plugpoints/src"]
 extend-exclude = ["third_party", "build", "dist", "dev-data"]
 
 [tool.ruff.format]  # Black's style, once over everything (Q185); the specs' code examples are prose, left as written
@@ -45,4 +45,4 @@ known-first-party = ["kept", "plugpoints"]
 
 [tool.coverage.run]  # `.venv\Scripts\python -m coverage run -m unittest discover -s tests`, then `coverage report` (D174)
 branch = true
-source = ["src/kept", "src/plugpoints"]
+source = ["src/kept", "lib/plugpoints/src/plugpoints"]
