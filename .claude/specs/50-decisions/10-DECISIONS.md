@@ -14,7 +14,8 @@ theaspect/plugpoints, Apache-2.0, laid out for PyPI (`src/plugpoints/`, its test
 library alone that is also its PEP 517 backend), kept holding it at `lib/plugpoints/` as a git subtree: ordinary
 files changed and committed in kept, sent with `git subtree push --prefix=lib/plugpoints plugpoints master`, taken
 back with `git subtree pull`. kept finds it from the source tree through `kept/__init__.py`; app\kept.zip carries it
-beside kept. It imports only the standard library (its tests check). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
+beside kept. It imports only the standard library (its tests check). Published on PyPI as plugpoints 0.1.0 (2026-12-26): a GitHub release runs
+its publish.yml, trusted publishing with no token kept (publish.py, the standard library). In steps (Q220): the engine with kept's registry on it, Manifest unchanged; then Manifest's fields moved to
 declared points a group at a time, one commit each, until Manifest is gone. *Why a subtree, not a submodule: one commit per change, and
 the build's `git archive` takes it as it is. Why not only the engine: every new point would still change the
 core.*
