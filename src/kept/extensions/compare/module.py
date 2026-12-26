@@ -239,37 +239,54 @@ registry.register(
                 compare.files_path,
             )
         },
-        commands={
-            "compare": (
-                "a folder on this PC compared with the archive",
+        contributes={
+            "kept.commands": (
                 {
-                    "folder": Action(
-                        "PATH [--output json]",
-                        "which of the folder's files are also in kept (the same bytes), "
-                        "which pictures are similar to one in kept, which are not in kept; nothing is copied or "
-                        "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
-                        command,
-                    ),
-                    "result": Action(
-                        "FOLDER [--state kept|looks|only]",
-                        "the last comparison of a folder, as the Compare page shows it",
-                        result_command,
-                    ),
-                    "recycle": Action(
-                        "FOLDER (FILE... | --state S) [--yes]",
-                        "move files of the last comparison to the Recycle "
-                        "Bin, each checked again: never a file not in kept",
-                        recycle_command,
-                    ),
+                    "compare": (
+                        "a folder on this PC compared with the archive",
+                        {
+                            "folder": Action(
+                                "PATH [--output json]",
+                                "which of the folder's files are also in kept (the same bytes), "
+                                "which pictures are similar to one in kept, which are not in kept; nothing is copied or "
+                                "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
+                                command,
+                            ),
+                            "result": Action(
+                                "FOLDER [--state kept|looks|only]",
+                                "the last comparison of a folder, as the Compare page shows it",
+                                result_command,
+                            ),
+                            "recycle": Action(
+                                "FOLDER (FILE... | --state S) [--yes]",
+                                "move files of the last comparison to the Recycle "
+                                "Bin, each checked again: never a file not in kept",
+                                recycle_command,
+                            ),
+                        },
+                    )
                 },
-            )
-        },
-        routes={
-            "GET /api/compare/result": result,
-            "GET /api/compare/run": run_state,
-            "GET /api/compare/places": places,
-            "POST /api/compare/start": start,
-            "POST /api/compare/recycle": recycle,
+            ),
+            "kept.routes": (
+                {
+                    "GET /api/compare/result": result,
+                    "GET /api/compare/run": run_state,
+                    "GET /api/compare/places": places,
+                    "POST /api/compare/start": start,
+                    "POST /api/compare/recycle": recycle,
+                },
+            ),
+            "kept.pages": (
+                {
+                    "/compare": registry.Page(
+                        "Compare a folder",
+                        "🔍 Compare",
+                        "any folder on this PC checked against kept: which of its files kept has too",
+                        "kept-compare",
+                        "compare.js",
+                    )
+                },
+            ),
         },
         jobs=(
             Job(
@@ -283,15 +300,6 @@ registry.register(
                 holds=("folder-compare",),
             ),
         ),
-        pages={
-            "/compare": registry.Page(
-                "Compare a folder",
-                "🔍 Compare",
-                "any folder on this PC checked against kept: which of its files kept has too",
-                "kept-compare",
-                "compare.js",
-            )
-        },
         resources="web",
     )
 )

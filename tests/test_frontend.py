@@ -109,7 +109,7 @@ class FrontendTest(unittest.TestCase):
 
     def test_every_import_of_our_components_resolves_to_a_file(self):
         seen, queue = set(), [f"/static/components/{p.name}" for p in COMPONENTS.glob("*.js")]
-        queue += [f"/static/modules/{m.name}/{page.script}" for m, page in registry.pages().values()]
+        queue += [f"/static/modules/{m.name}/{page.script}" for m, page in viewer.module_pages().values()]
         queue += viewer.card_part_scripts()  # the modules' card parts (D214), loaded by message-body.js
         while queue:  # our modules, and every module of the vendored libraries they pull in
             url = queue.pop()

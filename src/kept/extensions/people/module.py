@@ -359,22 +359,8 @@ registry.register(
         tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
         schema=people.SCHEMA,
         steps=_steps,
-        commands=_command_tree(),
         models=(FACES,),
         doctor=_cannot_run,
-        routes={
-            "GET /api/people": overview,
-            "GET /api/people/person": person,
-            "POST /api/people/name": rename,
-            "POST /api/people/hide": hide,
-            "POST /api/people/merge": merge,
-            "POST /api/people/move": move,
-        },
-        pages={
-            "/people": registry.Page(
-                "People", "🧑 People", "faces in the pictures, grouped into people", "kept-people", "people.js"
-            )
-        },
         resources="web",
         contributes={
             "kept.offer": (
@@ -385,7 +371,25 @@ registry.register(
                     "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
                     ("faces",),
                 ),
-            )
+            ),
+            "kept.commands": (_command_tree(),),
+            "kept.routes": (
+                {
+                    "GET /api/people": overview,
+                    "GET /api/people/person": person,
+                    "POST /api/people/name": rename,
+                    "POST /api/people/hide": hide,
+                    "POST /api/people/merge": merge,
+                    "POST /api/people/move": move,
+                },
+            ),
+            "kept.pages": (
+                {
+                    "/people": registry.Page(
+                        "People", "🧑 People", "faces in the pictures, grouped into people", "kept-people", "people.js"
+                    )
+                },
+            ),
         },
     )
 )

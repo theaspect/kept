@@ -141,6 +141,8 @@ registry.register(
                 ),
             ),
             "kept.text-words": ("a linked post's captions",),
+            "kept.commands": (imports_page.GROUPS,),
+            "kept.routes": (imports_page.ROUTES,),
         },
         accepts=("link:",),
         produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
@@ -165,7 +167,5 @@ registry.register(
             "files-of-message": posts.files_of,
             "capture-parts": post_translations.capture_parts,
         },
-        commands=imports_page.GROUPS,
-        routes=imports_page.ROUTES,
     )
 )

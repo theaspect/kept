@@ -26,6 +26,7 @@ CONSUMERS = (
     "kept.guide",
     "kept.store.items",
     "kept.store.chat_settings",
+    "kept.cli.tree",
 )
 
 
@@ -40,7 +41,8 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(places["pages"]["People page"], "/people")  # a module's page
         self.assertEqual(places["pages"]["Compare page"], "/compare")  # by its menu's words ("🔍 Compare")
         page = registry.Page("Made up", "🧪 Made up", "made-up", "kept-made-up", "made-up.js")
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", pages={"/made-up": page})):
+        made_up = registry.Manifest(name="made-up", title="Made up", contributes={"kept.pages": ({"/made-up": page},)})
+        with registry.trial(made_up):
             self.assertEqual(viewer.places_view()["pages"]["Made up page"], "/made-up")
 
     def test_the_search_help_names_each_modules_kind_of_text(self):  # D216: seen: from the modules
@@ -120,7 +122,8 @@ class RegistryTest(unittest.TestCase):
         from kept.cli import tree
 
         for module in registry.modules():
-            self.assertLessEqual(set(module.commands), {module.name}, module.name)
+            groups = {g for theirs in module.contributes.get("kept.commands", ()) for g in theirs}
+            self.assertLessEqual(groups, {module.name}, module.name)
             self.assertNotIn(module.name, tree.GROUPS, f"{module.name}: a core group of that name")
 
     def test_modules_turned_off_give_no_steps(self):
@@ -289,10 +292,18 @@ class RegistryTest(unittest.TestCase):
             registry.Manifest(
                 "fake-commands",
                 "Made up",
-                commands={
-                    "made-up": (
-                        "a made-up group",
-                        {"go": tree.Action("[--far]", "go somewhere made up", lambda rest: ran.append(rest) or 0)},
+                contributes={
+                    "kept.commands": (
+                        {
+                            "made-up": (
+                                "a made-up group",
+                                {
+                                    "go": tree.Action(
+                                        "[--far]", "go somewhere made up", lambda rest: ran.append(rest) or 0
+                                    )
+                                },
+                            )
+                        },
                     )
                 },
             )
@@ -306,7 +317,7 @@ class RegistryTest(unittest.TestCase):
             self.assertIn("kept made-up go [--far]", out.getvalue())
             self.assertEqual(ran, [["--far"]])
             names = list(tree.groups())  # the modules' own groups first, in the build's order, then the core's
-            modules = [g for m in registry.modules() for g in m.commands]
+            modules = list(tree.module_groups())
             self.assertEqual(names[: len(modules)], modules)
             self.assertTrue({"telegram", "x", "ocr", "whisper", "compare", "people"} <= set(modules))
 
@@ -328,13 +339,17 @@ class RegistryTest(unittest.TestCase):
             registry.Manifest(
                 "fake-pages",
                 "Made up",
-                routes={
-                    "GET /api/made-up": lambda db, request: {
-                        "asked": request.get("q"),
-                        "chats": db.execute("SELECT count(*) FROM chats").fetchone()[0],
-                    },
-                    "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
-                    "POST /api/made-up/refuse": refuse,
+                contributes={
+                    "kept.routes": (
+                        {
+                            "GET /api/made-up": lambda db, request: {
+                                "asked": request.get("q"),
+                                "chats": db.execute("SELECT count(*) FROM chats").fetchone()[0],
+                            },
+                            "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
+                            "POST /api/made-up/refuse": refuse,
+                        },
+                    )
                 },
             )
         )
@@ -372,8 +387,8 @@ class RegistryTest(unittest.TestCase):
             config.OUTPUT_DIR, config.DATA_DIR = saved
             tmp.cleanup()
             fake.__exit__(None, None, None)
-        self.assertIsNotNone(registry.route("GET", "/api/telegram"))  # Telegram's login state, its own route
-        self.assertIsNotNone(registry.route("POST", "/api/telegram/start"))
+        self.assertIsNotNone(viewer.module_route("GET", "/api/telegram"))  # Telegram's login state, its own route
+        self.assertIsNotNone(viewer.module_route("POST", "/api/telegram/start"))
 
     def test_only_the_listed_files_import_telegrams_code(self):
         import re

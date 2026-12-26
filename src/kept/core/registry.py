@@ -55,10 +55,6 @@ class Manifest(Plugin):
     tables: tuple[str, ...] = ()  # its own tables in the shared databases (Q117): no one else's code reads them
     schema: str = ""  # its tables' statements in derived.sqlite (made with the file)
     steps: Callable[..., list] | None = None  # (settings, chat_id, label) -> its runner steps that can run here
-    commands: dict = field(default_factory=dict)  # `kept GROUP`: group -> (summary, {action: cli.tree.Action})
-    routes: dict = field(
-        default_factory=dict
-    )  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
     jobs: tuple = ()  # its runs.jobs.Job entries: started from the Jobs page, as the core's
     limits: dict = field(
         default_factory=dict
@@ -67,7 +63,6 @@ class Manifest(Plugin):
     # which settings need it (lean core item 15)
     doctor: Callable[..., list] | None = None  # (settings, running step names) -> [(key, what, unit, why)]: its steps
     # on in Settings that cannot run here (lean core item 18)
-    pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
     caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
 
 
@@ -143,11 +138,6 @@ class Page:
     script: str  # its file in the module's static folder: "compare.js"
 
 
-def pages() -> dict[str, tuple[Manifest, Page]]:
-    """Every module's page by its path, in the build's order."""
-    return {path: (m, page) for m in modules() for path, page in m.pages.items()}
-
-
 def static_dir(name: str) -> "Traversable | None":
     """The folder of a module's own browser files (its `resources`, beside the code that registered it) as an
     importlib.resources Traversable, or None: a folder in the source tree, a place inside app\\kept.zip (D125)."""
@@ -192,23 +182,6 @@ def service(name: str, source: str | None = None) -> Callable:
     services (its card, its files, its links: store/items.py), the one its source's module publishes (D060, D115:
     `source` is that module's name). Unavailable when no module publishes it."""
     return REGISTRY.service(name, source)
-
-
-def commands() -> dict[str, tuple[str, dict]]:
-    """Every module's command groups (`kept telegram ...`), in the build's order; the first module naming a group
-    wins."""
-    found: dict[str, tuple[str, dict]] = {}
-    for m in modules():
-        for group, spec in m.commands.items():
-            found.setdefault(group, spec)
-    return found
-
-
-def route(method: str, path: str) -> Callable | None:
-    """The module's function answering a viewer request ("GET", "/api/telegram"), or None: called with the archive
-    and the request (the query's parameters, or the posted JSON), it answers what is sent back as JSON."""
-    key = f"{method} {path}"
-    return next((m.routes[key] for m in modules() if key in m.routes), None)
 
 
 def text_kinds() -> list[tuple[str, Callable]]:

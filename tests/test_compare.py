@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, registry
+from kept.core import config
 from kept.extensions.compare import compare
 from kept.runs import jobs
 from kept.store import archive
@@ -255,7 +255,9 @@ class ExtensionTest(unittest.TestCase):
 
     def test_its_job_page_link_and_files(self):
         self.assertIn("folder-compare", jobs.JOBS)
-        self.assertIn("/compare", registry.pages())
+        from kept.viewer import viewer
+
+        self.assertIn("/compare", viewer.module_pages())
         status, body = self.get("/compare")
         self.assertEqual(status, 200)
         self.assertIn("<kept-compare></kept-compare>", body)

@@ -66,6 +66,8 @@ registry.register(
             "kept.chats": (
                 registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),
             ),
+            "kept.commands": (commands.GROUPS,),
+            "kept.routes": (pages.ROUTES,),
         },
         produces=("message:", "file:", "text:transcript"),
         publishes=(
@@ -124,8 +126,6 @@ registry.register(
             "chat-link": card.chat_link,
             "public-link": card.public_link,  # a public post's address (D200)
         },  # where Telegram opens a chat (the home page's ↗, D173)
-        commands=commands.GROUPS,
-        routes=pages.ROUTES,
         jobs=(
             Job(
                 "article-again",

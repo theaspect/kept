@@ -11,7 +11,11 @@ import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from kept.core import registry
 from kept.core.shapes import Action  # beside the registry (lean core item 16)
+
+# its point (D101, D218): each module's command groups, `kept GROUP`: group -> (summary, {action: Action})
+COMMANDS = registry.declare(registry.Point("kept.commands", dict))
 
 if TYPE_CHECKING:  # loaded when a command answers, as before
     from kept.cli.answers import Command
@@ -350,11 +354,19 @@ TOP: dict[str, Action] = {
 }
 
 
+def module_groups() -> dict[str, tuple[str, dict[str, Action]]]:
+    """Every module's command groups (`kept telegram ...`), in the build's order; the first module naming a group
+    wins."""
+    found: dict[str, tuple[str, dict[str, Action]]] = {}
+    for theirs in registry.contributions(COMMANDS):
+        for group, spec in theirs.items():
+            found.setdefault(group, spec)
+    return found
+
+
 def groups() -> dict[str, tuple[str, dict[str, Action]]]:
     """The modules' groups (in the build's order), then the core's."""
-    from kept.core import registry
-
-    return {**registry.commands(), **GROUPS}
+    return {**module_groups(), **GROUPS}
 
 
 def answering() -> dict[tuple[str, str], "Command"]:

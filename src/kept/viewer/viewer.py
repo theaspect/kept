@@ -711,7 +711,7 @@ def menu_view() -> dict[str, Any]:
         _menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs"),
         _menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor"),
         _menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import"),
-        *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
+        *(_menu_link(path, p.tip, p.link) for path, (_, p) in module_pages().items()),
         _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets"),
     ]
     return {
@@ -793,6 +793,24 @@ def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
 CARD_PARTS = registry.declare(registry.Point("kept.card-parts", str))
 
 
+# its points (D101, D116, D218): each module's pages, "/path" -> Page (its component and header link), and its routes,
+# "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
+PAGES = registry.declare(registry.Point("kept.pages", dict))
+ROUTES = registry.declare(registry.Point("kept.routes", dict))
+
+
+def module_pages() -> dict[str, tuple[registry.Plugin, registry.Page]]:
+    """Every module's page by its path, in the build's order."""
+    return {path: (m, page) for m, pages in registry.contributors(PAGES) for path, page in pages.items()}
+
+
+def module_route(method: str, path: str) -> Callable | None:
+    """The module's function answering a viewer request ("GET", "/api/telegram"), or None: called with the archive
+    and the request (the query's parameters, or the posted JSON), it answers what is sent back as JSON."""
+    key = f"{method} {path}"
+    return next((routes[key] for routes in registry.contributions(ROUTES) if key in routes), None)
+
+
 # its point (D216, D218): each module's kind of text in words, for the search help's seen: ("text in its pictures")
 TEXT_WORDS = registry.declare(registry.Point("kept.text-words", str, many=True))
 
@@ -820,7 +838,7 @@ def places_view() -> dict[str, dict[str, str]]:
     from kept.core import catalog
 
     pages = {}
-    for path, (_, page) in registry.pages().items():
+    for path, (_, page) in module_pages().items():
         words = page.link.lstrip("".join(c for c in page.link if not c.isalnum())).strip()  # "🔍 Compare": "Compare"
         pages.update({f"{page.title} page": path, f"{words} page": path})
     return {"settings": {section[1]: key for key, section in catalog.SECTIONS.items()}, "pages": pages}
@@ -3567,7 +3585,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/setup/hello",
         ):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
-        if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
+        if handler := module_route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
             return self._post_module(handler)
         if urlsplit(self.path).path == "/api/data/empty":  # a module's cache emptied on demand (registry.Cache)
             from kept.store import datafolder
@@ -4032,7 +4050,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(errors_page(a))
             if url.path == "/import":
                 return self.send_page(import_page(a))
-            if found := registry.pages().get(url.path):  # a module's own page (D116)
+            if found := module_pages().get(url.path):  # a module's own page (D116)
                 return self.send_page(module_page(found[0].name, found[1]))
             if url.path == "/api/errors":  # the Errors page's data (D095); kept errors list prints the same
                 found = with_containers(a, errors_data(a, params.get("show") == "all"))
@@ -4164,7 +4182,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/mirror-test":
                 found = settings_page.mirror_test(params.get("url", ""))
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
-            if handler := registry.route("GET", url.path):  # a module's own (D101 step 5): Telegram's login state
+            if handler := module_route("GET", url.path):  # a module's own (D101 step 5): Telegram's login state
                 try:
                     found = handler(a.db, params)
                 except registry.Refused as e:

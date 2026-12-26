@@ -233,7 +233,9 @@ class XImportTest(unittest.TestCase):
         from kept.core import registry
 
         path = self.export("a.zip", T2026)
-        look = registry.route("GET", "/api/x/preview")
+        from kept.viewer import viewer
+
+        look = viewer.module_route("GET", "/api/x/preview")
         first = look(self.db, {"path": str(path)})
         self.assertEqual((first["new"]["posts"], first["new"]["likes"], first["earlier"]), (5, 1, []))
         self.run_import(path)
