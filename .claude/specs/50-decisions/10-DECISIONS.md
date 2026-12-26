@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D227 — Search's source: filter, by the chat's source (2026-12-26)
+
+The user: "how to search only in telegram? source: ?", "i want filter to search only in telegram messages".
+`source:<name>` takes a chat source's module name (`telegram`, `x`; `-source:x` excludes): a source with a band of chat
+ids (D115, declared by its module, D217) matches its band; the one without, Telegram, matches every chat outside all
+bands. An unknown name is reported with the names there are.
+*Why:* the chat's source is known from its id alone, so the filter is one range check, no join. Rejected: `in:` with a
+list of chats (the X archives' chats change with each import); `is:telegram` (is: is a message's state, not its
+archive).
+
 ## D226 — Search's after: and before: take Grafana's relative times (2026-12-26)
 
 The user: "after:2026-09-01 should allow relative ranges 1 months. take a reference in grafana queries". Besides

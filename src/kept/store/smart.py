@@ -8,7 +8,8 @@
 - Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
-  `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`: a date YYYY-MM-DD, or a relative time
+  `from:direct`), `in:<chat name or id>`, `source:telegram|x` (whose archive the chat is in, D227), `after:<date>`,
+  `before:<date>`: a date YYYY-MM-DD, or a relative time
   as in Grafana, `now` and the minus optional: `after:1M` (= now-1M), `after:7d/d`, last month `after:1M/M
   before:1M/M` (core/dates.py, D226).
 - `seen:text|ocr|transcript|captions` (with words): where the words were found: the message's own text (caption, link
@@ -92,6 +93,7 @@ class Query:
     tags: list[tuple[str, bool]] = field(default_factory=list)  # (tag key, excluded)
     sources: list[tuple[str, bool]] = field(default_factory=list)  # from: name or id
     chats: list[tuple[str, bool]] = field(default_factory=list)  # in: name or id
+    origins: list[tuple[str, bool]] = field(default_factory=list)  # source: telegram, x (the module's name)
     hosts: list[tuple[str, bool]] = field(default_factory=list)  # site: any other site, part of its host name
     types: list[tuple[str, bool]] = field(default_factory=list)  # type: a file's extension ("pdf")
     seen: list[tuple[str, bool]] = field(default_factory=list)  # seen: where the words are (an index column)
@@ -106,6 +108,7 @@ class Query:
             self.tags
             or self.sources
             or self.chats
+            or self.origins
             or self.hosts
             or self.types
             or self.after
@@ -146,6 +149,12 @@ def parse(text: str) -> Query:
             q.sources.append((value, excluded))
         elif kind == "in" and value:
             q.chats.append((value, excluded))
+        elif kind == "source":
+            names = source_names()
+            if low in names:
+                q.origins.append((low, excluded))
+            else:
+                q.problems.append(f"source:{value}: one of {', '.join(sorted(names))}")
         elif kind in ("after", "before"):
             if dates.valid_moment(value):  # as typed: a relative time stays relative in the address (D226)
                 setattr(q, kind, value)
@@ -477,6 +486,26 @@ def _sender(name: str) -> tuple[str, list[Any]]:
     ), [like, like, like]
 
 
+def source_names() -> dict[str, tuple[int, int] | None]:
+    """The sources `source:` takes, by their module's name, with their band of chat ids (None: the source with no
+    band, Telegram, whose chats are all the others)."""
+    from kept.store import items
+
+    return {name: chats.band for name, chats in items.chat_sources().items()}
+
+
+def _source_sql(name: str) -> tuple[str, list[Any]]:
+    """A condition on `m` for the chats of one source: in its band, or, for the one with none, outside every band."""
+    bands = source_names()
+    band = bands.get(name)
+    if band is not None:
+        return "(m.chat_id BETWEEN ? AND ?)", [*band]
+    others = [b for b in bands.values() if b is not None]
+    if not others:
+        return "1", []
+    return "(" + " AND ".join(["m.chat_id NOT BETWEEN ? AND ?"] * len(others)) + ")", [n for b in others for n in b]
+
+
 def conditions(q: Query) -> tuple[str, list[Any]]:
     """SQL conditions on `m` (messages) for every filter of the query (not the words), and their parameters."""
     sql, args = "", []
@@ -492,6 +521,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
             f"message_facts WHERE forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?)))"
         )
         args += [*sender_args, *chat_args, *user_args, f"%{name}%"]
+    for name, excluded in q.origins:  # source: by the chat's id: each other source's band (D115, D227)
+        cond, cond_args = _source_sql(name)
+        sql += f" AND {'NOT ' if excluded else ''}{cond}"
+        args += cond_args
     for name, excluded in q.chats:
         if name.lstrip("-").isdigit():
             sql += f" AND m.chat_id {'!=' if excluded else '='} ?"

@@ -65,6 +65,26 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(at("2026-01-15", end=True), datetime(2026, 1, 15))  # before:: that day's start, exclusive
         self.assertEqual(dates.moment(""), None)
 
+    def test_source_by_the_chats_band(self):  # D227: source:telegram is every chat outside the other sources' bands
+        import sqlite3
+        from types import SimpleNamespace
+        from unittest import mock
+
+        sources = {"x": SimpleNamespace(band=(-900, -700)), "telegram": SimpleNamespace(band=None)}
+        with mock.patch("kept.store.items.chat_sources", return_value=sources):
+            q = smart.parse("cats source:Telegram -source:x source:mastodon")
+            self.assertEqual(q.origins, [("telegram", False), ("x", True)])
+            self.assertEqual(q.problems, ["source:mastodon: one of telegram, x"])
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE m (chat_id INTEGER, message_id INTEGER)")
+            db.executemany("INSERT INTO m VALUES (?, 1)", [(7,), (-100,), (-800,)])
+            pick = lambda text: [r[0] for r in db.execute(  # noqa: E731
+                "SELECT chat_id FROM m WHERE 1" + smart.conditions(smart.parse(text))[0],
+                smart.conditions(smart.parse(text))[1]).fetchall()]  # fmt: skip
+            self.assertEqual(pick("source:telegram"), [7, -100])
+            self.assertEqual(pick("source:x"), [-800])
+            self.assertEqual(pick("-source:telegram"), [-800])
+
     def test_hashtags_are_filters(self):
         q = smart.parse("#Утро -#tea beans")
         self.assertEqual(q.tags, [("hashtag:утро", False), ("hashtag:tea", True)])

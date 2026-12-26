@@ -22,6 +22,7 @@ const FILTERS = html`<table>
     Telegram has no preview for, written in the chat or forwarded</td></tr>
   <tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>written by a chat or person, or forwarded from them (name or id)</td></tr>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
+  <tr><td><code>source:telegram</code> <code>source:x</code></td><td>only Telegram's chats, or only your X archives'</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
   <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
   <tr><td><code>after:1M</code> <code>after:7d/d</code> <code>after:1M/M before:1M/M</code> <code>before:1w/w</code></td>

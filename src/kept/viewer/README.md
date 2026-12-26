@@ -133,6 +133,7 @@ search index by meaning, if it is built, and each hit says whether it matched by
 | `seen:text` `seen:ocr` `seen:transcript` `seen:captions` | where the words were found: the message itself, text in its pictures, what is said in it, a linked post's captions |
 | `from:"someone"` `from:1111111` | forwarded from a chat or person, by name or id |
 | `in:"Saved Messages"` | only this chat |
+| `source:telegram` `source:x` | only Telegram's chats, or only the X archives' (by the chat's source) |
 | `#hashtag` / `tag:name` | Telegram's hashtags / your own tags |
 | `after:2026-01-01` `before:2026-02-01` | sent on or after, before a day |
 | `after:1M` `after:7d/d` `after:1M/M before:1M/M` `before:1w/w` | relative, as in Grafana (`now-1M`; `now` and the minus may be left out): the last month, the last 7 days from midnight, last month, before this week (s m h d w M y; `m` minutes, `M` months; `/unit` rounds to its start, or for `before:` its end); kept as typed in the address, so a saved link always means the last month |
