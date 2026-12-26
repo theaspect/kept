@@ -7,8 +7,10 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 The user: "after:2026-09-01 should allow relative ranges 1 months. take a reference in grafana queries". Besides
 YYYY-MM-DD, `after:`/`before:` take `now`, `now±N<unit>` and `/<unit>` rounding, Grafana's units (s m h d w M y; `m`
 minutes, `M` months) and meanings: `after:now-1M` the last month, `after:now-1M/M` since the first of last month,
-`before:now/w` before this week (rounding at a range's end gives the unit's end, as Grafana's "to" does; kept's
-`before:` is exclusive, so the next unit's start). Local time; days, weeks, months and years by the calendar (31 March
+`after:now-1M/M before:now-1M/M` last month (Grafana's "Previous month"), `before:now-1w/w` before this week:
+rounding at a range's end gives the unit's end, as Grafana's "to" does (kept's `before:` is exclusive: the next unit's
+start), so `before:now/M` is the end of this month. Checked on the real archive: last month's results run from 1 to
+30 November. Local time; days, weeks, months and years by the calendar (31 March
 - 1M = 28 February), hours and less as elapsed time; a week starts on Monday (Grafana's follows the browser's locale).
 The query keeps the text as typed, so the address and a saved link stay relative (`core/dates.moment`).
 *Why:* the user named Grafana, whose syntax people already know and which needs no words to translate. Rejected:

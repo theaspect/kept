@@ -9,7 +9,7 @@
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`: a date YYYY-MM-DD, or a relative time
-  as in Grafana, `after:now-1M`, `after:now-7d/d`, `before:now/w` (core/dates.py, D226).
+  as in Grafana, `after:now-1M`, `after:now-7d/d`, last month `after:now-1M/M before:now-1M/M` (core/dates.py, D226).
 - `seen:text|ocr|transcript|captions` (with words): where the words were found: the message's own text (caption, link
   preview), text read in its pictures, what is said in its videos and voice messages (`seen:speech` too), a linked
   post's captions; `-seen:ocr` leaves that kind out (D105).

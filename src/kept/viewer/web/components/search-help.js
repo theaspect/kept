@@ -24,9 +24,10 @@ const FILTERS = html`<table>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
   <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
-  <tr><td><code>after:now-1M</code> <code>after:now-7d</code> <code>after:now-1M/M</code> <code>before:now/w</code></td>
-    <td>relative, as in Grafana: the last month, the last 7 days, since the first of last month, before this week
-    (s m h d w M y: m minutes, M months; /unit rounds to its start)</td></tr>
+  <tr><td><code>after:now-1M</code> <code>after:now-7d/d</code> <code>after:now-1M/M before:now-1M/M</code>
+    <code>before:now-1w/w</code></td>
+    <td>relative, as in Grafana: the last month, the last 7 days from midnight, last month (from its first to its last
+    day), before this week (s m h d w M y: m minutes, M months; /unit rounds to its start, in before: to its end)</td></tr>
   ${seenRow}
   <tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
   </table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
