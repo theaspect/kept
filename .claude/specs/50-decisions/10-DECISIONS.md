@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D220 depbook in CI, and a weekly look at the dependencies (2026-12-26)
+
+CI's check job runs `depbook lint` and `depbook audit --no-gradle` (offline): a file in `.depbook/` out of order, or
+something used without an approval, fails the change that brought it. `depbook.yml` runs on Mondays (and by hand):
+`stale` (reminders due, old facts) and `advisories --used`; exit 1 fails the run and GitHub mails it, exit 2 (no source
+can tell, as for the GitHub Actions) is a warning. It uses no action and no permission: a public repository is checked
+out by a plain `git fetch`. The workflows ask for no permission by default (`permissions: {}`), each job for what it
+needs (Q230). *Why not advisories in every CI run: a new advisory would fail somebody's unrelated change.*
+
 ## D219 Dependencies live in depbook, ALLOWLIST.md points there (2026-12-26)
 
 The user's depbook (theaspect/depbook, installed in `.claude/skills/depbook/`, group `personal`) keeps one file per

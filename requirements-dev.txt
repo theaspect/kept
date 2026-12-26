@@ -2,7 +2,7 @@
 # its trust analysis in depbook, .depbook/ (Q182, Q187) and pinned by the hash of its Windows wheel, so pip installs
 # that file or nothing:
 #     python -m venv .venv
-#     .venv\Scripts\python -m pip install --require-hashes --no-deps -r requirements-dev.txt
+#     .venv\Scripts\python -m pip install --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt
 ruff==0.17.6 \
     --hash=sha256:9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d
 coverage==7.18.0 \

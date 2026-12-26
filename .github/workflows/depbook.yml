@@ -1,0 +1,39 @@
+# The dependencies looked at again each week (D220): reminders due, facts grown old, new advisories on the versions in
+# use. A failure here is news about a dependency, never about somebody's change: GitHub mails a failed scheduled run.
+# No action and no permission: the repository is public, so the checkout is a plain git fetch.
+name: depbook
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  look-again:
+    name: reminders and advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the commit
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Reminders due, old facts, waiting proposals
+        run: python3 -I .claude/skills/depbook/depbook.py stale
+      - name: Advisories on every version in use
+        if: success() || failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # more calls an hour to GitHub's advisories; it can change nothing
+        # exit 1 fails the run; exit 2 (no source can tell, such as for the GitHub Actions) is a warning, or the run
+        # would stay red for good
+        run: |
+          code=0
+          python3 -I .claude/skills/depbook/depbook.py advisories --used || code=$?
+          if [ "$code" = 2 ]; then
+            echo "::warning::depbook could not tell for some versions: see this step's log"
+            exit 0
+          fi
+          exit "$code"

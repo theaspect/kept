@@ -340,7 +340,7 @@ stateDiagram-v2
   changed. The copy is deleted after; the data folder is only read.
 - Lint and coverage (D174): development tools only, pinned by hash in `requirements-dev.txt` (approved in
   depbook, `.depbook/`): `python -m venv .venv`, then
-  `.venv\Scripts\python -m pip install --require-hashes --no-deps -r requirements-dev.txt`. `.venv\Scripts\ruff check`
+  `.venv\Scripts\python -m pip install --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt`. `.venv\Scripts\ruff check`
   and `.venv\Scripts\ruff format --check` must pass (pyproject.toml says which rules; CI runs both; `ruff format`
   before a commit, D179); `.venv\Scripts\python -m coverage run -m unittest
   discover -s tests` and `coverage report` give the lines and branches the tests run (76% on 2026-12-21).
