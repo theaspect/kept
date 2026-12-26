@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D223 — The app builds to the same bytes in CI and here: LF sources, one compiler (2026-12-26)
+
+A local and a CI zip of one commit had the same Python side (app\kept.zip byte for byte) but 3 license texts and 9
+native files apart, for two reasons. GitHub's Windows runners check files out with CRLF (`core.autocrlf=true`), and
+kept's `.gitattributes` does not reach the submodules: TDLib, whisper.cpp and llama.cpp were compiled from CRLF sources,
+and MSVC's hashed names (lambdas, anonymous namespaces) and code layout followed. And vcpkg built with the newest
+Visual Studio's compiler (14.52 on `windows-2025-vs2026`) where kept's own parts use 14.44 (`scripts/vsdev.cmd`). Now
+CI sets `core.autocrlf false` before each checkout, its native cache is keyed `native-lf-` so no CRLF-built part is
+restored, and the vcpkg triplet pins `v143` 14.44 (in vcpkg's ABI hash: every package built again once, here and in
+CI). `/Brepro` was set already: the link time stamps differed only because the contents did (Q234).
+*Why:* the same commit should give the same bytes wherever it is built (D124), or nobody can check a release.
+Rejected: accepting the difference as "built on another machine".
+
 ## D221 — The privacy hooks check pushes, addresses, file names and the user's shared list (2026-12-26)
 
 `scripts/privacy_scan.py` reads, beside the archive's terms, the user's list of private words shared by every project

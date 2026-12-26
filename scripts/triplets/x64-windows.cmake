@@ -10,6 +10,10 @@ set(VCPKG_C_FLAGS "/Brepro")
 set(VCPKG_CXX_FLAGS "/Brepro")
 set(VCPKG_LINKER_FLAGS "/Brepro")
 set(VCPKG_ENV_PASSTHROUGH SOURCE_DATE_EPOCH)
+# The compiler kept's own parts use (scripts/vsdev.cmd: MSVC 14.44), not the newest Visual Studio's default: CI's runner
+# has VS 2026 (14.52), and OpenSSL and zlib came out different bytes there (D223)
+set(VCPKG_PLATFORM_TOOLSET v143)
+set(VCPKG_PLATFORM_TOOLSET_VERSION 14.44)
 # Release builds only: kept links nothing of a debug build, and building both doubled every cold build (the
 # Vulkan pieces' compile most of all; D185).
 set(VCPKG_BUILD_TYPE release)

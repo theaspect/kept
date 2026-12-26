@@ -29,6 +29,8 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: LF line endings, as the commits have them (the submodules too; the runner's default is CRLF, D223)
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -62,6 +64,8 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: LF line endings, as the commits have them (the submodules too; the runner's default is CRLF, D223)
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -90,10 +94,10 @@ jobs:
             build/stamps
             third_party/vcpkg/installed
             ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: native-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
-          restore-keys: |
-            native-${{ steps.inputs.outputs.hash }}-
-            native-
+          key: native-lf-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
+          restore-keys: |  # native-lf: built from LF sources (D223); no older cache, built from CRLF, comes back
+            native-lf-${{ steps.inputs.outputs.hash }}-
+            native-lf-
       - name: Build (the parts not built from these inputs yet, then the app, tested on its own Python)
         run: python scripts/build.py
       - name: Keep the native parts for the next run (also after a failure, so a long build is not lost)
@@ -106,7 +110,7 @@ jobs:
             build/stamps
             third_party/vcpkg/installed
             ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: native-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
+          key: native-lf-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
       - name: The app zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
