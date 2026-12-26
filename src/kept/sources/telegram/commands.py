@@ -319,8 +319,9 @@ def relink(argv: list[str]) -> int:
         if not apply_it and not undo:
             for line in relinking.summary(db, relinking.plan(db)):
                 print(line)
-            if limit is not None:  # the user ran "At most 10" without Apply and saw nothing say it did nothing (2026-12-27)
-                print(f"At most {limit}: counts only with Apply the plan or Undo; this run was a dry run, nothing edited.")
+            # the user ran "At most 10" without Apply, and nothing said it edited nothing (2026-12-27)
+            if limit is not None:
+                print(f"At most {limit}: only with Apply the plan or Undo. This run was a dry run: nothing edited.")
             return 0
         try:
             changes = [] if undo else relinking.load_plan()
