@@ -101,6 +101,11 @@ class TreeTest(unittest.TestCase):
         code, out, _ = self.kept("doctor", "fix", "help")
         self.assertIn("kept doctor fix [--telegram]", out)
 
+    def test_version_answers_as_a_flag_too(self):  # --version, as every tool answers it
+        code, out, _ = self.kept("--version")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, self.kept("version")[1])
+
     def test_a_wrong_command_line_is_exit_2(self):
         for words in (
             ("sync", "--chat", "7"),

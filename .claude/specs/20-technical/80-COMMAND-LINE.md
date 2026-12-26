@@ -5,7 +5,9 @@ for agents; and the other way (D153, the user 2026-12-20: "every single command 
 CLI"): a command comes with its page, button or job. A new page or button comes with its command; this table says
 where each stands, and the end of it what has one side only, and why.
 
-Shape (D092): `kept GROUP ACTION [options]`, help at every level, exit 0 done / 1 refused / 2 a wrong command line.
+Shape (D092): `kept GROUP ACTION [options]`, help at every level (`kept` alone: the help, exit 2), `kept --version` as
+`kept version`; exit 0 done / 1 refused / 2 a wrong command line, and for the reasons a script acts on: 3 the secret
+store is locked, 4 not logged in, 5 busy (what it needs stayed taken); `kept jobs wait`: 1 timed out, 3 the run failed.
 The commands that answer (answers.py) take `--output text|json|table|off` (or KEPT_OUTPUT), `--cli-input-json` and
 `--generate-cli-skeleton`; lists page with `--max-items` and `--starting-token`.
 

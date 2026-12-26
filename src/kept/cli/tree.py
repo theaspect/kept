@@ -389,7 +389,7 @@ def answer_only(group: str) -> bool:
 
 
 def top_help() -> str:
-    lines = ["usage: kept GROUP ACTION [options]   (kept GROUP help, kept GROUP ACTION help)", ""]
+    lines = ["usage: kept GROUP ACTION [options]   (kept GROUP help, kept GROUP ACTION help, kept --version)", ""]
     known = groups()
     width = max(len(g) for g in known)
     for group, (summary, _) in known.items():
@@ -435,6 +435,8 @@ def dispatch(words: list[str]) -> int:
     if not words or _asks_help(words):
         print(top_help())
         return 0 if words else 2
+    if words[0] == "--version":  # as every tool answers it: the same as `kept version`
+        words = ["version", *words[1:]]
     first, rest = words[0], words[1:]
     if (first, "") in answering():  # a command of its own that answers (health)
         return answers.run(first, "", rest)
