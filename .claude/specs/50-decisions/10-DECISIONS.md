@@ -2,6 +2,33 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D229 — Relinking the user's messages: kept's first write to Telegram (2026-12-27)
+
+The user: "the goal is to find all x.com links in the archive and replace it with fixupx.com", "replace in the
+telegram", then "RO…&s=52 marketing links should be removed". Q244 all hosts (x.com, twitter.com, www., mobile.),
+Q245 all the user's editable messages, Q246 a dry run first, Q247 the "edited" mark is fine, Q250 (b) every link gets
+kept's tracker cleaning; Q249 "the script way, but keep this script and we need some way to tag this records in
+search", then "make script job visible in ui and registrable". The Telegram module's job *Relink your messages*
+(`kept telegram relink`, sources/telegram/relink.py; it holds Telegram's session like any sync):
+- The link (`urls.relinked`): TRACKERS dropped anywhere, x.com's `s`/`t`, an Instagram link's whole query; an X post's
+  link (`/<user>/status/<id>`, `/i/status/<id>`) on fixupx.com with its path; any other X link keeps x.com. Path, other
+  parameters and fragment stay; a link with no scheme stays without.
+- The text: each `textEntityTypeUrl`'s text replaced, the entities after it moved and those around it stretched by what
+  it gained, in UTF-16 units; a `textEntityTypeTextUrl`'s url replaced; a text's `link_preview_options` url too; a
+  caption keeps `show_caption_above_media`. Formatting that crosses a link's edge: the message is left alone.
+- Plan (the default): every `is:editable` message (D228) whose links change, with its exact new text, in
+  `backup/relink/plan.json`; a summary per chat with samples. Archive only, nothing sent.
+- `--apply`: per planned message `getMessage` and `getMessageProperties`; edited (`editMessageText`,
+  `editMessageCaption`) only if its text still equals the plan's and `can_be_edited`; one edit per 3 s at most on top
+  of the throttle (flood waits honoured); each edit appended at once to `backup/relink/applied.jsonl` with the old
+  text, and tagged `relinked` (the user's own tags: `tag:relinked`). A message the log holds is not edited again.
+- `--undo`: each message whose last log line is an edit is put back if it still reads as relinked; the tag comes off.
+*Why:* the user chose a script kept in the repository, then a registered job (stoppable, on the Jobs page), and a tag
+to find the edited messages; a stored plan makes the dry run exactly what is applied. In the Telegram module because
+only it reads its raw records and session (90-MODULES). Rejected: a general change-set page first (bigger than the
+need); editing straight from the search (no plan to check, no undo); the default mirror rules (they drop the rest of a
+post's path, and would also move Instagram links to a mirror, which was not asked).
+
 ## D228 — Search's is:mine and is:editable (2026-12-26)
 
 The user wants "only items that editable by me", to find the x.com links to replace with fixupx.com (Q244 to Q247).

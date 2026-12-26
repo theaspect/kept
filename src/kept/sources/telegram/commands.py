@@ -296,6 +296,46 @@ def pictures(argv: list[str]) -> int:
     return 0
 
 
+def relink(argv: list[str]) -> int:
+    """`kept telegram relink [--apply | --undo]`: the links in the user's editable messages without their trackers,
+    X posts on fixupx.com (D229). Without an option a dry run: the plan, from the archive alone."""
+    from kept.core import settings, units
+    from kept.core.throttle import Throttle
+    from kept.sources.telegram import relink as relinking
+    from kept.store import archive
+
+    apply_it, undo = "--apply" in argv, "--undo" in argv
+    if apply_it and undo:
+        print("relink: --apply or --undo, not both")
+        return 2
+    db = archive.connect()
+    try:
+        if not apply_it and not undo:
+            for line in relinking.summary(db, relinking.plan(db)):
+                print(line)
+            return 0
+        try:
+            changes = [] if undo else relinking.load_plan()
+        except FileNotFoundError as e:
+            print(f"relink: {e}")
+            return 1
+        rules = settings.load()
+        td = session.open_session(interactive=False)
+        try:
+            counts = relinking.apply(td, db, Throttle(rules.throttle), changes, undo=undo)
+        finally:
+            session.close(td)
+    finally:
+        db.close()
+    done = units.count(counts["undone" if undo else "edited"], "message")
+    print(
+        f"Relink: {done} {'put back' if undo else 'edited (tag:relinked finds them)'}, "
+        f"{units.count(counts['skipped'], 'message')} skipped (changed, or no longer editable), "
+        f"{units.count(counts['failed'], 'message')} refused by Telegram (kept.log says why)."
+    )
+    return 0
+
+
 def verify(argv: list[str]) -> int:
     from kept.store import archive, verify
 
@@ -369,6 +409,12 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
                 "download the pictures of chats and people again and replace the wrong ones (a "
                 "picture kept before 2026-12-20 could be another file's); stopped, the next run goes on",
                 pictures,
+            ),
+            "relink": Action(
+                "[--apply | --undo]",
+                "the links in your editable messages without share trackers, X posts on fixupx.com: without an "
+                "option a dry run (the plan); --apply edits the planned messages in Telegram, --undo puts them back",
+                relink,
             ),
             "verify-files": Action(
                 "[--deep] [--repair]",

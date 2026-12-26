@@ -135,6 +135,21 @@ reading the history again. `kept links list CHAT MESSAGE` shows what was asked a
 `kept telegram verify-files` checks each stored file against the size Telegram declared and the role it plays in its
 message. `--deep` hashes every file again, and `--repair` queues the suspicious ones for a fresh, checked download.
 
+## Relinking your messages
+
+The one thing kept writes to Telegram, and only on your word (D229). *Relink your messages* (the Jobs page, or
+`kept telegram relink`) cleans the links in your own messages that Telegram lets you edit (`is:editable` in search):
+share trackers removed (`utm_…`, YouTube's `si=`, x.com's `?t=…&s=…`, an Instagram link's whole query), and links to
+X posts moved to fixupx.com, whose preview shows the post. The rest of a link, and the message's formatting, stay.
+
+1. **Plan** (no choice: a dry run): from the archive alone, how many messages per chat would change, and a few links
+   before and after. Nothing is sent to Telegram.
+2. **Apply the plan:** each planned message is fetched from Telegram first and edited only if it still reads as
+   planned and you may still edit it; one edit every 3 seconds at most, Telegram's waits honoured. Each edit is logged
+   with the old text (`backup/relink/applied.jsonl`) and tagged `relinked`: `tag:relinked` finds them. Stopped, it
+   goes on where it left. Everyone in the chat sees "edited" on each one, and its preview becomes fixupx's.
+3. **Undo:** every relinked message put back, if it still reads as relinked.
+
 ## Account safety
 
 Telegram limits, and may flag, accounts that read history too fast. kept is paced on purpose: 1 request a second by
@@ -172,6 +187,7 @@ it.
 | `kept telegram capture-links --chat ... \| --loaded [--no-media]` | capture the links of archived messages |
 | `kept telegram article-again --capture N` | ask for an archived Instant View again |
 | `kept telegram verify-files [--deep] [--repair]` | check stored files |
+| `kept telegram relink [--apply \| --undo]` | clean the links in your editable messages: a dry run, then on your word |
 | `kept links list CHAT MESSAGE` | a message's links: clean, their mirrors, what was captured |
 | `kept links expand URL` | what a link becomes; nothing is asked |
 | `kept links mirrors` | the known mirrors and your own |

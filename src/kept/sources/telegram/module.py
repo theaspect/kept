@@ -112,6 +112,20 @@ registry.register(
                     holds=("source:telegram",),
                 ),
                 Job(
+                    "relink",
+                    "Relink your messages",
+                    "Clean the links in your own messages that Telegram lets you edit: share trackers removed (utm_, "
+                    "si=, x.com's ?t=…&s=…), links to X posts moved to fixupx.com. Without a choice a dry run: the "
+                    "plan, per chat, from the archive alone. Apply edits the planned messages in Telegram, slowly, each "
+                    "one checked first and tagged relinked; Undo puts them back (D229).",
+                    ("telegram", "relink"),
+                    (
+                        Param("apply", "Apply the plan", "flag", "edit the planned messages in Telegram"),
+                        Param("undo", "Undo", "flag", "put every relinked message back as it was"),
+                    ),
+                    holds=("source:telegram",),
+                ),
+                Job(
                     "pictures",
                     "Check the pictures",
                     "Download the pictures of chats and people again and replace the "

@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q250 | 2026-12-27 | "marketing links should be removed": (a) only the X links' trackers, (b) every link in the editable messages gets kept's tracker cleaning | "250b" | D229 |
+| Q249 | 2026-12-26 | How kept writes the changes: a job with a stored plan and undo (recommended), a general change set, or a one-off script | "i think about script way. but keep this script and we need some way to tag this records in search", then "probably make script job visible in ui and registrable" | D229 |
 | Q248 | 2026-12-26 | A filter for messages you can edit: `is:editable` (TDLib's rule as far as the archive knows), checked against TDLib first, with `is:mine` beside it? | "248 yes" | D228 |
 | Q247 | 2026-12-26 | Replacing a link marks each message "edited" for everyone in its chat, and changes its preview: fine? | "247 yes whatever" | — |
 | Q246 | 2026-12-26 | How: a kept command, a dry run first (per chat, before/after samples), then edits on the user's word, slow, logged, the old text kept in the archive's versions | "246 yes, definitely a dry run but a how we write a change is an open question" | open: how a change is written |
