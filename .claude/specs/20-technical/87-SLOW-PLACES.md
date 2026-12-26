@@ -25,20 +25,20 @@ running at the same time.
 | GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |
 | POST /api/vault/unlock | 17 | 3.1 s | 7.7 s | 17 | to investigate (the key derivation may be the point) |
 | GET /api/glance | 107 | 231 ms | 5.4 s | 58 | measured 5 ms: it waited behind the other requests of the same process (the status poll's 330 ms from each open page); watch the log |
-| GET /api/home | 59 | 275 ms | 1.5 s | 45 | faster: 50 ms warm, through the status's fixes. 113 ms while syncs write (2026-12-25): each chat's read stretches (`coverage.spans`) take 3 ms instead of 0.05 then; watch |
-| GET /api/data | 2 | 8.7 s | 11.7 s | 2 | to investigate |
+| GET /api/home | 59 | 275 ms | 1.5 s | 45 | faster: 50 ms warm, through the status's fixes. 113 ms while syncs write (2026-12-25): each chat's read stretches (`coverage.spans`) take 3 ms instead of 0.05 then; watch; 42 to 47 ms warm on 2026-12-26, 0.5 s on the first request after the data changed, 2.2 s once while a mend wrote |
+| GET /api/data | 2 | 8.7 s | 11.7 s | 2 | faster: 9 s to about 1.7 s. The parts' sizes walked the data folder with a stat per file (5 s for the backup's 18,000 files, under load): now scandir, whose entries carry the size (1.3 s). Left: that walk, the media figures (0.2 s) and the caches (0.1 s); a size counted in the background would hide it, not yet worth it for a page opened rarely |
 | POST /api/compare/recycle | 2 | 3.7 s | 6.4 s | 2 | to investigate (Windows' Recycle Bin call per file) |
-| GET /api/chats/all | 6 | 732 ms | 1.6 s | 6 | to investigate |
-| GET /api/compare/run | 21 | 191 ms | 602 ms | 9 | to investigate |
+| GET /api/chats/all | 6 | 732 ms | 1.6 s | 6 | 199 ms warm (2026-12-26): its queries 115 ms; each chat's source looked up anew (25 ms) is cached again per set of modules; watch |
+| GET /api/compare/run | 21 | 191 ms | 602 ms | 9 | 3 ms warm (2026-12-26): slow only while a comparison wrote; watch |
 | GET /chat/N | 2 | 1.5 s | 2.4 s | 2 | to investigate |
-| GET /api/settings/health | 2 | 1.1 s | 1.3 s | 2 | to investigate |
-| GET /api/uninstall | 2 | 892 ms | 1.2 s | 2 | to investigate |
-| GET /all | 1 | 1.7 s | 1.7 s | 1 | to investigate |
-| GET /api/settings | 2 | 844 ms | 980 ms | 2 | to investigate |
-| GET /api/list/all, /api/list/chat/N | 3 | 272 ms | 366 ms | 2 | to investigate |
-| GET /api/modules/test | 5 | 161 ms | 271 ms | 2 | to investigate |
+| GET /api/settings/health | 2 | 1.1 s | 1.3 s | 2 | faster: the checks run at once, so the page waits for the slowest, not their sum (about 0.35 s instead of 0.7 s warm). Confirmed slow, the rest: the Telegram check's TCP connection (0.3 s, the network), the vectors' count per model (0.25 to 0.35 s: 411,000 index entries); the first call after a start also lists the cards (vulkaninfo, 0.5 s, once per process) |
+| GET /api/uninstall | 2 | 892 ms | 1.2 s | 2 | 5 ms warm (2026-12-26); watch |
+| GET /all | 1 | 1.7 s | 1.7 s | 1 | 460 ms warm (2026-12-26), to improve: the day rail groups every message by local day (255 ms), files per day (127 ms), chats by their newest message (98 ms). Proposed: keep those counts until the archive changes (the status's change counters say when) |
+| GET /api/settings | 2 | 844 ms | 980 ms | 2 | 48 ms warm (2026-12-26); watch |
+| GET /api/list/all, /api/list/chat/N | 3 | 272 ms | 366 ms | 2 | 153 ms warm (2026-12-26), under load; watch |
+| GET /api/modules/test | 5 | 161 ms | 271 ms | 2 | 3 ms warm (2026-12-26); watch |
 | GET /api/serve/stop | 1 | 611 ms | 611 ms | 1 | to investigate |
-| GET /compare | 1 | 442 ms | 442 ms | 1 | to investigate |
+| GET /compare | 1 | 442 ms | 442 ms | 1 | 19 ms warm (2026-12-26); watch |
 
 ## Confirmed slow
 

@@ -14,6 +14,23 @@ from kept.viewer import settings_page
 
 
 class SettingsPageTest(unittest.TestCase):
+    def test_a_failing_check_is_its_own_row_and_the_others_still_answer(self):  # bug pattern 1, 87-SLOW-PLACES
+        from kept.core import catalog, registry
+
+        def broken(_settings):
+            raise RuntimeError("made-up failure")
+
+        made_up = registry.Plugin("made-up-health", "Made up", contributes={"kept.health": (broken,)})
+        with (
+            registry.trial(made_up),
+            mock.patch("kept.steps.gpu.devices", return_value=[]),
+            self.assertLogs("kept.catalog", "ERROR"),
+        ):
+            items = catalog.health()
+        failed = [i for i in items if "made-up failure" in i["detail"]]
+        self.assertEqual([i["state"] for i in failed], ["warn"])
+        self.assertIn("Telegram connection", {i["what"] for i in items})  # the others came all the same
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR, settings.SETTINGS_FILE

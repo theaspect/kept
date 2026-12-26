@@ -25,11 +25,22 @@ CACHES = registry.declare(registry.Point("kept.caches", dict))
 
 
 def _size(folder: Path) -> int:
+    """The bytes of every file under `folder`. By scandir, whose entries carry each file's size on Windows: os.walk with
+    a stat per file took 5 s for the backup's 18,000 files, this 1.3 s (87-SLOW-PLACES)."""
     total = 0
-    for root, _, files in os.walk(folder):
-        for name in files:
-            with contextlib.suppress(OSError):
-                total += os.stat(os.path.join(root, name)).st_size
+    waiting = [str(folder)]
+    while waiting:
+        try:
+            entries = os.scandir(waiting.pop())
+        except OSError:  # gone, or not readable: counted as nothing
+            continue
+        with entries:
+            for entry in entries:
+                with contextlib.suppress(OSError):
+                    if entry.is_dir(follow_symlinks=False):
+                        waiting.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        total += entry.stat(follow_symlinks=False).st_size
     return total
 
 

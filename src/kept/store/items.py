@@ -71,9 +71,16 @@ def source_of(message: Any) -> str:
 CHATS = registry.declare(registry.Point("kept.chats", registry.ChatSource))
 
 
+_sources: tuple[int, dict[str, registry.ChatSource]] | None = None  # (the registry's generation, name -> its chats)
+
+
 def chat_sources() -> dict[str, registry.ChatSource]:
-    """Every source's chats, by its module's name, in the build's order."""
-    return {m.name: source for m, source in registry.contributors(CHATS)}
+    """Every source's chats, by its module's name, in the build's order: asked for each chat a page lists, so made once
+    per set of modules (25 ms for the All chats page's thousand chats otherwise, 87-SLOW-PLACES)."""
+    global _sources
+    if _sources is None or _sources[0] != registry.REGISTRY.generation:
+        _sources = (registry.REGISTRY.generation, {m.name: source for m, source in registry.contributors(CHATS)})
+    return _sources[1]
 
 
 def chat_source(chat_id: int) -> tuple[str, registry.ChatSource]:

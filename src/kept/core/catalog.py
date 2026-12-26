@@ -10,6 +10,7 @@ written.
 """
 
 import json
+import logging
 import sqlite3
 from dataclasses import asdict, fields
 from datetime import UTC, datetime
@@ -17,6 +18,8 @@ from typing import Any
 
 from kept.core import registry, urls
 from kept.core import settings as settings_file
+
+log = logging.getLogger("kept.catalog")
 
 # ---- the declarations ----
 
@@ -736,13 +739,24 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
 def health() -> list[dict[str, Any]]:
     """What is installed and found, for the page's health panel: what, state (ok|warn|off), detail, and for a
     problem with a known fix, `where` to run its `commands`."""
-    from kept.core import registry
+    from concurrent.futures import ThreadPoolExecutor
 
     current = settings_file.load()
-    found = []
-    for health in registry.contributions(HEALTH):  # each module's own checks (D101), in the build's order
-        found += health(current)
-    found.append(_proxy_health(current.proxy))
+    checks = [*registry.contributions(HEALTH), lambda rules: [_proxy_health(rules.proxy)]]
+
+    def run(check: Any) -> list[dict[str, Any]]:  # one check's failure is its row, never the panel's (bug pattern 1)
+        try:
+            return check(current)
+        except Exception as e:
+            log.exception("health: a check failed")
+            return [
+                {"what": getattr(check, "__module__", "a check"), "state": "warn", "detail": f"the check failed: {e}"}
+            ]
+
+    # at once, in the build's order: the page waits for the slowest (the proxy's network answer, the vectors' count,
+    # each about 0.3 s), not for their sum (87-SLOW-PLACES); every check's wait has its own end (5 s, 30 s)
+    with ThreadPoolExecutor(max_workers=len(checks), thread_name_prefix="health") as pool:
+        found = [row for rows in pool.map(run, checks) for row in rows]
     for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)):
         found.append(
             {
