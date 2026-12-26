@@ -5,6 +5,8 @@ status = "approved"
 date = 2026-12-26
 [early]
 "d7174ea7ca8398c3aa270ce7d8e48470913fd71b" = "approved 2026-12-14 before it was 14 days old (Q4)"
+[accepted]
+"GHSA-p322-v6vw-vrq9" = { reason = "not affected: at d7174ea the Windows OpenSSL portfile no longer sets openssldir; 3.5.10 is the move back to LTS 3.5, after the 3.6.1#3 fix (Q240)" }
 +++
 A local clone pinned to one commit (`third_party/vcpkg`) builds OpenSSL, zlib and gperf for TDLib: TDLib's documented
 Windows route. Its Vulkan ports serve whisper.cpp and llama.cpp (see `generic:vulkan-build-pieces`).

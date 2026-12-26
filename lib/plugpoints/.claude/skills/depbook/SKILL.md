@@ -123,7 +123,10 @@ Otherwise it doesn't run Gradle, says why, and exits with 1 or 2. When it runs, 
 the harmless ones (more with `config gradle_env=REPO_PASSWORD`), leaves no daemon behind, and must respect the checksums
 in `gradle/verification-metadata.xml` if the project keeps them.
 
-**What that doesn't cover:** code in the project itself, and what an approved plugin brings along. So:
+**What that doesn't cover:** code in the project itself, what an approved plugin brings along, and secrets in files. So:
+- **Tokens in `~/.gradle/gradle.properties`:** Gradle hands them to every build, and filtering the environment doesn't
+  change that. If you know of any there, tell the user, without printing them: they are safer elsewhere, and a token that
+  must stay should only be able to read packages.
 - **Code nobody has reviewed** (a stranger's pull request, a project just cloned): `--no-gradle` only. Or run it in a
   container or a throwaway machine, with no secrets and no home folder mounted.
 - **A new plugin:** get its approval first, and `check` it, before any Gradle command, not only depbook's. An IDE that
@@ -169,23 +172,77 @@ Maven repositories publish none of the first four. No warning isn't proof that a
 ## Advisory sources
 
 `check` and `advisories` ask every source and show each one's answer. They never settle a contradiction:
-- **OSV:** npm, Maven and PyPI. It can lag weeks behind a project, or never list its advisory.
+- **OSV:** npm, Maven and PyPI by version, `github:` by commit: the version itself, or the one its tag points to. "Lists
+  nothing for commit" isn't clean: it says that about repositories it doesn't know too. OSV can lag weeks behind a project, or never list its advisory.
 - **The project's own feed:** the Security tab of the GitHub `repository`. When advisories are published in another
-  repository, add it to `feeds` as `https://github.com/owner/repo`. An action's feed is its own repository.
+  repository, add it to `feeds` as `https://github.com/owner/repo`. The feed of a `github:` package is its own
+  repository, and every advisory there counts. When one lists several packages, only the lines that name ours or none do.
 - **Any other page** in `feeds`, such as https://tomcat.apache.org/security-9.html, is printed as "read by hand". Read it.
 
 How to read the answer:
 - **One source saying "affected" is enough** for exit 1, even when the others don't list it.
 - **`SOURCES DISAGREE`:** find out who is right. Read the advisory, compare the `changed` dates, and check that the code
   it names is in our version. Tell the user. If it doesn't affect us, propose an `accept`, with the evidence.
+- **"can't tell from its range and fix":** the range can't be read, or it ends before the version while the fix is newer
+  still, such as `< b7437` with a fix in `b7824`. Read the advisory: the range is often wrong. A range
+  without an end ends at its fix.
 - **"No answer", "publishes no advisories there" and "name other packages" aren't clean.** For the last, ask about the
   modules we use (`io.netty:netty-handler`, not `netty-bom`).
+- **"No registry has ..." isn't clean:** OSV says "none" about a misspelled name too. A package from a private registry
+  gets it as well: OSV can't know it.
 - Set `GITHUB_TOKEN` if GitHub refuses: without one it allows 60 calls an hour.
 
 ## Refreshing
 
 Run `stale` and `advisories --used`. For what they list, or on request: look the facts up again. If something that matters
 changed (advisories, maintainers, license, archived), rewrite it and tell the user. Then `set checked=today` and `sync`.
+
+### On a schedule
+
+An advisory can appear on a day when nobody pushes, so a project needs both: `lint` and `audit` on each pull request, and
+`advisories --used` and `stale` every week. When a project on GitHub has no such workflow, propose this one to the user,
+as `.github/workflows/dependencies.yml`, and add it on their yes:
+
+```yaml
+name: Dependencies
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays, UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ github.token }} # without it the runners share 60 calls an hour
+    steps:
+      - uses: actions/checkout@<approved commit> # <its version>
+      - name: Advisories on everything in use
+        run: |
+          code=0
+          python3 .claude/skills/depbook/depbook.py advisories --used || code=$?
+          if [ "$code" = 2 ]; then
+            echo "::warning::Some of it couldn't be checked: read the log"
+            exit 0
+          fi
+          exit "$code"
+      - name: Facts to look up again
+        if: ${{ !cancelled() }}
+        run: python3 .claude/skills/depbook/depbook.py stale
+```
+
+- **The checkout is a dependency too:** use the commit this project has approved, or `add` it and wait for the yes.
+- **Exit 2 only warns here,** since it often stays: many actions and C libraries publish no advisories anywhere. Always red,
+  the run would be ignored. Where `advisories --used` exits with 0 today, leave that part out, and 2 fails the run as well.
+- **Gradle** runs here too, with its rules above, and needs the project's JDK in `JAVA_HOME`. The runner has several, such as
+  `JAVA_HOME_21_X64`: put `JAVA_HOME="$JAVA_HOME_21_X64"` before the command.
+- **After the push** start it once by hand, on the Actions page or with `gh workflow run dependencies.yml`, and read its log.
+  GitHub mails a failure to whoever last changed the schedule, and stops it in a public repository after 60 quiet days.
+- **Without GitHub Actions,** use the scheduler of that CI. Without any CI, propose a weekly reminder instead.
+
+When a run fails: `check` what it lists, look at the advisory, and propose an update or an `accept` to the user.
 
 ## Sharing facts
 
