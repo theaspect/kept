@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q237 | 2026-12-26 | Push the three commits and send plugpoints' subtree? | "237 yes" | pushed, CI watched |
+| Q236 | 2026-12-26 | The privacy hooks: a pre-push hook, the noreply address checked, the user's shared word list beside the archive's terms, core.hooksPath, a test with real git, file names checked; and the history's own names and paths judged | "236 yes" | D221 |
+| Q235 | 2026-12-26 | A bigger copy of a kept picture from a compared folder (Q212 a): bigger by pixels; copied, not moved; attached to the picture (its hash), not one message; Telegram's copy stays on the card with a mark opening the original; approved per file or for several at once; removable; a camera's location kept, marked | "235 all" | D222 |
+| Q234 | 2026-12-26 | The app zip built by CI differs from a local one: CRLF submodule checkouts in CI (and CI's cache key), and vcpkg built with the runner's newer compiler (the triplet pins 14.44) | "234 both" | D223 |
+| Q233 | 2026-12-26 | Another session's edits to the decisions log (every heading 'Dnnn — title', one *Why:* line each, D206's heading restored) and plugpoints' own log: (a) commit them; (b) revert | "233 a" | committed |
 | Q232 | 2026-12-26 | Wording in pushed commits referred to material outside this repository: (a) fix the files only; (b) rewrite those commits and force-push master | "b, rewrite and force push" | the 15 commits after 1711167 rewritten (same trees but that wording, same dates), master force-pushed as 6f73c3d; plugpoints' split unchanged |
 | Q231 | 2026-12-26 | The user's own matter, outside this repository | "q231 do" | done there; nothing changed here |
 | Q230 | 2026-12-26 | Eleven changes to the project: 1 --version; 2 exit codes a difference; 3 tests by name a difference; 4 Windows-only CI a difference; 5 permissions {}; 6 depbook in CI and weekly; 7 --only-binary; 8 when to try the real thing; 9 no private path in CLAUDE.md; 10 CLAUDE.md in sections (Layout, Commands, Rules, Dependencies, Releases); 11 the depbook copy changed in its own repo | "q230 do" | all eleven done |
