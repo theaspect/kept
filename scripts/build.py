@@ -28,6 +28,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import vcpkg_ports
+
 ROOT = Path(os.path.abspath(__file__)).parents[1]  # not resolve(): it turns the build drive K: back into C:\...
 THIRD = ROOT / "third_party"
 STAMPS = ROOT / "build" / "stamps"
@@ -165,6 +167,7 @@ def check_signature(path: Path, signer: str) -> None:
 
 TD = GitSource("td")  # tag v1.8.71
 VCPKG = GitSource("vcpkg")  # the registry at d7174ea7
+EDITED_PORTS = ROOT / "build" / "ports"  # vcpkg's ports with kept's edits, made by each build
 VCPKG_TOOL = FileSource(
     "vcpkg",
     {
@@ -205,6 +208,11 @@ def ensure_vcpkg() -> None:
     VCPKG.ensure()
     VCPKG_TOOL.ensure()
     (VCPKG.path / "vcpkg.disable-metrics").touch()
+    try:  # the registry's ports kept edits (scripts/vcpkg_ports.py), beside the ones it keeps whole
+        vcpkg_ports.make(VCPKG.path / "ports", EDITED_PORTS)
+    except vcpkg_ports.Stale as e:
+        raise Stop(str(e)) from e
+    os.environ["VCPKG_OVERLAY_PORTS"] = os.pathsep.join([str(ROOT / "scripts" / "ports"), str(EDITED_PORTS)])
 
 
 # ---------------------------------------------------------------- parts
@@ -264,7 +272,7 @@ PARTS = [
         cmd("build-tdlib.cmd"),
         ["build/bin/tdjson.dll"],
         [TD, VCPKG, VCPKG_TOOL],
-        ["scripts/build-tdlib.cmd", "patches", "scripts/triplets"],
+        ["scripts/build-tdlib.cmd", "patches", "scripts/triplets", "scripts/vcpkg_ports.py"],
         ensure_vcpkg,
     ),
     Part(

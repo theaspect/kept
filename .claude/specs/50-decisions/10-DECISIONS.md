@@ -149,7 +149,13 @@ time); not its contents, the include spellings, flags, `/Brepro`, the drive lett
 NTFS index, where the headers or the compiler lie, the language, time zone or computer name. CI's compiler names the
 same path otherwise, though both name the lambdas alike (`lambda_121cf0…` in llama-quant.cpp): what CI adds is not
 found yet (its volume, D:, can't be tried here). tdjson, llama-common and llama-server-impl differ in code (`.text`),
-same compiler builds and sizes., or nobody can check a release.
+same compiler builds and sizes: disassembled (dumpbin), the same functions in another order, in 38 places in
+tdjson; built again here, tdjson comes out byte for byte the same.
+OpenSSL is now built from vcpkg's own port with `CC=cl.exe` (`scripts/vcpkg_ports.py`: made into `build/ports` by each
+build, from the pinned registry, stopping the build when the line it edits is gone); and `build-tdlib.cmd` removes
+gperf, OpenSSL and zlib before installing them, since classic mode keeps an installed package whatever changed in its
+port (one built from the same inputs comes back from the binary cache). Rejected: a copy of the port in
+`scripts/ports`, which would keep OpenSSL's version when vcpkg is moved on to a fixed one., or nobody can check a release.
 Rejected: accepting the difference as "built on another machine".
 
 ## D221 — The privacy hooks check pushes, addresses, file names and the user's shared list (2026-12-26)

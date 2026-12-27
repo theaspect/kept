@@ -125,3 +125,35 @@ class TransitionalTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EditedPortsTest(unittest.TestCase):  # D223: vcpkg's ports with kept's edits, made at build time
+    def setUp(self):
+        import importlib
+        import tempfile
+
+        scripts = str(Path(__file__).resolve().parents[1] / "scripts")
+        sys.path.insert(0, scripts)
+        self.addCleanup(sys.path.remove, scripts)
+        self.ports = importlib.import_module("vcpkg_ports")
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.tmp, True)
+
+    def registry(self, line):
+        port = self.tmp / "registry" / "openssl"
+        (port / "windows").mkdir(parents=True)
+        (port / "vcpkg.json").write_text('{"name": "openssl"}\n', encoding="utf-8")
+        (port / "windows" / "portfile.cmake").write_text(f"# made up\n{line}\nmore\n", encoding="utf-8")
+        return self.tmp / "registry"
+
+    def test_the_compiler_is_named_without_its_path(self):
+        line = "cmake_path(NATIVE_PATH VCPKG_DETECTED_CMAKE_C_COMPILER NORMALIZE cc)"
+        into = self.tmp / "edited"
+        self.assertEqual(self.ports.make(self.registry(line), into), ["openssl"])
+        text = (into / "openssl" / "windows" / "portfile.cmake").read_text(encoding="utf-8")
+        self.assertIn(f'{line}\nset(cc "cl.exe")', text)
+        self.assertTrue((into / "openssl" / "vcpkg.json").exists())  # the rest of the port as the registry has it
+
+    def test_a_changed_port_stops_the_build(self):
+        with self.assertRaises(self.ports.Stale):
+            self.ports.make(self.registry("set(cc somewhere)"), self.tmp / "edited")

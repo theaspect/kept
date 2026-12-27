@@ -14,6 +14,9 @@ set "VCPKG_DISABLE_METRICS=1"
 set "VCPKG_ROOT=%ROOT%\third_party\vcpkg"
 
 echo === vcpkg: gperf, openssl, zlib
+rem Installed again each time: classic mode keeps an installed package whatever changed in its port or triplet (kept's
+rem edit of OpenSSL's, scripts\vcpkg_ports.py, D223); one built from the same inputs comes back from the binary cache.
+"%VCPKG%" remove gperf:x64-windows openssl:x64-windows zlib:x64-windows --recurse --classic --disable-metrics || exit /b 1
 "%VCPKG%" install gperf:x64-windows openssl:x64-windows zlib:x64-windows --classic --disable-metrics || exit /b 1
 
 echo === TDLib: our patches (patches\tdlib-*.patch), each applied once

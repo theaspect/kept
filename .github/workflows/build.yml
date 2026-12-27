@@ -78,7 +78,7 @@ jobs:
         run: |
           # the submodules' pinned commits and every file the parts' stamps read (scripts/build.py, Part.key)
           $pins = git ls-tree HEAD third_party | Out-String
-          $files = Get-ChildItem -Recurse -File scripts/*.cmd, scripts/build.py, scripts/ports, scripts/triplets, patches, native |
+          $files = Get-ChildItem -Recurse -File scripts/*.cmd, scripts/build.py, scripts/vcpkg_ports.py, scripts/ports, scripts/triplets, patches, native |
             Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
           $all = [System.Text.Encoding]::UTF8.GetBytes($pins + ($files -join "`n"))
           $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($all)).Replace('-', '').Substring(0, 16)
