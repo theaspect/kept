@@ -125,7 +125,7 @@ once (bug pattern 10). The JPEG size reader and the Recycle Bin call moved to th
 *Why:* the user keeps the best copy without losing Telegram's, and nothing goes in without their word. Rejected:
 replacing Telegram's copy (it is what the chat holds); attaching to one message (the same picture is in several).
 
-## D223 — The app builds to the same bytes in CI and here: LF sources, one compiler (2026-12-26)
+## D223 — The app builds to the same bytes in CI and here: LF sources, one compiler, one computer name (2026-12-26)
 
 A local and a CI zip of one commit had the same Python side (app\kept.zip byte for byte) but 3 license texts and 9
 native files apart, for two reasons. GitHub's Windows runners check files out with CRLF (`core.autocrlf=true`), and
@@ -165,6 +165,12 @@ functions' order follows, since the linker orders them by their decorated names.
 machine gives cl one name, with no registry change and no hook. vcpkg clears it for its ports, which are C or tools
 run at build time (shaderc), none of them a file that differed. Rejected: setting CI's computer name to this PC's,
 which would match one PC and put its name in a public repository.
+A new `RECIPE` in `build.py` used to rerun each part's script while Ninja kept every object, since a change in the
+environment (the computer name, `/Brepro` through `CL`) is nothing Ninja tracks: the first rebuild here still gave
+ef92aa1c. A part whose stamp holds another recipe now has its CMake folder removed first (`Part.objects`).
+CI caches outputs and stamps alone, so it compiled from scratch anyway. Checked on 3b45a4f (CI) beside 505dd7a
+(here, from scratch; 2026-12-27): all 67 native files and licenses byte for byte alike; the only difference is
+the commit in `README.txt` and `build.json`.
 *Why:* the same commit should give the same bytes wherever it is built (D124), or nobody can check a release.
 Rejected: accepting the difference as "built on another machine".
 
