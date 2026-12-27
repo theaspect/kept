@@ -43,13 +43,15 @@ def identity() -> str:
     import ctypes
 
     kernel32 = ctypes.windll.kernel32
+    computer = ctypes.create_unicode_buffer(64)
+    kernel32.GetComputerNameW(computer, ctypes.byref(ctypes.c_ulong(64)))
     names = []
     for read in (kernel32.GetUserDefaultLocaleName, kernel32.GetSystemDefaultLocaleName):
         buffer = ctypes.create_unicode_buffer(85)
         read(buffer, 85)
         names.append(buffer.value)
     return (
-        f"computer {platform.node()}, ANSI code page {kernel32.GetACP()}, OEM {kernel32.GetOEMCP()}, "
+        f"computer {computer.value}, ANSI code page {kernel32.GetACP()}, OEM {kernel32.GetOEMCP()}, "
         f"locale {names[0]} (system {names[1]}), UI language {kernel32.GetUserDefaultUILanguage():#06x}"
     )
 
