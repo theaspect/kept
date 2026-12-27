@@ -140,7 +140,16 @@ llama.cpp's DLLs), the license CRLF in CI. `core.autocrlf false` still writes CR
 `.gitattributes` marks `text` (TDLib's `* text=auto`, `*.cpp text`): those follow `core.eol`, native on Windows. CI
 now sets `core.autocrlf input`, as the PC has it, and its cache is keyed `native-eol-` (the `native-lf-` parts were
 built from CRLF after all).
-*Why:* the same commit should give the same bytes wherever it is built (D124), or nobody can check a release.
+Checked on 188d56c and 56a55a6 (2026-12-27, Q253): 64 of 69 alike, the TDLib license too; 5 DLLs apart. libcrypto:
+only the two copies of OpenSSL's `compiler:` string (vcpkg's port passes `CC=` the full path of cl.exe: VS 2022
+Community here, VS 18 Enterprise in CI) and the debug id and stamp hashed from them. llama.dll: only the name MSVC
+gives the one anonymous namespace (`?A0xef92aa1c` here, `?A0xa37a3ac7` in CI, for `unity_10_cxx.cxx`) and what hashes
+it. Here that name follows the source's full path alone (`K:\build\llama\…\unity_10_cxx.cxx` gives ef92aa1c every
+time); not its contents, the include spellings, flags, `/Brepro`, the drive letter's case, the subst target, the file's
+NTFS index, where the headers or the compiler lie, the language, time zone or computer name. CI's compiler names the
+same path otherwise, though both name the lambdas alike (`lambda_121cf0…` in llama-quant.cpp): what CI adds is not
+found yet (its volume, D:, can't be tried here). tdjson, llama-common and llama-server-impl differ in code (`.text`),
+same compiler builds and sizes., or nobody can check a release.
 Rejected: accepting the difference as "built on another machine".
 
 ## D221 — The privacy hooks check pushes, addresses, file names and the user's shared list (2026-12-26)
