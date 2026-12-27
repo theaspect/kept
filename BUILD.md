@@ -23,7 +23,9 @@ them, and the script runs `git submodule update --init --depth 1` for a missing 
 checked by SHA-256 (`vcpkg.exe` also by Microsoft's signature). A source already there is checked the same way and never fetched again; a checkout at another commit
 stops the build rather than being touched. A part is **skipped** when its outputs exist and its stamp
 (`build\stamps\<part>.json`) says they were built from the same inputs: the source's commit or files, its build
-script, the patches, our own native sources. Change any of those and that part alone builds again.
+script, the patches, our own native sources, and `RECIPE` in `build.py` (how every part is built: raise it when a
+setting the compilers get changes). Change any of those and that part alone builds again; a new `RECIPE` builds the
+CMake parts from an empty folder, since Ninja would keep objects compiled the old way.
 
 The first build takes a while (OpenSSL, TDLib, llama.cpp); later ones skip what is built. The app carries no models:
 kept downloads them itself.
@@ -89,10 +91,10 @@ A rebuild downloads nothing that it already has:
 | What | Where it is kept | When it is fetched again |
 | --- | --- | --- |
 | The submodules (`third_party\td`, `vcpkg`, `whisper.cpp`, `llama.cpp`) and `vec1` | `third_party\` | only when missing (`build.py` fetches the pin), or at a new pinned version |
-| What vcpkg builds (OpenSSL, zlib, gperf, Vulkan pieces) | `third_party\vcpkg\installed` | never: `vcpkg install` sees them installed and does nothing |
+| What vcpkg builds (OpenSSL, zlib, gperf, Vulkan pieces) | `third_party\vcpkg\installed` | OpenSSL, zlib and gperf at each TDLib build: removed and installed again (from the binary cache when nothing changed), since vcpkg keeps an installed package whatever changed in its port; the Vulkan pieces never |
 | vcpkg's source archives and build tools (Perl, NASM...) | `third_party\vcpkg\downloads` | only for a port it has not fetched (a new vcpkg commit) |
 | vcpkg's built packages, zipped | `%LOCALAPPDATA%\vcpkg\archives` (its binary cache) | restored from here if `installed` is deleted, instead of compiling |
-| TDLib's, whisper.cpp's and llama.cpp's build trees | `build\td`, `build\whisper`, `build\whisper-vulkan`, `build\llama` | incremental: only changed sources compile again |
+| TDLib's, whisper.cpp's and llama.cpp's build trees | `build\td`, `build\whisper`, `build\whisper-vulkan`, `build\llama` | incremental: only changed sources compile again; removed and built from nothing at a new `RECIPE` |
 | Our own DLLs and the launchers | `build\bin`, `build\launcher` | rebuilt every time (seconds) |
 | The app's Python | `third_party\python` | never; checked by SHA-256 on every build |
 | Lit and Web Awesome | in the repository (`src\kept\viewer\web\vendor`) | only by `scripts\vendor_web.py`, at a new pinned version |
@@ -148,7 +150,7 @@ repository pins a commit no approved depbook entry names. Check the new version'
 
 ## The same bytes from the same tag
 
-A release's tag builds again to the published zip, byte for byte:
+A release's tag builds again to the published zip, byte for byte, on this PC or on GitHub's runner (D124, D223):
 - **Two clocks, neither today's:** the commit's time (`git log -1 --format=%ct`) in the build's metadata and every zip
   entry; the pinned vcpkg's commit time for the native tools that write a date (`SOURCE_DATE_EPOCH`: OpenSSL's
   "built on"), so a part reused from an earlier build is the one a fresh checkout builds.
@@ -162,12 +164,31 @@ A release's tag builds again to the published zip, byte for byte:
   constant uninitialized, and a Vulkan shader came out different (and wrong) from one build to the next.
 - **No build machine in it:** llama.cpp and whisper.cpp are built for AVX2 (`GGML_NATIVE=OFF`), not for this PC's
   processor.
-- **The same toolchain:** Visual Studio 2022 Community (MSVC 14.44, Windows SDK 10.0.26100, its CMake and Ninja).
+- **One computer name:** cl mixes the computer's name into the name it gives each anonymous namespace (`?A0x…`), and
+  the linker orders functions by those names, so two machines built llama.dll and tdjson.dll apart. `build.py` sets
+  `_CLUSTER_NETWORK_NAME_=KEPT`, which Windows' `GetComputerNameW` answers when it is set: every machine gives cl the
+  same name. vcpkg clears it for its ports, which are C or tools run at build time.
+- **No path to the compiler:** OpenSSL writes the compiler it was given into libcrypto (`OpenSSL_version`'s
+  "compiler:"); vcpkg's port gives it the full path of `cl.exe`, which differs between Visual Studio editions.
+  `scripts\vcpkg_ports.py` makes an edited copy of the pinned port (`build\ports`) that says `cl.exe`; it stops the
+  build when the line it edits is gone from a newer port.
+- **LF sources:** the submodules are checked out with LF line endings (`core.autocrlf input`, as on this PC); with
+  CRLF, MSVC's hashed names and the code's layout came out otherwise. CI sets it before its checkout.
+- **The same toolchain:** MSVC 14.44, Windows SDK 10.0.26100, Visual Studio's CMake and Ninja. Here Visual Studio
+  2022 Community; GitHub's runner has Visual Studio 2026 Enterprise, and `scripts\vsdev.cmd` picks its 14.44 tools
+  (the compiler's files are the same by SHA-256); vcpkg's triplet pins the same (`v143`, 14.44).
 
 To check a release: `python scripts/reproduce.py v1.0.0` clones the tag into a new folder beside this one, builds it
 from nothing (vcpkg's cache off; hours), and compares the zip's SHA-256 with the one in the release's description.
 `--sources .` takes the pinned third-party sources from this checkout instead of downloading them; `--against ZIP`
 compares with a zip built here and lists the files that differ.
+
+To check CI against this PC: download a build's zip (`gh run download RUN -n kept-win64`) and compare it with one
+built here from the same commit (`reproduce.py HEAD --against`, or file by file). Checked on 2026-12-27: every file
+alike. When a native file differs, `python -I scripts/msvc_probe.py` prints the compiler's files (version, SHA-256),
+the machine's name, code pages and locales, and the names cl gives a 3-line file at fixed paths; the
+`msvc probe` workflow (started by hand: `gh workflow run msvc-probe.yml`) prints the same on GitHub's runner, to set
+beside it.
 
 ## When it goes wrong
 
@@ -176,6 +197,8 @@ compares with a zip built here and lists the files that differ.
 - **"kept (serve) is running":** `--install` replaces the program; stop kept from its tray icon first.
 - **A part fails:** `build.cmd` stops there; the part's own script says why. Fix it, run again: what was built is
   skipped.
+- **"vcpkg's openssl port changed":** a new vcpkg commit no longer has the line `scripts\vcpkg_ports.py` edits;
+  find the new spelling in `third_party\vcpkg\ports\openssl\windows\portfile.cmake` and update `EDITS`.
 - **"is at ..., not the pinned ...":** a checkout in `third_party\` is at another commit; move it away (or check
   out the pin) and run again. Nothing in `third_party\` is ever overwritten.
 - **Build-time downloads:** a C++ project's CMake may download on its own. llama.cpp did (a prebuilt chat UI from

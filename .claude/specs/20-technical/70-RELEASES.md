@@ -99,7 +99,8 @@ The user: "we will publish releases with versions and description". Releases go 
 - **Reproducible** (D124): the tag builds again to the same zip, byte for byte: the commit's time is the build's
   only clock, the zip is written in one order with fixed stamps, every binary is linked without time stamps from a
   fixed drive. `scripts/reproduce.py` proves it (proven on 2026-12-18: a new clone built from nothing gave the same SHA-256);
-  run it before publishing.
+  run it before publishing. GitHub's runner builds the same bytes as this PC (D223, checked 2026-12-27): LF sources,
+  the same MSVC, one computer name for cl, no compiler path in OpenSSL ([BUILD.md](../../../BUILD.md#the-same-bytes-from-the-same-tag)).
 - **The script** `scripts/publish.py` does it all, the same way every time: with no option it checks (pushed master,
   a new SemVer version with no tag, `releases/<version>.md` written) and builds (every test), then says what it
   would publish; `--draft` makes a draft release to review on GitHub; `--publish` tags and pushes the tag, and

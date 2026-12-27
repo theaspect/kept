@@ -12,8 +12,9 @@ checked by SHA-256 (vcpkg.exe also by its Microsoft signature); anything else st
 is checked the same way and never fetched again; nothing of the user's is moved or overwritten.
 
 **Skipping:** a part is skipped when its outputs exist and its stamp (build/stamps/<part>.json) says they were built
-from the same inputs: the pinned source's commit or files, the build script, the patches, our own native sources.
-Outputs that exist without a stamp (built before this script) are taken as built and stamped.
+from the same inputs: the pinned source's commit or files, the build script, the patches, our own native sources,
+and RECIPE. Outputs that exist without a stamp (built before this script) are taken as built and stamped. A part
+stamped under another RECIPE is built from an empty CMake folder (Part.objects): Ninja tracks no environment.
 """
 
 import hashlib

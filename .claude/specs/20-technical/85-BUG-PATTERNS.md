@@ -2,8 +2,8 @@
 
 The kinds of bugs kept has had, where they came from, and the check that catches each one. It is drawn from the
 fixes of 2026-12-14 to 2026-12-23 (the commits named below). Read it before a refactor, a new wait or thread, a
-new progress bar, a page that lists many things, or a number shown to the user. Add a pattern when a bug fits none
-of these.
+new progress bar, a page that lists many things, a number shown to the user, or a change to the build. Add a
+pattern when a bug fits none of these.
 
 ## 1. A failure that leaves no trace
 
@@ -274,3 +274,17 @@ kept" away from the Recycle Bin, the archive deleting itself (2026-12-24, caught
   fix cannot remove them either.
 - Paths compared as Windows names them in full (`Path.resolve()`), never as typed: `C:\Users\SOMEON~1` (an 8.3
   name) and `C:\Users\Someone` are one folder.
+
+## 15. A cache keyed on less than what made it
+
+A cache that reuses a result must count everything that made it, or it hands back the old result as the new one.
+Twice in one fix (D223, 2026-12-27): `build.py` gave the compilers a new setting through the environment and raised
+`RECIPE`, but Ninja keeps an object while its source and flags stay the same, so the "rebuilt" llama.dll still had
+the old names; and vcpkg in classic mode keeps an installed package whatever changed in its port, so the edited
+OpenSSL port built nothing until the package was removed first.
+
+**Check:**
+- A new input to a build (an environment variable, a port edit, a tool's version): name each cache between it and
+  the output (Ninja's objects, vcpkg's `installed` and binary cache, `build\stamps`, CI's cache key) and how that
+  one learns of it. One that can't: clear it when the input changes (`Part.objects`, `vcpkg remove`).
+- Check the output, not the build's word: the file's date, or the value the change should put in it.
