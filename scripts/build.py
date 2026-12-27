@@ -356,7 +356,7 @@ def build_part(part: Part, force: bool) -> str:
 
 # ---------------------------------------------------------------- the same bytes from the same commit (D124)
 
-RECIPE = "reproducible-1"  # in every part's stamp: a change of how parts are built rebuilds them all
+RECIPE = "reproducible-2"  # in every part's stamp: a change of how parts are built rebuilds them all
 DRIVE = "K:"  # every part is built from here: the paths compiled into the binaries read K:\...
 
 
