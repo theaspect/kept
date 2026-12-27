@@ -521,8 +521,8 @@ EDIT_TIME_LIMIT = 2 * 86400
 
 def _own_sql(name: str) -> tuple[str, list[Any]]:
     """is:mine: sent from your account (forwards and X archives' own posts too). is:editable: what Telegram would let
-    you edit, as far as the archive knows (D228): yours, not a forward, a kind with text or a caption, and in Saved
-    Messages, a channel (as its admin: kept does not store your rights there), a supergroup whose members may pin, or
+    you edit, as far as the archive knows (D228): yours, not a forward, not deleted in Telegram, a kind with text or a
+    caption, and in Saved Messages, a channel (as its admin: kept does not store your rights there), a supergroup whose members may pin, or
     else sent within the edit time limit."""
     if name == "mine":
         return "m.is_outgoing = 1", []
@@ -531,7 +531,9 @@ def _own_sql(name: str) -> tuple[str, list[Any]]:
     # this way 0.7 s either way over every message of the archive (2026-12-26)
     return (
         "(m.is_outgoing = 1 AND EXISTS (SELECT 1 FROM message_facts f WHERE f.chat_id = m.chat_id AND f.message_id = "
-        f"m.message_id AND coalesce(f.forwarded, 0) = 0 AND f.kind IN ({marks})) AND EXISTS (SELECT 1 FROM chats c "
+        f"m.message_id AND coalesce(f.forwarded, 0) = 0 AND f.kind IN ({marks})) AND NOT EXISTS (SELECT 1 FROM "
+        "message_events e WHERE e.chat_id = m.chat_id AND e.message_id = m.message_id AND e.event IN ('deleted', "
+        "'deleted_by_cleanup')) AND EXISTS (SELECT 1 FROM chats c "
         "WHERE c.chat_id = m.chat_id AND (c.kind IN ('saved', 'channel') OR (c.kind = 'supergroup' AND "
         "json_extract(c.raw, '$.permissions.can_pin_messages') = 1) OR (c.kind IN ('private', 'group', 'supergroup') "
         "AND m.date >= ?))))"

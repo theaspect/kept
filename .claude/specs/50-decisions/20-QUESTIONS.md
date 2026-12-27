@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q254 | 2026-12-27 | Run Relink again with Apply, so the 25 messages Telegram answered 404 for in run 234 (before D230) get recorded as deleted? Nothing else is left in the plan | "254 yes" | D230 |
+| Q253 | 2026-12-27 | Keep chasing D223's five DLLs that still differ between CI's build and a local one (OpenSSL's compiler path, llama.cpp's 7-character id, tdjson's code)? | "253 investigate after run with markings" | D223 |
 | Q250 | 2026-12-27 | "marketing links should be removed": (a) only the X links' trackers, (b) every link in the editable messages gets kept's tracker cleaning | "250b" | D229 |
 | Q249 | 2026-12-26 | How kept writes the changes: a job with a stored plan and undo (recommended), a general change set, or a one-off script | "i think about script way. but keep this script and we need some way to tag this records in search", then "probably make script job visible in ui and registrable" | D229 |
 | Q248 | 2026-12-26 | A filter for messages you can edit: `is:editable` (TDLib's rule as far as the archive knows), checked against TDLib first, with `is:mine` beside it? | "248 yes" | D228 |

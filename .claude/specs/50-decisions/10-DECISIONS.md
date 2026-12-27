@@ -57,7 +57,9 @@ post's path, and would also move Instagram links to a mirror, which was not aske
 The user wants "only items that editable by me", to find the x.com links to replace with fixupx.com (Q244 to Q247).
 `is:mine`: sent from your account (`messages.is_outgoing`; forwards and an X archive's own posts too). `is:editable`
 follows TDLib's `can_edit_message` (10-TELEGRAM-API §Editing) as far as the archive knows: yours, not a forward
-(`message_facts.forwarded`), a kind with text or a caption (`message_facts.kind`), in a Telegram chat, and in Saved
+(`message_facts.forwarded`), not deleted in Telegram (`is:deleted`; added 2026-12-27 after the relink's plan held 25
+messages already recorded as deleted, Q254), a kind with text or a caption (`message_facts.kind`), in a Telegram
+chat, and in Saved
 Messages, a channel, or a supergroup whose members may pin (`chats.raw` permissions) at any time, else within TDLib's
 default edit time limit of 2 days from its date. What the archive cannot know, it assumes: that you may edit your
 channels' posts (it does not store your admin rights) and the server's limit; the edit itself asks Telegram again.

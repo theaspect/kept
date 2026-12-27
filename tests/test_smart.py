@@ -94,6 +94,7 @@ class ParseTest(unittest.TestCase):
         db.execute("CREATE TABLE messages (chat_id, message_id, date, is_outgoing)")
         db.execute("CREATE TABLE message_facts (chat_id, message_id, kind, forwarded)")
         db.execute("CREATE TABLE chats (chat_id, kind, raw)")
+        db.execute("CREATE TABLE message_events (chat_id, message_id, event)")
         pin = json.dumps({"permissions": {"can_pin_messages": True}})
         db.executemany("INSERT INTO chats VALUES (?, ?, ?)", [(1, "saved", "{}"), (2, "private", "{}"),
             (3, "channel", "{}"), (4, "supergroup", "{}"), (5, "supergroup", pin), (6, "x-posts", "{}")])  # fmt: skip
@@ -109,17 +110,19 @@ class ParseTest(unittest.TestCase):
             (4, 8, old, 1, "text", 0),  # a supergroup where you may not pin: too old
             (5, 9, old, 1, "text", 0),  # members may pin: any time
             (6, 10, new, 1, "text", 0),  # an X archive's post: yours, not Telegram's
+            (1, 11, old, 1, "text", 0),  # deleted in Telegram: gone (Q254)
         ]
         db.executemany("INSERT INTO messages VALUES (?, ?, ?, ?)", [r[:4] for r in rows])
         db.executemany("INSERT INTO message_facts VALUES (?, ?, ?, ?)", [(r[0], r[1], r[4], r[5]) for r in rows])
+        db.execute("INSERT INTO message_events VALUES (1, 11, 'deleted')")
 
         def pick(text):
             sql, args = smart.conditions(smart.parse(text))
             return [r[0] for r in db.execute(f"SELECT message_id FROM messages m WHERE 1{sql} ORDER BY 1", args)]
 
         self.assertEqual(pick("is:editable"), [1, 5, 7, 9])
-        self.assertEqual(pick("is:mine"), [1, 2, 3, 4, 5, 7, 8, 9, 10])
-        self.assertEqual(pick("is:mine -is:editable"), [2, 3, 4, 8, 10])
+        self.assertEqual(pick("is:mine"), [1, 2, 3, 4, 5, 7, 8, 9, 10, 11])
+        self.assertEqual(pick("is:mine -is:editable"), [2, 3, 4, 8, 10, 11])
 
     def test_hashtags_are_filters(self):
         q = smart.parse("#Утро -#tea beans")
