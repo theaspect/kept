@@ -38,6 +38,22 @@ def version(path: Path) -> str:
     ).stdout.strip()
 
 
+def identity() -> str:
+    """What the compiler's imports could read about the machine: its name, code pages, locales, UI language."""
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    names = []
+    for read in (kernel32.GetUserDefaultLocaleName, kernel32.GetSystemDefaultLocaleName):
+        buffer = ctypes.create_unicode_buffer(85)
+        read(buffer, 85)
+        names.append(buffer.value)
+    return (
+        f"computer {platform.node()}, ANSI code page {kernel32.GetACP()}, OEM {kernel32.GetOEMCP()}, "
+        f"locale {names[0]} (system {names[1]}), UI language {kernel32.GetUserDefaultUILanguage():#06x}"
+    )
+
+
 def main() -> int:
     env = vs_env()
     env["CL"] = "/Brepro"
@@ -47,6 +63,7 @@ def main() -> int:
         return 1
     page = re.findall(r"\d+", subprocess.getoutput("chcp"))
     print(f"Windows {platform.version()}, {os.cpu_count()} processors, code page {page[-1] if page else '?'}")
+    print(identity())
     print(f"compiler {cl}")
     for name in ("cl.exe", "c1.dll", "c1xx.dll", "c2.dll", "mspdbcore.dll"):
         file = Path(cl).parent / name

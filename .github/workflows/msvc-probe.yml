@@ -1,4 +1,5 @@
 # What MSVC names an anonymous namespace on GitHub's runner, to set beside the same probe run on the PC (D223).
+# Two runners, to see what changes from one machine to the next; then again with the PC's user locale.
 # Started by hand: gh workflow run msvc-probe.yml
 name: msvc probe
 
@@ -9,12 +10,20 @@ permissions: {}
 
 jobs:
   probe:
-    name: probe the compiler
+    name: probe the compiler (${{ matrix.copy }})
     runs-on: windows-2025-vs2026
     timeout-minutes: 15
+    strategy:
+      matrix:
+        copy: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: The compiler's files and the names it gives
         run: python -I scripts/msvc_probe.py
+      - name: The same with the user locale ru-RU
+        shell: pwsh
+        run: |
+          Set-Culture ru-RU
+          python -I scripts/msvc_probe.py
