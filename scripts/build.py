@@ -20,6 +20,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -239,6 +240,7 @@ class Part:
     sources: list = field(default_factory=list)  # GitSource / FileSource it needs (fetched first)
     inputs: list[str] = field(default_factory=list)  # files and folders whose contents decide a rebuild
     setup: Callable[[], object] | None = None  # a function run before the sources' checks (vcpkg)
+    objects: str = ""  # its CMake folder: Ninja keeps the objects whatever the recipe (CL, the computer name) says
 
     def key(self) -> str:
         own = _files_key(*(ROOT / i for i in [*self.inputs, *EVERY_PART_READS])) if self.inputs else ""
@@ -274,6 +276,7 @@ PARTS = [
         [TD, VCPKG, VCPKG_TOOL],
         ["scripts/build-tdlib.cmd", "patches", "scripts/triplets", "scripts/vcpkg_ports.py"],
         ensure_vcpkg,
+        "build/td",
     ),
     Part(
         "hello-key",
@@ -311,6 +314,7 @@ PARTS = [
         ["build/bin/whisper-cli.exe"],
         [WHISPER],
         ["scripts/build-whisper.cmd"],
+        objects="build/whisper",
     ),
     Part(
         "whisper-vulkan",
@@ -320,6 +324,7 @@ PARTS = [
         [WHISPER, VCPKG, VCPKG_TOOL],
         ["scripts/build-whisper.cmd", "scripts/ports", "scripts/triplets"],
         ensure_vcpkg,
+        "build/whisper-vulkan",
     ),
     Part(
         "llama",
@@ -329,6 +334,7 @@ PARTS = [
         [LLAMA, VCPKG, VCPKG_TOOL],
         ["scripts/build-llama.cmd", "scripts/ports", "scripts/triplets"],
         ensure_vcpkg,
+        "build/llama",
     ),
 ]
 
@@ -346,6 +352,9 @@ def build_part(part: Part, force: bool) -> str:
             return "already built (stamped)"
         if recorded == part.key():
             return "up to date"
+    if part.objects and not (part.recorded() or "").startswith(RECIPE + "|"):
+        say(f"== {part.name}: built another way before, so from scratch ({part.objects} removed)")
+        shutil.rmtree(ROOT / part.objects, ignore_errors=True)
     say(f"== {part.name}: {part.what}")
     result = subprocess.run(part.command, cwd=ROOT)
     if result.returncode or not part.built():
@@ -356,7 +365,7 @@ def build_part(part: Part, force: bool) -> str:
 
 # ---------------------------------------------------------------- the same bytes from the same commit (D124)
 
-RECIPE = "reproducible-2"  # in every part's stamp: a change of how parts are built rebuilds them all
+RECIPE = "reproducible-3"  # in every part's stamp: a change of how parts are built rebuilds them all
 DRIVE = "K:"  # every part is built from here: the paths compiled into the binaries read K:\...
 
 

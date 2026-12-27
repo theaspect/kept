@@ -160,19 +160,48 @@ class EditedPortsTest(unittest.TestCase):  # D223: vcpkg's ports with kept's edi
 
 
 class ReproducibleEnvTest(unittest.TestCase):  # D223: what every compiler of the native parts is given
-    def test_every_machine_gives_the_compiler_one_name(self):
+    def setUp(self):
         import importlib.util
-        import os
-        from unittest import mock
 
         scripts = Path(__file__).resolve().parents[1] / "scripts"
         sys.path.insert(0, str(scripts))
         self.addCleanup(sys.path.remove, str(scripts))
         spec = importlib.util.spec_from_file_location("build_script", scripts / "build.py")
         assert spec and spec.loader
-        script = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(script)
+        self.script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.script)
+
+    def test_every_machine_gives_the_compiler_one_name(self):
+        import os
+        from unittest import mock
+
+        script = self.script
         with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(script, "parts_epoch", lambda: "1"):
             script.reproducible_env()
             self.assertEqual(os.environ["_CLUSTER_NETWORK_NAME_"], "KEPT")  # what GetComputerNameW answers cl
             self.assertEqual(os.environ["CL"], "/Brepro")
+
+    def part_built_after(self, recorded_recipe):
+        """A part whose last build was stamped with recorded_recipe: is its old object still there after a build?"""
+        import json
+        import tempfile
+        from unittest import mock
+
+        script, root = self.script, Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        (root / "build" / "objs").mkdir(parents=True)
+        (root / "build" / "objs" / "old.obj").write_bytes(b"made up")
+        (root / "stamps").mkdir()
+        (root / "stamps" / "p.json").write_text(json.dumps({"key": f"{recorded_recipe}|x"}), encoding="utf-8")
+        command = [sys.executable, "-c", "open('out.dll', 'w').close()"]
+        part = script.Part("p", "a made-up part", command, ["out.dll"], objects="build/objs")
+        with mock.patch.object(script, "ROOT", root), mock.patch.object(script, "STAMPS", root / "stamps"):
+            with mock.patch.object(script, "say", lambda *_: None):
+                script.build_part(part, force=True)
+        return (root / "build" / "objs" / "old.obj").exists()
+
+    def test_a_new_recipe_builds_from_scratch(self):  # Ninja would keep objects compiled under the old one
+        self.assertFalse(self.part_built_after("reproducible-0"))
+
+    def test_the_same_recipe_keeps_the_objects(self):
+        self.assertTrue(self.part_built_after(self.script.RECIPE))
