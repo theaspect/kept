@@ -145,17 +145,27 @@ only the two copies of OpenSSL's `compiler:` string (vcpkg's port passes `CC=` t
 Community here, VS 18 Enterprise in CI) and the debug id and stamp hashed from them. llama.dll: only the name MSVC
 gives the one anonymous namespace (`?A0xef92aa1c` here, `?A0xa37a3ac7` in CI, for `unity_10_cxx.cxx`) and what hashes
 it. Here that name follows the source's full path alone (`K:\build\llama\…\unity_10_cxx.cxx` gives ef92aa1c every
-time); not its contents, the include spellings, flags, `/Brepro`, the drive letter's case, the subst target, the file's
-NTFS index, where the headers or the compiler lie, the language, time zone or computer name. CI's compiler names the
-same path otherwise, though both name the lambdas alike (`lambda_121cf0…` in llama-quant.cpp): what CI adds is not
-found yet (its volume, D:, can't be tried here). tdjson, llama-common and llama-server-impl differ in code (`.text`),
-same compiler builds and sizes: disassembled (dumpbin), the same functions in another order, in 38 places in
-tdjson; built again here, tdjson comes out byte for byte the same.
+time); not its contents, the include spellings, flags, `/Brepro`, the drive letter's case, the subst target or its
+volume (D: too), the file's NTFS index, where the headers or the compiler lie, the language, time zone, console code
+page or user locale. Both name the lambdas alike (`lambda_121cf0…` in llama-quant.cpp). tdjson, llama-common and
+llama-server-impl differ in code (`.text`), same compiler builds and sizes: disassembled (dumpbin), the same functions
+in another order, in 38 places in tdjson; built again here, tdjson comes out byte for byte the same.
 OpenSSL is now built from vcpkg's own port with `CC=cl.exe` (`scripts/vcpkg_ports.py`: made into `build/ports` by each
 build, from the pinned registry, stopping the build when the line it edits is gone); and `build-tdlib.cmd` removes
 gperf, OpenSSL and zlib before installing them, since classic mode keeps an installed package whatever changed in its
 port (one built from the same inputs comes back from the binary cache). Rejected: a copy of the port in
-`scripts/ports`, which would keep OpenSSL's version when vcpkg is moved on to a fixed one., or nobody can check a release.
+`scripts/ports`, which would keep OpenSSL's version when vcpkg is moved on to a fixed one.
+Found with a probe run here and in CI (`scripts/msvc_probe.py`, `msvc-probe.yml`; 2026-12-27, Q256): the compiler's
+files are the same (cl.exe, c1.dll, c1xx.dll, c2.dll, mspdbcore.dll by SHA-256), and a 3-line file at the same path
+is named otherwise; what differs is the **computer name**, which cl mixes into every anonymous namespace's name, case
+and all. GitHub's image names every runner alike (two runners, one name: CI stable, never this PC's); under other
+names set in CI's registry the name moved each time, and here, given CI's name, cl gave CI's names exactly. The
+functions' order follows, since the linker orders them by their decorated names. `scripts/build.py` now sets
+`_CLUSTER_NETWORK_NAME_=KEPT` for the whole build: GetComputerNameW answers it when set (a cluster feature), so every
+machine gives cl one name, with no registry change and no hook. vcpkg clears it for its ports, which are C or tools
+run at build time (shaderc), none of them a file that differed. Rejected: setting CI's computer name to this PC's,
+which would match one PC and put its name in a public repository.
+*Why:* the same commit should give the same bytes wherever it is built (D124), or nobody can check a release.
 Rejected: accepting the difference as "built on another machine".
 
 ## D221 — The privacy hooks check pushes, addresses, file names and the user's shared list (2026-12-26)

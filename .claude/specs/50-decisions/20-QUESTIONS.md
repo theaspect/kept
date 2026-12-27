@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q257 | 2026-12-27 | Push the OpenSSL fix and watch CI build it? | "257 do. The repo is ours, you can push whenever needed" | CLAUDE.md: push when needed |
+| Q256 | 2026-12-27 | Find what makes CI's compiler name llama.cpp's anonymous namespace otherwise: (a) the same build path on another volume here (D:), then (b) a probe run in CI beside the same one here? | "256 a then b, can we somehow exclude varable factor?" | D223: the computer name; `_CLUSTER_NETWORK_NAME_=KEPT` |
+| Q255 | 2026-12-27 | Build OpenSSL with `CC=cl.exe`, so libcrypto holds no path to the compiler? | "255 do" | D223, `scripts/vcpkg_ports.py` |
 | Q254 | 2026-12-27 | Run Relink again with Apply, so the 25 messages Telegram answered 404 for in run 234 (before D230) get recorded as deleted? Nothing else is left in the plan | "254 yes" | D230 |
 | Q253 | 2026-12-27 | Keep chasing D223's five DLLs that still differ between CI's build and a local one (OpenSSL's compiler path, llama.cpp's 7-character id, tdjson's code)? | "253 investigate after run with markings" | D223 |
 | Q250 | 2026-12-27 | "marketing links should be removed": (a) only the X links' trackers, (b) every link in the editable messages gets kept's tracker cleaning | "250b" | D229 |

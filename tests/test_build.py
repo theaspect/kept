@@ -157,3 +157,22 @@ class EditedPortsTest(unittest.TestCase):  # D223: vcpkg's ports with kept's edi
     def test_a_changed_port_stops_the_build(self):
         with self.assertRaises(self.ports.Stale):
             self.ports.make(self.registry("set(cc somewhere)"), self.tmp / "edited")
+
+
+class ReproducibleEnvTest(unittest.TestCase):  # D223: what every compiler of the native parts is given
+    def test_every_machine_gives_the_compiler_one_name(self):
+        import importlib.util
+        import os
+        from unittest import mock
+
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        sys.path.insert(0, str(scripts))
+        self.addCleanup(sys.path.remove, str(scripts))
+        spec = importlib.util.spec_from_file_location("build_script", scripts / "build.py")
+        assert spec and spec.loader
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(script, "parts_epoch", lambda: "1"):
+            script.reproducible_env()
+            self.assertEqual(os.environ["_CLUSTER_NETWORK_NAME_"], "KEPT")  # what GetComputerNameW answers cl
+            self.assertEqual(os.environ["CL"], "/Brepro")

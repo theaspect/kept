@@ -370,12 +370,17 @@ def parts_epoch() -> str:
 
 def reproducible_env() -> None:
     """For every compiler and linker the parts run: no time stamps (/Brepro, read by cl and link from CL and LINK),
-    a fixed date for tools that write one (parts_epoch), and vcpkg's packages built the same way (an overlay
-    triplet; glslang patched where it read uninitialized bytes: scripts/ports)."""
+    a fixed date for tools that write one (parts_epoch), one computer name, and vcpkg's packages built the same way
+    (an overlay triplet; glslang patched where it read uninitialized bytes: scripts/ports).
+
+    The computer name: cl mixes it into the name of every anonymous namespace (?A0x...), which reorders the
+    functions in the linked DLL; GetComputerNameW answers _CLUSTER_NETWORK_NAME_ when it is set (D223). vcpkg clears
+    it for its ports: they are C, or tools run at build time."""
     os.environ.update(
         {
             "CL": "/Brepro",
             "LINK": "/Brepro",
+            "_CLUSTER_NETWORK_NAME_": "KEPT",
             "SOURCE_DATE_EPOCH": parts_epoch(),
             "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"),
             "VCPKG_OVERLAY_PORTS": str(ROOT / "scripts" / "ports"),
