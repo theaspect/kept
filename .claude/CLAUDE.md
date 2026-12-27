@@ -54,8 +54,9 @@ the dependencies; `.claude/specs/` requirements, architecture, decisions ([CONTE
 - **Try the real thing where tests can't show it:** a change to a page is checked on the installed kept in a debug
   Edge; a data upgrade on a copy of the real archive, never the archive itself.
 - **Commit on your own** when a logical unit of work is done (the user, 2026-12-14: "it's a safe repository, you can
-  commit at your discretion"). Imperative subject under ~72 chars; say in the reply what was committed. No other
-  state-changing git command (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
+  commit at your discretion"). Imperative subject under ~72 chars; say in the reply what was committed. **Push
+  when needed** (the user, 2026-12-27: "the repo is ours, you can push whenever needed"); no other state-changing
+  git command (`rebase`, `merge`, `commit --amend`, branches) without asking.
 - **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, in this repository's own git config.
 - **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, nothing under `third_party/` but
   the four submodule pointers, no `.env`, logs, or anything holding keys or message content.
