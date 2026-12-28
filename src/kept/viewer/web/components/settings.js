@@ -46,8 +46,10 @@ class KeptSettings extends LitElement {
     @container (max-width: 640px) {
       .setting { grid-template-columns: 1fr; gap: 10px; } .control { align-items: stretch; }
       .control .error { text-align: left; } }
-    nav { position: sticky; top: calc(var(--header-height, 56px) + 16px); align-self: start; display: flex;
-      flex-direction: column; gap: 2px; }
+    /* the search above the sections, at the top left (the user: "like in intellij idea"), both staying in view */
+    .side { position: sticky; top: calc(var(--header-height, 56px) + 16px); align-self: start; display: flex;
+      flex-direction: column; gap: 10px; }
+    nav { display: flex; flex-direction: column; gap: 2px; }
     nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text);
       text-decoration: none; font-size: 14px; }
     nav a:hover { background: var(--card); } nav a span:first-child { width: 20px; text-align: center; }
@@ -55,7 +57,7 @@ class KeptSettings extends LitElement {
       box-shadow: inset 3px 0 0 var(--accent); }
     h1 { margin: 4px 0 4px; font-size: 28px; letter-spacing: -.01em; }
     .muted { color: var(--muted); }
-    .find { display: block; max-width: 420px; margin: 12px 0 4px; }
+    .find { display: block; width: 100%; }
     .found-none { margin: 18px 0; }
     .layers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; font-size: 13px; }
     .layer { padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
@@ -167,7 +169,7 @@ class KeptSettings extends LitElement {
       transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px;
       font-size: 13.5px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 20; }
     .toast.error { background: var(--danger); color: #fff; }
-    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { display: none; } }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { display: none; } .side { position: static; } }
   `;
 
   constructor() {
@@ -630,6 +632,10 @@ class KeptSettings extends LitElement {
       this.goTo(id);
     };
     return html`<div class="layout">
+      <div class="side">
+      <wa-input class="find" type="search" size="s" placeholder="Search the settings" with-clear
+        .value=${this.query || ''} @input=${e => { this.query = e.target.value; }}
+        @wa-clear=${() => { this.query = ''; }}></wa-input>
       <nav>${searching ? nothing : html`<a href="#data" class=${this.current === 'data' ? 'current' : ''}
           @click=${e => jump(e, 'data')} aria-current=${this.current === 'data' ? 'true' : 'false'}><span>🗂</span>Data and
           models</a>
@@ -641,12 +647,9 @@ class KeptSettings extends LitElement {
             aria-current=${this.current === section.key ? 'true' : 'false'}
             @click=${e => jump(e, section.key)}><span>${section.icon}</span>${section.title}${
             count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing}</a>`;
-        })}</nav>
+        })}</nav></div>
       <div class="main">
         <h1>Settings</h1>
-        <wa-input class="find" type="search" size="s" placeholder="Search the settings: proxy, quality, cookies…"
-          with-clear .value=${this.query || ''} @input=${e => { this.query = e.target.value; }}
-          @wa-clear=${() => { this.query = ''; }}></wa-input>
         <p class="muted">Changes save as you make them and are kept in the archive; the settings files are never
           written. Each value says when it takes effect. New to kept? The <a href="/setup">setup guide</a> walks
           through the essentials.</p>
