@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q262 | 2026-12-27 | Karakeep: only its images, or later its links and notes too? | open | — |
+| Q261 | 2026-12-27 | Karakeep's description and OCR: keep them beside kept's own (kept's OCR and vision model still run), or trust Karakeep's and skip kept's? | open; "karakeep already has a description", "and probably an ocr" | — |
+| Q260 | 2026-12-27 | Images' tags: a fixed list plus free keywords as searchable text, or free-form AI tags? | "260 both, one of tag should be folder" (2026-12-28) | images spec, to write |
+| Q259 | 2026-12-27 | The image folders: how many files and GB; camera dumps or sorted by event? | "several gigabytes dozen folders and 2-3 level deep" (2026-12-28) | images spec, to write |
+| Q258 | 2026-12-27 | Images from folders: copy them into kept's store, or index them in place? | "no, i want to migrate into into kept", "i don't want to have folders"; "later kept will migrate on nas and query a separate ai machine"; "let'sassume creation date as adding date" | images spec, to write: the path, dates and grouping kept as data |
 | Q257 | 2026-12-27 | Push the OpenSSL fix and watch CI build it? | "257 do. The repo is ours, you can push whenever needed" | CLAUDE.md: push when needed |
 | Q256 | 2026-12-27 | Find what makes CI's compiler name llama.cpp's anonymous namespace otherwise: (a) the same build path on another volume here (D:), then (b) a probe run in CI beside the same one here? | "256 a then b, can we somehow exclude varable factor?" | D223: the computer name; `_CLUSTER_NETWORK_NAME_=KEPT` |
 | Q255 | 2026-12-27 | Build OpenSSL with `CC=cl.exe`, so libcrypto holds no path to the compiler? | "255 do" | D223, `scripts/vcpkg_ports.py` |
