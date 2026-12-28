@@ -712,6 +712,28 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.td.history_calls, calls)  # no history read
         self.assertEqual(result.files_stored, 1)  # and the queued files downloaded
 
+    def test_a_chats_link_capture_counts_its_share_of_the_runs_links(self):
+        """A chat's Links said "3.1k left" (its every message) while the run's said 7 (the messages with a link never
+        asked about): the chat's figure is its share of the run's whole, never more (2026-12-28)."""
+        from kept.sources.telegram import links
+
+        self.td.messages.append(message(9, 50, "see https://example.com/made-up"))  # one message with a link
+        self.td.messages.sort(key=lambda m: m["id"], reverse=True)
+        self.run_sync(with_media=False)
+        self.db.execute("DELETE FROM link_captures")  # as if no link of the chat was ever asked about
+        self.db.commit()
+        asked = links.Asked(self.db, self.settings)
+        share = links.never_asked(self.db, self.settings, set(), asked).get(CHAT, 0)
+        with _mock.patch.object(sync, "Progress", wraps=sync.Progress) as made:
+            sync.capture_links(self.td, self.db, CHAT, "test", self.settings, self.throttle, asked=asked)
+        bars = [c.kwargs for c in made.call_args_list if c.kwargs.get("phase") == "checking links"]
+        messages = self.db.execute("SELECT count(*) FROM latest_versions WHERE chat_id = ?", (CHAT,)).fetchone()[0]
+        self.assertGreater(share, 0)
+        self.assertEqual((bars[0]["total"], bars[0]["unit"]), (share, "messages"))
+        self.assertLess(share, messages)  # the chat's messages with nothing to ask are no part of it
+        again = links.never_asked(self.db, self.settings, set()).get(CHAT, 0)
+        self.assertEqual(again, 0)  # asked about now: nothing left for the run either
+
     def test_reused_file_id_naming_another_file_is_caught(self):
         self.td.aliases = {7: "SOMEONE_ELSES"}  # id 7 now names a different file
         self.td.sizes[7000] = 8

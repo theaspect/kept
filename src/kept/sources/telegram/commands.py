@@ -235,8 +235,13 @@ def links(argv: list[str]) -> int:
     try:
         targets = pick_targets(td, db, specs, loaded)
         throttle = Throttle(rules.throttle)
+        from kept.sources.telegram import links as found_links
+
+        asked = found_links.Asked(db, rules)  # read once for every chat (1.6 s on a big archive)
         for chat_id, title in targets.items():
-            result = sync.capture_links(td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv)
+            result = sync.capture_links(
+                td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv, asked=asked
+            )
             print(
                 f"{title}: {result.files_stored} files stored, {result.files_reused} reused, "
                 f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "

@@ -71,6 +71,7 @@ class OptionsTest(unittest.TestCase):
                 "kept.sources.telegram.sync.capture_links",
                 side_effect=lambda td, db, chat_id, *a, **k: done.append(chat_id) or SimpleNamespace(**counts),
             ),
+            mock.patch("kept.sources.telegram.links.Asked"),  # what was asked, read once for the chats: the work's
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(telegram.sync(["--chat", "-1001111"]), 0)

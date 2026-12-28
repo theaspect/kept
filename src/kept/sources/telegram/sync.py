@@ -1090,25 +1090,30 @@ def capture_links(
     throttle: Throttle,
     with_media: bool = True,
     no_files: str = "off for this run (--no-media)",
+    asked: links.Asked | None = None,
 ) -> SyncResult:
     """The links of every message already archived, without reading the history again: only links not yet
     captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False (`no_files`
-    says why on the page: the background run's files pass downloads them, 2026-12-22)."""
+    says why on the page: the background run's files pass downloads them, 2026-12-22).
+
+    Its bar counts the messages with a link never asked about (`asked`, read once by a pass over many chats), as
+    the run's links pass counts each chat's share: the chat's figure is part of the run's whole, never the chat's
+    every message (its Links said "3.1k left" while the run's said 7, 2026-12-28)."""
     result = SyncResult()
     rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
     found = rows.fetchall()
+    asked = asked or links.Asked(db, settings)
+    to_ask = {i for i, (raw,) in enumerate(found) if asked.needs(db, json.loads(raw))}
     program.plan(
         ["checking links", *(["downloading files"] if with_media else [])],
         {} if with_media else {"downloading files": no_files},
     )
-    progress = Progress(
-        f"{label} links", total=len(found), unit="messages checked", phase="checking links", chat_id=chat_id
-    )
+    progress = Progress(f"{label} links", total=len(to_ask), unit="messages", phase="checking links", chat_id=chat_id)
     from kept.core import limits
 
     try:
         with limits.take(f"chat:{chat_id}", f"{limits.who()} (capturing the links of {label})"):  # D150
-            return _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress)
+            return _capture(td, db, found, to_ask, chat_id, label, settings, throttle, with_media, result, progress)
     finally:
         program.plan([])
 
@@ -1117,6 +1122,7 @@ def _capture(
     td: TdClient,
     db: sqlite3.Connection,
     found: list[sqlite3.Row],
+    to_ask: set[int],
     chat_id: int,
     label: str,
     settings: Settings,
@@ -1125,14 +1131,14 @@ def _capture(
     result: SyncResult,
     progress: Progress,
 ) -> SyncResult:
-    for (raw,) in found:
+    for i, (raw,) in enumerate(found):
         message = json.loads(raw)
         counts = links.capture(
             td, db, message, throttle, settings.links.mirrors, settings.links, settings.transcripts.sources
         )
         counts.update(extras.capture(td, db, message, throttle, settings.links))
         db.commit()  # message by message: never hold the archive's write lock across Telegram requests
-        progress.update(1, **counts)
+        progress.update(1 if i in to_ask else 0, **counts)  # a message with nothing to ask is no step forward
     progress.finish()
     program.mark_done("checking links")
     if with_media:

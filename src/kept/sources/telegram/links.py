@@ -467,44 +467,43 @@ def capture(
     return counts
 
 
-def never_asked(db: sqlite3.Connection, settings: Settings, left_out: set[int]) -> dict[int, int]:
-    """Messages with a link Telegram was never asked about, by chat, as `capture` asks: each link its preview (Q93)
-    unless the message shows that one already, a Telegram post its post, a post on X its mirror; asked and settled
-    (captured, or unavailable) is not missing, nor a link to a post known to be deleted. For the Doctor."""
-    from collections import Counter
+class Asked:
+    """What Telegram was asked about links and settled (captured, or unavailable), read once (1.6 s over 147,733
+    captures, 2026-12-28): which messages still have a link to ask about, as `capture` asks. A pass over many chats
+    reads it once and counts every chat by it, so a chat's share and the pass's whole are the same measure (the user:
+    "total couls will alwasy be greater or equal to specific chat counts")."""
 
-    settled, gone = set(), set()
-    for url, kind, status, detail in db.execute(
-        "SELECT DISTINCT url, kind, status, detail FROM link_captures WHERE status IN ('ok', 'unavailable')"
-    ):
-        settled.add((url, kind))
-        if status == "unavailable" and not captures.skipped(detail):
-            gone.add((url, kind))
-    sites = settings.links.articles
-    articles = (
-        {
-            (c, m, u)
-            for c, m, u in db.execute(  # each message its own copy of an article (D117)
-                "SELECT chat_id, message_id, url FROM link_captures WHERE kind = 'instant_view' AND "
-                "status IN ('ok', 'unavailable')"
-            )
-        }
-        if sites
-        else set()
-    )
-    rules = settings.links.mirrors
-    chats: Counter[int] = Counter()
-    for chat, raw in db.execute(
-        "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
-        "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"
-        + items.telegram_only("f.chat_id")
-    ):
-        if chat in left_out:
-            continue
-        message = json.loads(raw)
+    def __init__(self, db: sqlite3.Connection, settings: Settings) -> None:
+        self.settled: set[tuple[str, str]] = set()
+        self.gone: set[tuple[str, str]] = set()
+        for url, kind, status, detail in db.execute(
+            "SELECT DISTINCT url, kind, status, detail FROM link_captures WHERE status IN ('ok', 'unavailable')"
+        ):
+            self.settled.add((url, kind))
+            if status == "unavailable" and not captures.skipped(detail):
+                self.gone.add((url, kind))
+        self.sites = settings.links.articles
+        self.articles = (
+            {
+                (c, m, u)
+                for c, m, u in db.execute(  # each message its own copy of an article (D117)
+                    "SELECT chat_id, message_id, url FROM link_captures WHERE kind = 'instant_view' AND "
+                    "status IN ('ok', 'unavailable')"
+                )
+            }
+            if self.sites
+            else set()
+        )
+        self.rules = settings.links.mirrors
+        self.hidden_previews = settings.links.hidden_previews
+
+    def needs(self, db: sqlite3.Connection, message: dict[str, Any]) -> bool:
+        """Whether the message has a link Telegram was never asked about: each link its preview (Q93) unless the
+        message shows that one already, a Telegram post its post, a post on X its mirror; not a link to a post known
+        to be deleted."""
         content = message.get("content") or {}
         own = (content.get("link_preview") or {}).get("url")
-        ask_preview = settings.links.hidden_previews or (
+        ask_preview = self.hidden_previews or (
             content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled")
         )
         wanted = []
@@ -515,19 +514,36 @@ def never_asked(db: sqlite3.Connection, settings: Settings, left_out: set[int]) 
                 wanted.append([(url, "message_link")])
                 continue
             if (
-                is_article(url, sites)
-                and (message["chat_id"], message["id"], url) not in articles
-                and (url, "instant_view") not in gone
+                is_article(url, self.sites)
+                and (message.get("chat_id"), message.get("id"), url) not in self.articles
+                and (url, "instant_view") not in self.gone
             ):
                 missing_article = True
-            mirrors = [(mirror, "mirror_preview") for _, mirror in _mirrors(db, url, rules)]
-            if any(m in gone for m in mirrors if tells_deleted(m[0])) or (
-                on_previewer(url) and (url, "link_preview") in gone
+            mirrors = [(mirror, "mirror_preview") for _, mirror in _mirrors(db, url, self.rules)]
+            if any(m in self.gone for m in mirrors if tells_deleted(m[0])) or (
+                on_previewer(url) and (url, "link_preview") in self.gone
             ):
                 continue  # a deleted post: never asked again
             if ask_preview and url != (clean_url(own) if own else ""):
                 wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it
             wanted += [[m] for m in mirrors]
-        if missing_article or any(not any(asked in settled for asked in either) for either in wanted):
+        return missing_article or any(not any(asked in self.settled for asked in either) for either in wanted)
+
+
+def never_asked(
+    db: sqlite3.Connection, settings: Settings, left_out: set[int], asked: Asked | None = None
+) -> dict[int, int]:
+    """Messages with a link Telegram was never asked about, by chat (Asked.needs). For the Doctor, and each chat's
+    share of the background run's links pass."""
+    from collections import Counter
+
+    asked = asked or Asked(db, settings)
+    chats: Counter[int] = Counter()
+    for chat, raw in db.execute(
+        "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
+        "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"
+        + items.telegram_only("f.chat_id")
+    ):
+        if chat not in left_out and asked.needs(db, json.loads(raw)):
             chats[chat] += 1
     return dict(chats)

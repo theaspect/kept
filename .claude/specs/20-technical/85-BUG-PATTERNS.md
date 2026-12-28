@@ -122,6 +122,9 @@ The user reads the bars and counts; a wrong one costs trust even when the work i
 
 - Each chat's card drew the background run's strip: OCR lit on a chat whose pictures it was not reading, and the
   run's "2.7k left" and "68.2 GB left" under every chat alike (the user: "why both blinking?", D201, 862f6b4).
+- A chat's Links said "3.1k left" while the run's said 7 (the user: "i assume total couls will alwasy be greater or
+  equal to specific chat counts", 2026-12-28): the run counted the messages with a link never asked about, the
+  chat's own capture its every message. Both now count by one snapshot (`links.Asked`), read once for the pass.
 
 **Check:**
 - Every bar says what its whole is.
@@ -130,6 +133,8 @@ The user reads the bars and counts; a wrong one costs trust even when the work i
 - A figure under a chat is that chat's, and a stage is lit there only while it works on that chat. The whole run's
   figures belong to the run's own places (the status bar, the Jobs page).
 - Tick "done" only when the run can tell; a step that cannot say which chat an item is in never ticks one.
+- A part never says more than its whole: a chat's figure counts the same thing as the run's, by the same rule and
+  unit, so the run's is at least each chat's. A test compares a chat's figure with its share of the run's.
 
 ## 7. Telegram and the sites do not behave as documented
 

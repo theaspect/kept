@@ -295,7 +295,7 @@ class MendTest(unittest.TestCase):
             working("files" if with_media else "messages", chat)
             return SimpleNamespace(messages=1, files_stored=0)
 
-        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files=""):
+        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files="", asked=None):
             working("links", chat)
 
         asked: dict[str, int] = {}
@@ -416,7 +416,7 @@ class MendTest(unittest.TestCase):
                 messages=1, files_stored=0
             )
 
-        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files=""):
+        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files="", asked=None):
             return done.append(("links", chat)) or SimpleNamespace(files_stored=0)
 
         plan = {"messages": [2, 1], "links": [1, 2], "downloads": [2]}

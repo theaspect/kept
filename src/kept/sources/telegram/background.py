@@ -12,6 +12,7 @@ from kept.core.settings import Settings
 
 if TYPE_CHECKING:
     from kept.core.throttle import Throttle
+    from kept.sources.telegram import links
     from kept.sources.telegram.tdjson import TdClient
 
 PHASES = ("messages", "links", "downloads")
@@ -86,6 +87,7 @@ class _Passes:
         self.again: dict[int, float] = {}  # when each chat was read again: once a period, even if it failed
         self.busy: set[int] = set()  # the chats a track works on now: another track leaves them for later
         self.guard = threading.Lock()
+        self.asked: links.Asked | None = None  # the links pass's snapshot of what was asked (weights reads it)
 
     # ---- one chat
 
@@ -103,7 +105,15 @@ class _Passes:
         try:
             if phase == "links":
                 sync.capture_links(
-                    self.td, db, chat, title, self.settings, self.throttle, with_media=False, no_files=FILES_LATER
+                    self.td,
+                    db,
+                    chat,
+                    title,
+                    self.settings,
+                    self.throttle,
+                    with_media=False,
+                    no_files=FILES_LATER,
+                    asked=self.asked,  # what the pass's shares were counted by: each chat's figure is its share
                 )
                 self.say(f"{title}: links captured")
                 return True
@@ -180,7 +190,8 @@ class _Passes:
             return dict.fromkeys(chats, 1)
         from kept.sources.telegram import links
 
-        counted = links.never_asked(db, self.settings, set())
+        self.asked = links.Asked(db, self.settings)  # read once for the pass: its chats' captures count by it too
+        counted = links.never_asked(db, self.settings, set(), self.asked)
         return {chat: counted.get(chat, 0) for chat in chats}
 
     def figure(self, phase: str, mode: str, done: int, total: int, pace: _Pace, detail: str = "") -> None:
