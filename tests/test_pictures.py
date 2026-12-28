@@ -110,6 +110,16 @@ class WhatAFileSaysTest(unittest.TestCase):
     def test_broken_or_foreign_bytes_say_nothing(self):
         self.assertEqual(exif.read_tiff(b"II*\0\xff\xff\xff\xff"), {})
         self.assertIsNone(exif.jpeg_exif(b"not a jpeg"))
+        with tempfile.TemporaryDirectory() as tmp:
+            cut = Path(tmp) / "cut.mp4"  # a box announcing a 64-bit size, and the file ends
+            cut.write_bytes(struct.pack(">I", 16) + b"ftypisom" + b"\0\0\0\0" + struct.pack(">I", 1) + b"moov\0\0")
+            self.assertEqual(exif.of_file(cut), {})
+            far = Path(tmp) / "far.mp4"  # a header dated 2040: no video was made then
+            far.write_bytes(made_up_mp4(2212122480))
+            self.assertEqual(exif.of_file(far), {})
+            unset = Path(tmp) / "unset.mp4"  # a camera whose clock was never set: 1904
+            unset.write_bytes(made_up_mp4(exif.MP4_EPOCH + 1))
+            self.assertEqual(exif.of_file(unset), {})
 
 
 class TakenAndAddedTest(unittest.TestCase):
@@ -282,6 +292,67 @@ class ImportTest(unittest.TestCase):
     def test_a_page_shows_a_folder_without_the_users_name(self):
         under_home = Path.home() / "Pictures"
         self.assertEqual(module.shown(under_home), str(Path("~") / "Pictures"))
+
+    def state(self) -> tuple:
+        """What the archive holds of the import: each picture's paths, and how many rows of each kind."""
+        paths = sorted(tuple(sorted(p["path"] for p in r["paths"])) for r in self.latest())
+        rows = tuple(
+            self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            for table in ("messages", "message_versions", "message_files", "message_facts", "registry_items")
+        )
+        return paths, rows
+
+    def test_a_damaged_file_is_kept_and_a_failing_one_leaves_nothing(self):
+        (self.root / "Cats" / "cut.mp4").write_bytes(struct.pack(">I", 16) + b"ftypisom\0\0\0\0" + b"\0\0\0\x01moov")
+        real = exif.of_file
+
+        def failing(path):
+            if path.name == "passport_scan.png":
+                raise RuntimeError("made-up failure halfway")
+            return real(path)
+
+        said = []
+        with mock.patch.object(exif, "of_file", side_effect=failing):
+            counts = importer.Importer(self.db, self.root, say=said.append).run()
+        self.assertEqual(counts["not readable"], 1)
+        self.assertIn("not imported: Cats/passport_scan.png: RuntimeError: made-up failure halfway", said)
+        names = {r["paths"][0]["name"]: r for r in self.latest()}
+        self.assertNotIn("passport_scan.png", names)  # no half-written picture: not its message, not its file
+        self.assertIsNone(names["cut.mp4"]["taken"])  # a damaged video is kept, with no date it cannot read
+        self.assertEqual(self.db.execute("SELECT count(*) FROM messages").fetchone()[0], len(names))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM message_files").fetchone()[0], len(names))
+        again = self.run_import()  # the failure gone: the same import takes the file it missed, and only that
+        self.assertEqual((again["pictures new"], again["imported before"]), (1, 5))
+
+    def test_an_interrupted_import_goes_on_where_it_stopped(self):
+        whole = tempfile.TemporaryDirectory()
+        self.addCleanup(whole.cleanup)
+        with (
+            mock.patch.object(config, "DATA_DIR", Path(whole.name)),
+            mock.patch.object(config, "OUTPUT_DIR", Path(whole.name)),
+        ):
+            other = archive.connect()
+            importer.Importer(other, self.root, say=lambda *_: None).run()  # the same folder, never interrupted
+            saved, self.db = self.db, other
+            uninterrupted = self.state()
+            self.db = saved
+            other.close()
+        real, done = importer.Importer._one, []
+
+        def stopping(self_, *args):
+            if len(done) == 3:
+                raise KeyboardInterrupt  # Stop on the Jobs page, or the PC switched off
+            done.append(1)
+            return real(self_, *args)
+
+        with mock.patch.object(importer, "BATCH", 2), mock.patch.object(importer.Importer, "_one", stopping):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_import()
+        self.db.rollback()  # what closing the connection does to the batch not committed yet
+        self.assertEqual(len(self.latest()), 2)  # the first batch stayed
+        counts = self.run_import()
+        self.assertEqual(counts["imported before"], 2)  # not read again
+        self.assertEqual(self.state(), uninterrupted)  # as if it had never stopped: nothing twice, nothing lost
 
     def test_keeps_own_data_folder_is_never_imported(self):
         inside = self.root / "kept-data"

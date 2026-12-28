@@ -27,6 +27,10 @@ A file that is neither a picture nor a video is kept as a document: its card nam
   places. A file whose bytes are already in kept (a photo you also sent in Telegram) is not stored again.
 - **Again, safely.** Importing the same folder again adds only what is new. A file already imported from the same
   place, with the same size and date, is not even read. A file changed since is a new picture; the old one stays.
+- **If it stops** (Stop on the Jobs page, the PC switched off), what it imported stays. The same import again goes on
+  where it stopped, and the result is the same as if it had never stopped: nothing twice, nothing lost.
+- **A file it cannot read** (locked, gone, damaged) is named in the log and left for the next import; the rest goes
+  on. A damaged video or picture whose date can't be read is still imported, without a date taken.
 - **Your folder is left as it is.** kept copies; it never moves or deletes your files. When the import ends, open
   🔍 Compare on the same folder: every file kept copied shows as *also in kept*, and you can move them to the Recycle
   Bin there.

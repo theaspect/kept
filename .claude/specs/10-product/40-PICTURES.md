@@ -42,6 +42,11 @@ a video), by extension. It reads every file under PATH, every level down, except
   item with both paths and both folder tags.
 - **Again, safely:** importing the same folder a second time adds only what is new; a changed file (same path, other
   bytes) is a new item, the old one kept.
+- **Restartable and fail-safe** (the user, 2026-12-28: "does reimport of the same filder is idempotent fails-safe and
+  restartable"): commits every 100 files; stopped, the same import goes on from there and ends as an uninterrupted
+  one would (a test compares them row for row). Each file is all or nothing (a savepoint): one that fails is named
+  and left for the next import, the rest goes on; only a failure of the archive itself stops it. A damaged file's
+  header is no failure (no date read); a video's date before 1990 or after next year is none.
 - **kept never deletes the folders.** When the import ends, its report links to the Compare page on that folder, where
   every imported file is *also in kept* and goes to the Recycle Bin with a tick (the Compare extension's own check
   first: [compare](../../../src/kept/extensions/compare/README.md)).

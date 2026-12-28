@@ -246,6 +246,26 @@ class Importer:
         if not taken:
             self._count("without a date taken")
 
+    def _safely(self, chat: int, found: folder.Found, rules: Any) -> None:
+        """One file, all or nothing: what failed halfway leaves no row behind (a savepoint), is said, and the rest goes
+        on. A failure of the archive itself stops the import: what was committed stays, and the same import again
+        goes on from there."""
+        if not self.db.in_transaction:
+            self.db.execute("BEGIN IMMEDIATE")  # as the archive's own writes begin: never a deferred transaction
+        self.db.execute("SAVEPOINT picture")
+        try:
+            self._one(chat, found, rules)
+        except sqlite3.Error:
+            self.db.execute("ROLLBACK TO picture")
+            raise
+        except Exception as e:  # gone or locked meanwhile, unreadable: said, and the rest goes on
+            self.db.execute("ROLLBACK TO picture")
+            self._count("not readable")
+            why = (e.strerror or str(e)) if isinstance(e, OSError) else f"{type(e).__name__}: {e}"
+            self.say(f"not imported: {found.relative}: {why}")
+        finally:
+            self.db.execute("RELEASE picture")
+
     def run(self, listing: folder.Listing | None = None) -> dict[str, int]:
         """The whole folder, in batches; recorded in `imports` at the end. Returns what it did."""
         from kept.core import settings
@@ -259,11 +279,7 @@ class Importer:
             if known.get(f"{self.root.name}/{found.relative}".lower()) == (found.size, found.modified):
                 self._count("imported before")  # the same path, size and time: not read again
             else:
-                try:
-                    self._one(chat, found, rules)
-                except OSError as e:  # gone or locked meanwhile: said, and the rest goes on
-                    self._count("not readable")
-                    self.say(f"not imported: {found.relative}: {e.strerror or e}")
+                self._safely(chat, found, rules)
             self._tick()
         for path, _ in listing.left_out:  # the user: "report files that wasn't matched", to add their kinds
             self.say(f"left out: {path}")

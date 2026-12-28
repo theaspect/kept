@@ -120,6 +120,13 @@ def of_file(path: Path) -> dict[str, Any]:
             head = f.read(HEAD)
     except OSError:
         return {}
+    try:
+        return _said(path, head)
+    except (struct.error, ValueError, IndexError, OverflowError):  # damaged or odd bytes: the file says nothing
+        return {}
+
+
+def _said(path: Path, head: bytes) -> dict[str, Any]:
     found: dict[str, Any] = {}
     if head.startswith(b"\xff\xd8"):
         from kept.store import picture
@@ -139,6 +146,7 @@ def of_file(path: Path) -> dict[str, Any]:
 
 
 MP4_EPOCH = int(datetime(1904, 1, 1, tzinfo=UTC).timestamp())  # MP4 and QuickTime count seconds from 1904
+PLAUSIBLE = int(datetime(1990, 1, 1, tzinfo=UTC).timestamp())  # the earliest date taken believed (as folder.py's)
 
 
 def video_created(path: Path) -> int | None:
@@ -153,12 +161,14 @@ def video_created(path: Path) -> int | None:
             if mvhd is None:
                 return None
             head = f.read(12)
-    except OSError:
+    except (OSError, struct.error, ValueError, OverflowError):  # unreadable, or cut: its boxes do not add up
         return None
-    if len(head) < 8:
+    if len(head) < 12:
         return None
     seconds = struct.unpack(">Q", head[4:12])[0] if head[0] == 1 else struct.unpack(">I", head[4:8])[0]
-    return seconds + MP4_EPOCH if seconds else None
+    created = seconds + MP4_EPOCH if seconds else 0
+    # a time no video can have (a camera's clock never set, a damaged header) says nothing
+    return created if PLAUSIBLE <= created <= datetime.now(UTC).timestamp() + 366 * 86400 else None
 
 
 def _box(f: Any, wanted: bytes, end: int) -> int | None:
