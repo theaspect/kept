@@ -8,6 +8,7 @@ Two dates, never mixed (40-PICTURES):
   collection, never when it was taken.
 """
 
+import fnmatch
 import os
 import re
 from dataclasses import dataclass, field
@@ -17,6 +18,21 @@ from typing import Any
 
 PICTURES = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".bmp", ".tif", ".tiff")
 VIDEOS = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".3gp", ".webm", ".wmv", ".mts")
+# the files an import takes when Settings say nothing else (pictures.extensions): pictures, GIFs, videos and PDFs (the
+# user: "not only pictures, there could be videos or gifs. also pdf files"); "*.*" takes every file
+PATTERNS = tuple(f"*{e}" for e in (*PICTURES, *VIDEOS, ".pdf"))
+
+
+def kind_of(extension: str) -> str:
+    """photo, video, or document (a PDF, or any other file a pattern took)."""
+    return "photo" if extension in PICTURES else "video" if extension in VIDEOS else "document"
+
+
+def taken_by(name: str, patterns: tuple[str, ...]) -> bool:
+    """Whether a file's name matches one of the patterns (*.jpg; *.* every file with an extension; * every file), in
+    any case."""
+    low = name.lower()
+    return any(fnmatch.fnmatchcase(low, p.strip().lower()) for p in patterns if p.strip())
 
 
 @dataclass
@@ -28,19 +44,21 @@ class Found:
     size: int
     created: int
     modified: int
-    kind: str  # photo, video
+    kind: str  # photo, video, document
 
 
 @dataclass
 class Listing:
     files: list[Found] = field(default_factory=list)
     skipped: dict[str, int] = field(default_factory=dict)  # extension ("" none) -> files left out
+    left_out: list[tuple[str, int]] = field(default_factory=list)  # each file left out: (relative path, size)
     bytes: int = 0
 
 
-def walk(root: Path) -> Listing:
-    """Every picture and video under `root`, every level down, in path order; others counted by extension. kept's own
-    folders are never read (85-BUG-PATTERNS #14), nor links to elsewhere."""
+def walk(root: Path, patterns: tuple[str, ...] = PATTERNS) -> Listing:
+    """Every file under `root` the patterns take, every level down, in path order; the others listed, and counted by
+    extension (the user: "report files that wasn't matched"). kept's own folders are never read (85-BUG-PATTERNS
+    #14), nor links to elsewhere."""
     from kept.store import datafolder
 
     own = datafolder.kept_folders()
@@ -62,20 +80,23 @@ def walk(root: Path) -> Listing:
                 if not entry.is_file():
                     continue
                 extension = os.path.splitext(entry.name)[1].lower()
-                kind = "photo" if extension in PICTURES else "video" if extension in VIDEOS else ""
-                if not kind:
-                    listing.skipped[extension] = listing.skipped.get(extension, 0) + 1
-                    continue
                 stat = entry.stat()
-                created = stat.st_birthtime  # the file's creation time (Windows')
                 relative = Path(entry.path).relative_to(root).as_posix()
+                if not taken_by(entry.name, patterns):
+                    listing.skipped[extension] = listing.skipped.get(extension, 0) + 1
+                    listing.left_out.append((relative, stat.st_size))
+                    continue
+                created = stat.st_birthtime  # the file's creation time (Windows')
                 listing.files.append(
-                    Found(Path(entry.path), relative, stat.st_size, int(created), int(stat.st_mtime), kind)
+                    Found(
+                        Path(entry.path), relative, stat.st_size, int(created), int(stat.st_mtime), kind_of(extension)
+                    )
                 )
                 listing.bytes += stat.st_size
             except OSError:
                 continue
     listing.files.sort(key=lambda f: f.relative.lower())
+    listing.left_out.sort(key=lambda f: f[0].lower())
     return listing
 
 

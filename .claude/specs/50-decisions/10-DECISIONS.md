@@ -23,7 +23,11 @@ from a folder*, the Import page's card; a picture's id its place on the timeline
 given once. A source's tags are a column of the derived facts (`message_facts.source_tags`, from `Item.tags`, made
 again with the facts), not a pictures table the core would have to name; `folder:` matches a folder and those under
 it, in any case. `kept_folders()` moved from the Compare extension to the core (`store/datafolder.py`), since the
-import walks folders too; it now compares paths in one case, as Windows names them. Model tags come next.
+import walks folders too; it now compares paths in one case, as Windows names them. Then (the user: "not only
+pictures, there could be videos or gifs. also pdf files", "a config param to filter file extenstions with possibility
+of *.*"): Settings > Files from folders > File types, glob patterns, pictures, GIFs, videos and PDFs at first; any
+other file taken is a document; every file left out is listed (page, `--dry-run`, the import's log); the chat is
+*Files from folders*. Rejected: a list of bare extensions (`*.*` asks for patterns). Model tags come next.
 
 ## D230 — The Jobs page: a started job's note links its run, one click starts one run (2026-12-27)
 

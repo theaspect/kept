@@ -24,7 +24,9 @@ from kept.store import archive, facts, ids, versions
 
 BATCH = 100  # pictures per commit: a sync writing at the same time waits for one batch at most
 SOURCE = "folder import"
-ACCOUNT = "folders"  # its one source: every imported folder's pictures in one chat
+ACCOUNT = "folders"  # its one source: every imported folder's files in one chat
+TITLE = "Files from folders"
+LISTED = 200  # files left out a look sends the page at most, the biggest first: the rest is counted
 
 
 def _now() -> str:
@@ -36,9 +38,9 @@ def source_chat(db: sqlite3.Connection) -> int:
     source_no = ids.account_source(db, "pictures", ACCOUNT)
     chat = records.chat_id(source_no)
     db.execute(
-        "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'pictures', 'Pictures', '[]', ?, ?) "
+        "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'pictures', ?, '[]', ?, ?) "
         "ON CONFLICT (chat_id) DO NOTHING",
-        (chat, json.dumps({"@source": "pictures"}), _now()),
+        (chat, TITLE, json.dumps({"@source": "pictures"}), _now()),
     )
     ids.container(db, chat, source_no)
     return chat
@@ -53,16 +55,19 @@ def known_paths(db: sqlite3.Connection, chat: int) -> dict[str, tuple[int, int]]
     return found
 
 
-def look(db: sqlite3.Connection, root: Path) -> dict[str, Any]:
-    """A look into a folder, nothing written: its pictures and videos with their sizes, how many were imported from
-    there before (the same path, size and time), the folders they would be tagged with, what would be left out."""
-    listing = folder.walk(root)
+def look(
+    db: sqlite3.Connection, root: Path, patterns: tuple[str, ...] = folder.PATTERNS, listed: int | None = LISTED
+) -> dict[str, Any]:
+    """A look into a folder, nothing written: its pictures, videos and documents with their sizes, how many were
+    imported from there before (the same path, size and time), the folders they would be tagged with, and every file
+    the patterns leave out (`listed`: at most that many, the biggest first; None: all)."""
+    listing = folder.walk(root, patterns)
     chat = None
     row = db.execute("SELECT source_no FROM sources WHERE kind = 'pictures' AND account = ?", (ACCOUNT,)).fetchone()
     if row:
         chat = records.chat_id(row[0])
     known = known_paths(db, chat) if chat is not None else {}
-    counts = {"photo": 0, "video": 0}
+    counts = {"photo": 0, "video": 0, "document": 0}
     folders: dict[str, int] = {}
     imported = 0
     for found in listing.files:
@@ -76,6 +81,7 @@ def look(db: sqlite3.Connection, root: Path) -> dict[str, Any]:
         "folder": str(root),
         "pictures": counts["photo"],
         "videos": counts["video"],
+        "documents": counts["document"],
         "bytes": listing.bytes,
         "imported_before": imported,
         "new": len(listing.files) - imported,
@@ -83,14 +89,25 @@ def look(db: sqlite3.Connection, root: Path) -> dict[str, Any]:
             {"tag": f"folder:{name}", "files": n} for name, n in sorted(folders.items(), key=lambda i: i[0].lower())
         ],
         "skipped": dict(sorted(listing.skipped.items(), key=lambda i: -i[1])),
+        "left_out": [
+            {"path": path, "bytes": size}
+            for path, size in sorted(listing.left_out, key=lambda f: -f[1])[: None if listed is None else listed]
+        ],
+        "left_out_count": len(listing.left_out),
+        "patterns": list(patterns),
     }
 
 
 class Importer:
     def __init__(
-        self, db: sqlite3.Connection, root: Path, say: Callable[[str], None] = print, progress: Progress | None = None
+        self,
+        db: sqlite3.Connection,
+        root: Path,
+        say: Callable[[str], None] = print,
+        progress: Progress | None = None,
+        patterns: tuple[str, ...] = folder.PATTERNS,
     ) -> None:
-        self.db, self.root, self.say, self.progress = db, root, say, progress
+        self.db, self.root, self.say, self.progress, self.patterns = db, root, say, progress, patterns
         self.at = _now()
         self.counts: dict[str, int] = {}
         self.pending = 0
@@ -222,7 +239,7 @@ class Importer:
                 self.at,
             ),
         )
-        self._count("videos new" if found.kind == "video" else "pictures new")
+        self._count({"video": "videos new", "document": "documents new"}.get(found.kind, "pictures new"))
         self._count("bytes stored", found.size)
         if elsewhere:
             self._count("also in a chat")
@@ -233,7 +250,7 @@ class Importer:
         """The whole folder, in batches; recorded in `imports` at the end. Returns what it did."""
         from kept.core import settings
 
-        listing = listing or folder.walk(self.root)
+        listing = listing or folder.walk(self.root, self.patterns)
         rules = settings.load().media
         chat = source_chat(self.db)
         self.db.commit()
@@ -248,8 +265,10 @@ class Importer:
                     self._count("not readable")
                     self.say(f"not imported: {found.relative}: {e.strerror or e}")
             self._tick()
-        if listing.skipped:
-            self._count("left out (not a picture or a video)", sum(listing.skipped.values()))
+        for path, _ in listing.left_out:  # the user: "report files that wasn't matched", to add their kinds
+            self.say(f"left out: {path}")
+        if listing.left_out:
+            self._count("left out (no pattern takes them)", len(listing.left_out))
         self.db.execute(
             "INSERT INTO imports (source_no, file, generated_at, imported_at, counts) VALUES ("
             "(SELECT source_no FROM sources WHERE kind = 'pictures' AND account = ?), ?, ?, ?, ?)",
@@ -259,14 +278,16 @@ class Importer:
         return self.counts
 
 
-def run(root: Path, say: Callable[[str], None] | None = None) -> dict[str, int]:
+def run(
+    root: Path, patterns: tuple[str, ...] = folder.PATTERNS, say: Callable[[str], None] | None = None
+) -> dict[str, int]:
     """`kept pictures import FOLDER`: a folder into the archive, with a live bar like a sync's."""
     from kept.core import units
 
     say = say or print
-    listing = folder.walk(root)
+    listing = folder.walk(root, patterns)
     say(f"{root.name}: {units.count(len(listing.files), 'file')}, {units.size(listing.bytes)}")
-    progress = Progress(f"Pictures · {root.name}", total=len(listing.files), unit="files", phase="importing pictures")
+    progress = Progress(f"{TITLE} · {root.name}", total=len(listing.files), unit="files", phase="importing files")
     db = archive.connect()
     db.execute("PRAGMA busy_timeout = 30000")  # a sync may be writing
     try:

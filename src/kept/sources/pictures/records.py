@@ -105,6 +105,9 @@ def body(raw: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
             "type": f.get("type") or "photo",
             **where(media_url(f.get("key") or "")),
             **({"width": f["width"], "height": f["height"]} if f.get("width") and f.get("height") else {}),
+            **(
+                {"name": (raw.get("paths") or [{}])[0].get("name") or "document"} if f.get("type") == "document" else {}
+            ),
         }
         for f in raw.get("files") or []
     ]
@@ -153,4 +156,6 @@ def web_link(chat: int, message: int) -> str | None:
 
 
 def file_role(role: str, mirror_name: str = "") -> str:
-    return {"pictures.photo": "picture", "pictures.video": "video"}.get(role, role.removeprefix("pictures."))
+    return {"pictures.photo": "picture", "pictures.video": "video", "pictures.document": "document"}.get(
+        role, role.removeprefix("pictures.")
+    )

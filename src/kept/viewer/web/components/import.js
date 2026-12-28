@@ -5,6 +5,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { localDay } from '@kept/when.js';
+import { linked } from '@kept/places.js';
 
 const size = bytes => {
   for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -109,7 +110,8 @@ class KeptImport extends LitElement {
       ${this.error ? html`<p class="err">⚠ ${this.error}</p>` : nothing}
       ${this.look ? this.preview(this.look) : nothing}
       <h2>Pictures from a folder</h2>
-      <p class="muted">A folder's pictures and videos, every level down, moved into kept: each file is copied in once,
+      <p class="muted">A folder's pictures, GIFs, videos and PDFs, every level down, moved into kept (${linked(
+        'Settings > Files from folders')} says which files): each file is copied in once,
         with its folders as a tag (<code>folder:Trips/2019</code> finds them in search), and the date the camera, its
         name or its folder gives. The folder's files stay where they are until you remove them.</p>
       <div class="row">
@@ -130,7 +132,8 @@ class KeptImport extends LitElement {
     return html`<div class="card">
       <div><b>${p.folder}</b></div>
       <table>
-        <tr><td>Pictures · videos</td><td class="n">${count(p.pictures)} · ${count(p.videos)}</td></tr>
+        <tr><td>Pictures · videos · documents</td><td class="n">${count(p.pictures)} · ${count(p.videos)} ·
+          ${count(p.documents)}</td></tr>
         <tr><td>Size</td><td class="n">${size(p.bytes)}</td></tr>
         <tr><td>New to kept</td><td class="n">${count(p.new)}</td></tr>
         <tr><td>Imported from here before</td><td class="n">${count(p.imported_before)}</td></tr>
@@ -139,8 +142,17 @@ class KeptImport extends LitElement {
         ${shown.map(f => html`<div>· ${f.tag} <span class="muted">(${count(f.files)})</span></div>`)}
         ${p.folders.length > shown.length ? html`<div>· and ${count(p.folders.length - shown.length)} more</div>` : nothing}
         </div>` : html`<div class="muted">Every file is in the folder itself: no folder tags.</div>`}
-      ${skipped.length ? html`<div class="muted">Left out (not a picture or a video):
-        ${skipped.map(([ext, n]) => `${ext || 'no extension'} ${count(n)}`).join(', ')}</div>` : nothing}
+      ${skipped.length ? html`<div style="margin-top:8px">Left out: ${count(p.left_out_count)} files no pattern takes
+        (${skipped.map(([ext, n]) => `${ext || 'no extension'} ${count(n)}`).join(', ')}).
+        <span class="muted">${linked('Settings > Files from folders')} says which files an import takes;
+        <code>*.*</code> takes every file.</span>
+        <details><summary>The files left out${p.left_out_count > p.left_out.length
+          ? `, the ${count(p.left_out.length)} biggest` : ''}</summary>
+          <ul class="files">${p.left_out.map(f => html`<li><span class="name">${f.path}</span>
+            <span class="muted">${size(f.bytes)}</span></li>`)}</ul>
+          ${p.left_out_count > p.left_out.length ? html`<div class="muted">and ${count(p.left_out_count -
+            p.left_out.length)} more: <code>kept pictures import FOLDER --dry-run</code> lists every one</div>` : nothing}
+        </details></div>` : nothing}
       <div class="row" style="margin-top:8px">
         <button class="main" ?disabled=${this.picturesBusy || started || !p.new} @click=${() => this.importFolder()}>
           Import</button>

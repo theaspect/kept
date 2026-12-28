@@ -159,6 +159,7 @@ class ImportTest(unittest.TestCase):
         (self.root / "Cats").mkdir()
         (self.root / "Cats" / "passport_scan.png").write_bytes(PNG)
         (self.root / "Cats" / "clip.mp4").write_bytes(made_up_mp4(1562932985))
+        (self.root / "Cats" / "menu.pdf").write_bytes(b"%PDF-1.4 a made-up menu")
         (self.root / "notes.txt").write_text("made-up notes")
 
     def tearDown(self):
@@ -184,12 +185,12 @@ class ImportTest(unittest.TestCase):
 
     def test_each_distinct_file_comes_in_once_with_everything_its_folder_said(self):
         counts = self.run_import()
-        self.assertEqual((counts["pictures new"], counts["videos new"]), (2, 1))
+        self.assertEqual((counts["pictures new"], counts["videos new"], counts["documents new"]), (2, 1, 1))
         self.assertEqual(counts["found in another folder too"], 1)
-        self.assertEqual(counts["left out (not a picture or a video)"], 1)
-        self.assertEqual(counts["without a date taken"], 1)  # the scan: no camera, name or folder date
+        self.assertEqual(counts["left out (no pattern takes them)"], 1)
+        self.assertEqual(counts["without a date taken"], 2)  # the scan and the menu: no camera, name or folder date
         title = self.db.execute("SELECT kind, title FROM chats WHERE chat_id = ?", (self.chat(),)).fetchone()
-        self.assertEqual(tuple(title), ("pictures", "Pictures"))
+        self.assertEqual(tuple(title), ("pictures", "Files from folders"))
         self.assertEqual(items.source_of_chat(self.chat()), "pictures")
         by_name = {r["paths"][0]["name"]: r for r in self.latest()}
         photo = by_name["copy of it.jpg"] if "copy of it.jpg" in by_name else by_name["IMG_0412.jpg"]
@@ -203,7 +204,11 @@ class ImportTest(unittest.TestCase):
         self.assertIsNone(scan["taken"])
         self.assertEqual(scan["date"], scan["added"])  # no date taken: it stands on the day it was added
         self.assertEqual(by_name["clip.mp4"]["taken"]["from"], "video")
-        self.assertEqual(self.db.execute("SELECT count(*) FROM message_files").fetchone()[0], 3)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM message_files").fetchone()[0], 4)
+        menu = by_name["menu.pdf"]
+        self.assertEqual(items.item(menu).kind, "document")
+        shown = items.body(menu, lambda key: f"/media/{key}")["file"]
+        self.assertEqual((shown["type"], shown["name"]), ("document", "menu.pdf"))
         self.assertTrue(all(0 < r["id"] < 2**53 for r in self.latest()))  # a browser's numbers hold them
 
     def test_the_card_says_where_it_was_and_when_it_was_taken_and_added(self):
@@ -223,7 +228,7 @@ class ImportTest(unittest.TestCase):
     def test_folder_finds_the_folder_and_everything_under_it(self):
         self.run_import()
         by_name = {r["paths"][0]["name"]: r["id"] for r in self.latest()}
-        cats = {by_name["passport_scan.png"], by_name["clip.mp4"]}
+        cats = {by_name["passport_scan.png"], by_name["clip.mp4"], by_name["menu.pdf"]}
         photo = (set(by_name.values()) - cats).pop()
         self.assertEqual(self.found("folder:Trips"), {photo})
         self.assertEqual(self.found('folder:"trips/2019/"'), {photo})  # any case, slashes either side
@@ -232,7 +237,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.found("-folder:Trips source:pictures"), cats)
         counts = {t["key"]: t["count"] for t in tags.counts(self.db, self.chat(), []) if t["section"] == "Folders"}
         self.assertEqual(
-            counts, {"folder:Cats": 2, "folder:Trips": 1, "folder:Trips/2019": 1, "folder:Trips/2019/Italy": 1}
+            counts, {"folder:Cats": 3, "folder:Trips": 1, "folder:Trips/2019": 1, "folder:Trips/2019/Italy": 1}
         )
         self.assertEqual(tags.label_of("folder:Trips/2019"), "📁 Trips/2019")
         self.assertIn("folder:Cats", tags.of_messages(self.db, self.chat())[by_name["clip.mp4"]])
@@ -242,20 +247,41 @@ class ImportTest(unittest.TestCase):
         before = self.db.execute("SELECT count(*) FROM message_versions").fetchone()[0]
         with mock.patch("kept.store.media.store", side_effect=AssertionError("read again")):
             counts = self.run_import()
-        self.assertEqual(counts["imported before"], 4)
+        self.assertEqual(counts["imported before"], 5)
         self.assertEqual(self.db.execute("SELECT count(*) FROM message_versions").fetchone()[0], before)
         self.assertEqual(self.db.execute("SELECT count(*) FROM imports").fetchone()[0], 2)
 
     def test_a_look_into_a_folder_writes_nothing(self):
         found = importer.look(self.db, self.root)
-        self.assertEqual((found["pictures"], found["videos"], found["new"], found["imported_before"]), (3, 1, 4, 0))
+        self.assertEqual(
+            (found["pictures"], found["videos"], found["documents"], found["new"], found["imported_before"]),
+            (3, 1, 1, 5, 0),
+        )
+        self.assertEqual((found["left_out"], found["left_out_count"]), ([{"path": "notes.txt", "bytes": 13}], 1))
         self.assertEqual(found["skipped"], {".txt": 1})
         self.assertEqual(
             [f["tag"] for f in found["folders"]], ["folder:Cats", "folder:Trips", "folder:Trips/2019/Italy"]
         )
         self.assertIsNone(self.db.execute("SELECT 1 FROM sources WHERE kind = 'pictures'").fetchone())
         self.run_import()
-        self.assertEqual(importer.look(self.db, self.root)["imported_before"], 4)
+        self.assertEqual(importer.look(self.db, self.root)["imported_before"], 5)
+
+    def test_the_patterns_say_which_files_an_import_takes(self):
+        every = importer.look(self.db, self.root, ("*.*",))
+        self.assertEqual((every["documents"], every["left_out_count"]), (2, 0))  # the notes too, as a document
+        only = importer.look(self.db, self.root, ("*.JPG",))  # in any case
+        self.assertEqual((only["pictures"], only["videos"], only["documents"], only["left_out_count"]), (2, 0, 0, 4))
+        self.assertEqual(only["skipped"], {".png": 1, ".mp4": 1, ".pdf": 1, ".txt": 1})
+        listed = importer.look(self.db, self.root, ("*.jpg",), listed=1)
+        self.assertEqual((len(listed["left_out"]), listed["left_out_count"]), (1, 4))  # the biggest, the rest counted
+        self.assertEqual(module.parse_settings({"extensions": "*.jpg, *.pdf"}).extensions, ("*.jpg", "*.pdf"))
+        self.assertEqual(module.parse_settings({"extensions": []}).extensions, folder.PATTERNS)
+        self.assertIn("*.pdf", folder.PATTERNS)
+        self.assertIn("*.gif", folder.PATTERNS)
+
+    def test_a_page_shows_a_folder_without_the_users_name(self):
+        under_home = Path.home() / "Pictures"
+        self.assertEqual(module.shown(under_home), str(Path("~") / "Pictures"))
 
     def test_keeps_own_data_folder_is_never_imported(self):
         inside = self.root / "kept-data"
@@ -272,7 +298,9 @@ class ImportTest(unittest.TestCase):
         self.db.commit()
         with mock.patch.object(dataflow, "steps", return_value=[]) as asked, mock.patch("builtins.print"):
             module.import_command([str(self.root)])  # no step can run here: said, and nothing run
-        self.assertEqual({call.args[1]: call.args[2] for call in asked.call_args_list}, {self.chat(): "Pictures"})
+        self.assertEqual(
+            {call.args[1]: call.args[2] for call in asked.call_args_list}, {self.chat(): "Files from folders"}
+        )
         with mock.patch.object(dataflow, "steps") as asked, mock.patch("builtins.print"):
             module.import_command([str(self.root), "--no-steps"])
         asked.assert_not_called()

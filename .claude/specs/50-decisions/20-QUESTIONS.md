@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-28 | "btw not only pictures, there could be videos or gifs. also pdf files. report files that wasn't matched. i will look and probably append a list. btw have a config param to filter file extenstions with possibility of *.*" | Settings > Files from folders > File types; every file left out listed | D231 |
 | Q269 | 2026-12-28 | A picture with no taken date: on the timeline at its added date (the file's creation date, Karakeep's `createdAt`), marked "added", or apart with the undated ones? | "269 agree" (at its added date, marked) | 40-PICTURES |
 | Q268 | 2026-12-28 | A link saved in Karakeep and also sent in Telegram: one item with both sources and Karakeep's tags and notes, or two items? | "268 agree" (to one item) | Karakeep spec, to write: one item, both sources |
 | Q267 | 2026-12-28 | Redoing a picture tagged `text:karakeep` with kept's own OCR and description: keep Karakeep's text as an earlier version, or replace it? | "267 agree" (to the earlier version) | images spec, to write: Karakeep's text kept as an earlier version |

@@ -22,6 +22,13 @@ file sources of [30-DATA-MODEL](../20-technical/30-DATA-MODEL.md) and the worker
 
 ### The import
 
+**Which files** (the user, 2026-12-28: "not only pictures, there could be videos or gifs. also pdf files. report files
+that wasn't matched. i will look and probably append a list. btw have a config param to filter file extenstions with
+possibility of *.*"): Settings > *Files from folders* > *File types*, patterns (`*.jpg`, `*.pdf`, in any case; `*.*`
+every file), at first the pictures, GIFs, videos and PDFs. A file neither a picture nor a video is a document. Every
+file no pattern takes is listed: on the page (the 200 biggest, the rest counted), by `--dry-run` (all), and in the
+import's log. The chat is *Files from folders*.
+
 `kept pictures import PATH [--dry-run]`, and the Import page (`/import`) beside X's exports. Like X's import it runs as
 a job, and a dry run first says what the folder holds: pictures and videos with their sizes, how many were imported
 from there before (the same path, size and time: a look reads no file, so a copy of a picture kept has elsewhere counts
