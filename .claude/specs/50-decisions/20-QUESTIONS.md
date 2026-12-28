@@ -4,7 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
-| Q268 | 2026-12-28 | A link saved in Karakeep and also sent in Telegram: one item with both sources and Karakeep's tags and notes, or two items? | open | — |
+| Q268 | 2026-12-28 | A link saved in Karakeep and also sent in Telegram: one item with both sources and Karakeep's tags and notes, or two items? | "268 agree" (to one item) | Karakeep spec, to write: one item, both sources |
 | Q267 | 2026-12-28 | Redoing a picture tagged `text:karakeep` with kept's own OCR and description: keep Karakeep's text as an earlier version, or replace it? | "267 agree" (to the earlier version) | images spec, to write: Karakeep's text kept as an earlier version |
 | Q266 | 2026-12-28 | The folder tag: (a) one tag with the whole path, `folder:Trips/2019/Italy`, `folder:Trips` matching everything below, the names also searchable as words; (b) one tag per level? | "266 a) it's a good idea for now later could reconcider." | images spec, to write: (a), open to change |
 | Q262 | 2026-12-27 | Karakeep: only its images, or later its links and notes too? | "262 everything" (2026-12-28) | a Karakeep source, to write: images, links and notes |
