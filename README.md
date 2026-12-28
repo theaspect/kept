@@ -89,6 +89,7 @@ kept is a small core with modules around it. Each module brings its own commands
 | --- | --- | --- |
 | [Telegram](src/kept/sources/telegram/README.md) | logs in, lists your chats, syncs messages, files and links | `kept telegram`, `kept links` |
 | [X (Twitter)](src/kept/sources/x/README.md) | imports X data exports; threads, captions and translations of linked x.com posts | `kept x` |
+| [Pictures from folders](src/kept/sources/pictures/README.md) | moves a folder's pictures and videos into kept, with their dates and folders as tags | `kept pictures` |
 | [Text in pictures](src/kept/steps/README.md#text-in-pictures) | reads the text in pictures and video frames, describes pictures | `kept ocr` |
 | [Transcripts](src/kept/steps/README.md#transcripts) | what is said in videos and voice messages | `kept whisper` |
 | [Search by meaning](src/kept/steps/README.md#search-by-meaning) | a search index by meaning, merged with search by words | `kept steps run` |

@@ -18,6 +18,12 @@ grouping without keeping a folder tree. Rejected: indexing the folders in place 
 wants no folders), a folder tree of containers (Q266 b, one tag per level, mixes two folders of the same name), free
 model tags alone (dog, dogs, puppy), and running kept's own reading beside Karakeep's on every picture (the user:
 skip what we already have).
+*Built, Part 1 (2026-12-28):* `kept.sources.pictures` (its README): `kept pictures import`, the job *Import pictures
+from a folder*, the Import page's card; a picture's id its place on the timeline (ms × 1024 + ten bits of its hash),
+given once. A source's tags are a column of the derived facts (`message_facts.source_tags`, from `Item.tags`, made
+again with the facts), not a pictures table the core would have to name; `folder:` matches a folder and those under
+it, in any case. `kept_folders()` moved from the Compare extension to the core (`store/datafolder.py`), since the
+import walks folders too; it now compares paths in one case, as Windows names them. Model tags come next.
 
 ## D230 — The Jobs page: a started job's note links its run, one click starts one run (2026-12-27)
 

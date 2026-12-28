@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from kept.core import units
 from kept.store import originals
+from kept.store.datafolder import is_kept_own, kept_folders  # in the core: the pictures' import walks too
 from kept.store.picture import jpeg_size as picture_jpeg_size
 
 if TYPE_CHECKING:
@@ -153,26 +154,6 @@ def files_db() -> sqlite3.Connection:
     db.execute("PRAGMA synchronous = NORMAL")
     ensure_table(db)
     return db
-
-
-def _key(path: Path | str) -> str:
-    return os.path.normcase(os.path.abspath(path))
-
-
-def kept_folders() -> list[str]:
-    """kept's own folders, never compared, listed or removed: its data folder (the archive's media are kept's own
-    copies, so every one matched kept: comparing the home folder offered 145 GB of the archive itself for the Recycle
-    Bin, 2026-12-24), wherever it is configured, its folder in the profile (the default), and the folder it is moving
-    to when kept starts next."""
-    from kept.core import config
-
-    folders = [Path(config.DATA_DIR), config.home(), *(Path(f) for f in [config.pending_move()] if f)]
-    return sorted({_key(f.resolve()) for f in folders})  # long names, not 8.3
-
-
-def is_kept_own(path: Path | str, own: list[str] | None = None) -> bool:
-    key = _key(Path(path))
-    return any(key == f or key.startswith(f.rstrip(os.sep) + os.sep) for f in own or kept_folders())
 
 
 def _sha256(path: Path) -> str:

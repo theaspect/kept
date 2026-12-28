@@ -16,7 +16,8 @@ from kept.core.urls import SITES
 from kept.store import items
 
 # Bump when what is derived changes: rows written by an older derivation are recomputed by fill_missing
-DERIVED = 2  # 2: from the Item (D109): time, kind, album, links, the forward's key and time, the source's transcript
+DERIVED = 3  # 2: from the Item (D109): time, kind, album, links, the forward's key and time, the source's transcript;
+# 3: the tags it came with from its source (D231: a picture's folder)
 
 
 def of(message: dict[str, Any]) -> dict[str, Any]:
@@ -42,6 +43,7 @@ def of(message: dict[str, Any]) -> dict[str, Any]:
         "origin_user": origin.user or None if origin and origin.kind == "user" else None,
         "origin_name": origin.name or None if origin and origin.kind == "hidden" else None,
         "hashtags": "," + ",".join(item.hashtags) + "," if item.hashtags else "",
+        "source_tags": "," + ",".join(t.replace(",", " ") for t in item.tags) + "," if item.tags else "",
         "reply_to": reply.id if reply and reply.id and reply.chat in (0, item.chat) and reply.id != item.id else None,
         "transcribed": int(item.transcribed),
         "own_text": duplicates.own_text(message),
@@ -65,6 +67,7 @@ COLUMNS = (
     "origin_user",
     "origin_name",
     "hashtags",
+    "source_tags",
     "reply_to",
     "transcribed",
     "own_text",

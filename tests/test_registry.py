@@ -88,12 +88,12 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual((items.synced(telegram), items.synced(x)), (True, False))
         self.assertEqual((status.live_word(telegram), status.live_word(x)), ("● syncing now", "● importing now"))
         self.assertEqual(items.chat_source(x)[1].mark[0], "source-x")
-        band = registry.ChatSource(band=(-6_000_000_000_000_010, -6_000_000_000_000_000), live="reading now")
+        band = registry.ChatSource(band=(-5_000_000_000_000_010, -5_000_000_000_000_000), live="reading now")
         with registry.trial(registry.Plugin(name="made-up", title="Made up", contributes={"kept.chats": (band,)})):
-            chat = -6_000_000_000_000_001
+            chat = -5_000_000_000_000_001
             self.assertEqual((items.source_of_chat(chat), status.live_word(chat)), ("made-up", "● reading now"))
             self.assertIn(f"NOT BETWEEN {band.band[0]} AND {band.band[1]}", items.telegram_only())
-        self.assertEqual(items.source_of_chat(-6_000_000_000_000_001), "telegram")  # gone with it
+        self.assertEqual(items.source_of_chat(-5_000_000_000_000_001), "telegram")  # gone with it
 
     def test_types_match_by_family(self):
         self.assertTrue(dataflow.matches("text:", "text:ocr"))

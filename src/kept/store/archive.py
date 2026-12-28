@@ -496,6 +496,7 @@ CREATE TABLE derived.message_facts (
         origin_user     INTEGER,            -- ... a person
         origin_name     TEXT,               -- ... a person who hides their account
         hashtags        TEXT NOT NULL,      -- ',cats,later,': marked by its source in its own text
+        source_tags     TEXT NOT NULL,      -- ',folder:Trips/2019/Italy,': tags it came with from its source (D231)
         reply_to        INTEGER,            -- the message of this chat it answers
         transcribed     INTEGER NOT NULL,   -- its source gave its own transcript (Telegram's of a voice message)
         own_text        TEXT NOT NULL,      -- duplicates.own_text

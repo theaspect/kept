@@ -1,6 +1,7 @@
-// <kept-import>: bring an export into the archive (/import, D115). X (Twitter) data exports for now: the ones in the
+// <kept-import>: bring an export into the archive (/import, D115). X (Twitter) data exports: the ones in the
 // Downloads folder, or any path; a look into one first (what it holds, what is new against the archive, the earlier
 // imports of that account: a range missing from one export shows there), then the import as a job, followed on Jobs.
+// A folder of pictures (D231): a look into it (its pictures and videos, what is new, the folder tags), then the import.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { localDay } from '@kept/when.js';
@@ -17,7 +18,9 @@ const day = unix => (unix ? localDay(unix) : '?');  // local, as every date show
 class KeptImport extends LitElement {
   static properties = { found: { state: true }, path: { state: true }, look: { state: true },
                         busy: { state: true }, error: { state: true }, started: { state: true },
-                        media: { state: true } };
+                        media: { state: true }, folder: { state: true }, pictures: { state: true },
+                        picturesBusy: { state: true }, picturesError: { state: true },
+                        picturesStarted: { state: true } };
 
   static styles = css`
     :host { display: block; max-width: 900px; }
@@ -46,6 +49,7 @@ class KeptImport extends LitElement {
     super();
     this.path = '';
     this.media = true;
+    this.folder = '';
   }
 
   connectedCallback() {
@@ -71,6 +75,23 @@ class KeptImport extends LitElement {
     if (answer.error) this.error = answer.error; else this.started = answer;
   }
 
+  async lookIntoFolder() {
+    this.pictures = null;
+    this.picturesStarted = null;
+    this.picturesError = '';
+    this.picturesBusy = true;
+    const answer = await getJSON(`/api/pictures/preview?folder=${encodeURIComponent(this.folder)}`);
+    this.picturesBusy = false;
+    if (answer.error) this.picturesError = answer.error; else this.pictures = answer;
+  }
+
+  async importFolder() {
+    this.picturesBusy = true;  // before the first await: a double click starts one import (D230)
+    const answer = await post('/api/pictures/start', { folder: this.folder });
+    this.picturesBusy = false;
+    if (answer.error) this.picturesError = answer.error; else this.picturesStarted = answer;
+  }
+
   render() {
     return html`<h1>Import</h1>
       <p class="muted">Bring an export into the archive, beside your Telegram chats. X (Twitter): the archive of your
@@ -86,7 +107,52 @@ class KeptImport extends LitElement {
       </div>
       ${this.busy && !this.look ? html`<p class="muted">Reading the export (a few seconds for a big one)…</p>` : nothing}
       ${this.error ? html`<p class="err">⚠ ${this.error}</p>` : nothing}
-      ${this.look ? this.preview(this.look) : nothing}`;
+      ${this.look ? this.preview(this.look) : nothing}
+      <h2>Pictures from a folder</h2>
+      <p class="muted">A folder's pictures and videos, every level down, moved into kept: each file is copied in once,
+        with its folders as a tag (<code>folder:Trips/2019</code> finds them in search), and the date the camera, its
+        name or its folder gives. The folder's files stay where they are until you remove them.</p>
+      <div class="row">
+        <input type="text" placeholder="a folder: ~\\Pictures, D:\\Photos" .value=${this.folder}
+          @input=${e => { this.folder = e.target.value; }}
+          @keydown=${e => { if (e.key === 'Enter' && this.folder) this.lookIntoFolder(); }}>
+        <button ?disabled=${this.picturesBusy || !this.folder} @click=${() => this.lookIntoFolder()}>Look into it</button>
+      </div>
+      ${this.picturesBusy && !this.pictures ? html`<p class="muted">Listing the folder…</p>` : nothing}
+      ${this.picturesError ? html`<p class="err">⚠ ${this.picturesError}</p>` : nothing}
+      ${this.pictures ? this.folderPreview(this.pictures) : nothing}`;
+  }
+
+  folderPreview(p) {
+    const shown = p.folders.slice(0, 30);  // a page is sent all, shows the first: the rest is counted
+    const skipped = Object.entries(p.skipped);
+    const started = this.picturesStarted;
+    return html`<div class="card">
+      <div><b>${p.folder}</b></div>
+      <table>
+        <tr><td>Pictures · videos</td><td class="n">${count(p.pictures)} · ${count(p.videos)}</td></tr>
+        <tr><td>Size</td><td class="n">${size(p.bytes)}</td></tr>
+        <tr><td>New to kept</td><td class="n">${count(p.new)}</td></tr>
+        <tr><td>Imported from here before</td><td class="n">${count(p.imported_before)}</td></tr>
+      </table>
+      ${shown.length ? html`<div class="muted">Folder tags:
+        ${shown.map(f => html`<div>· ${f.tag} <span class="muted">(${count(f.files)})</span></div>`)}
+        ${p.folders.length > shown.length ? html`<div>· and ${count(p.folders.length - shown.length)} more</div>` : nothing}
+        </div>` : html`<div class="muted">Every file is in the folder itself: no folder tags.</div>`}
+      ${skipped.length ? html`<div class="muted">Left out (not a picture or a video):
+        ${skipped.map(([ext, n]) => `${ext || 'no extension'} ${count(n)}`).join(', ')}</div>` : nothing}
+      <div class="row" style="margin-top:8px">
+        <button class="main" ?disabled=${this.picturesBusy || started || !p.new} @click=${() => this.importFolder()}>
+          Import</button>
+        ${started ? (started.run
+          ? html`<span>Started as <a href="/jobs#run-${started.run}">run ${started.run}</a>. When it ends, <a
+            href="/compare?folder=${encodeURIComponent(p.folder)}">Compare</a> shows every file it copied as also in
+            kept, to move to the Recycle Bin.</span>`
+          : html`<span>Queued as <a href="/jobs#queued-${started.queued}">#${started.queued}</a>
+            (${started.why || 'behind another run'})</span>`)
+          : nothing}
+      </div>
+    </div>`;
   }
 
   exports() {

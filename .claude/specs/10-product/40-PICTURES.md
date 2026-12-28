@@ -1,6 +1,6 @@
 # Pictures: folders moved into kept, then Karakeep
 
-**Status: spec, nothing built (D231, 2026-12-28; Q258-Q268).** The user: "i have folders and want to be able to search
+**Status: Part 1 built (D231, 2026-12-28: `kept.sources.pictures`; model tags not yet); Part 2 spec (Q258-Q269).** The user: "i have folders and want to be able to search
 in it. i.e. we need to do ocr and describing. the queston is how to store timeline, how to group folders and classify
 ising tags"; "first load from folders, preserving timeline and then uploading missing from karakeep". Builds on the
 file sources of [30-DATA-MODEL](../20-technical/30-DATA-MODEL.md) and the workers of
@@ -23,9 +23,10 @@ file sources of [30-DATA-MODEL](../20-technical/30-DATA-MODEL.md) and the worker
 ### The import
 
 `kept pictures import PATH [--dry-run]`, and the Import page (`/import`) beside X's exports. Like X's import it runs as
-a job, and a dry run first says what the folder holds: pictures and videos with their sizes, how many are already in
-kept (the same bytes), how many are new, the folder tags they would get, and the files it would skip (not a picture or
-a video), by extension. It reads every file under PATH, every level down.
+a job, and a dry run first says what the folder holds: pictures and videos with their sizes, how many were imported
+from there before (the same path, size and time: a look reads no file, so a copy of a picture kept has elsewhere counts
+as new until the import finds its bytes), the folder tags they would get, and the files it would skip (not a picture or
+a video), by extension. It reads every file under PATH, every level down, except kept's own folders.
 
 - **Each distinct file once:** files go into the media store by SHA-256, as Telegram's do. The same bytes already in
   kept (a photo also sent in a chat) are not stored again: the picture's item says it is the same file as that
@@ -44,7 +45,7 @@ a video), by extension. It reads every file under PATH, every level down.
 | --- | --- |
 | path | relative to the folder imported, with its name: `Trips/2019/Italy/IMG_0412.jpg` |
 | created, modified | the file's own times, as Windows gives them |
-| EXIF | the whole block, as written (taken date, camera, GPS, orientation); a video's creation time |
+| EXIF | the taken date, its zone, the camera, the size, the location; a video's creation time. The whole block stays in the stored file, kept as it was |
 | size, SHA-256 | the file |
 | import | which import found it, and when |
 
@@ -71,7 +72,10 @@ The user: "one of tag should be folder"; "266 a) it's a good idea for now later 
   imported, which is left out: its name is usually just "Photos"). A tag of origin `source`: it came with the file.
 - **Search:** `folder:Trips` finds everything under Trips, every level down; `folder:Trips/2019/Italy` that folder.
   The folders' names are also searchable words: "italy" finds the pictures under `…/Italy/`.
-- **Browsing:** the sidebar's tag list shows the folder tags as the tree they make, with counts.
+- **Browsing:** the sidebar's *Folders* lists every folder, each followed by the ones under it, with counts that
+  include them.
+- **Where it is kept:** a tag a source gives with its items, `message_facts.source_tags` (`Item.tags`): Karakeep's tags
+  and lists will be the same kind.
 - Generic folder names (`DCIM`, `Camera`, `100ANDRO`, `New folder`) stay in the path but are not searchable words.
 - Moving a picture to another "folder" later is changing its tag, kept with the user's other changes (the overlay).
 
@@ -79,7 +83,7 @@ The user: "one of tag should be folder"; "266 a) it's a good idea for now later 
 
 Every picture goes through kept's offline steps, as every source does: its text read, a description, both search
 indexes, faces (People); a video's frames and Whisper. Then **two kinds of model tags**, as the user chose ("260
-both"):
+both"; *not built yet*: the next step after the import):
 
 - **A fixed list**: screenshot, document, receipt, people, selfie, meme, food, pet, nature, city, car, drawing, chart
   (editable in Settings > *Text in pictures*). The model answers which of them fit.

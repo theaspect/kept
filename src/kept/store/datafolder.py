@@ -44,6 +44,27 @@ def _size(folder: Path) -> int:
     return total
 
 
+def _folder_key(path: Path | str) -> str:
+    """A path as Windows names it in full, in one case: an 8.3 name (SOMEON~1) and the long one are one folder."""
+    return os.path.normcase(os.path.abspath(Path(path).resolve()))
+
+
+def kept_folders() -> list[str]:
+    """kept's own folders, never compared, imported, listed or removed (85-BUG-PATTERNS #14): its data folder (the
+    archive's media are kept's own copies, so every one matched kept: comparing the home folder offered 145 GB of the
+    archive itself for the Recycle Bin, 2026-12-24), wherever it is configured, its folder in the profile (the
+    default), and the folder it is moving to when kept starts next."""
+    folders = [Path(config.DATA_DIR), config.home(), *(Path(f) for f in [config.pending_move()] if f)]
+    return sorted({_folder_key(f) for f in folders})
+
+
+def is_kept_own(path: Path | str, own: list[str] | None = None) -> bool:
+    """Whether `path` is one of kept's own folders or inside one (`own`: kept_folders(), read once by a caller that
+    asks for many paths)."""
+    key = _folder_key(path)
+    return any(key == f or key.startswith(f.rstrip(os.sep) + os.sep) for f in own or kept_folders())
+
+
 def summary() -> dict[str, Any]:
     """The folder and each part's size."""
     return {

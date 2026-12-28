@@ -24,7 +24,10 @@ const FILTERS = html`<table>
   <tr><td><code>is:mine</code> <code>is:editable</code></td><td>sent by you; sent by you and Telegram would still let you
     edit it (not a forward; in Saved Messages or your channels any time, elsewhere for 2 days)</td></tr>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
-  <tr><td><code>source:telegram</code> <code>source:x</code></td><td>only Telegram's chats, or only your X archives'</td></tr>
+  <tr><td><code>source:telegram</code> <code>source:x</code> <code>source:pictures</code></td><td>only Telegram's chats,
+    only your X archives', only the pictures imported from folders</td></tr>
+  <tr><td><code>folder:Trips</code> <code>folder:"Trips/2019"</code></td><td>pictures imported from that folder or any
+    folder under it</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
   <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
   <tr><td><code>after:1M</code> <code>after:7d/d</code> <code>after:1M/M before:1M/M</code> <code>before:1w/w</code></td>

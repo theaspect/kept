@@ -5,6 +5,7 @@
 - Words are searched in texts, captions and link previews (full text); the last word may be a prefix.
 - `#hashtag`: messages Telegram marked with that hashtag (in their own text, not in a preview).
 - `tag:<name>`: messages carrying one of your own tags (added in the viewer).
+- `folder:<path>`: pictures imported from that folder or one under it (`folder:Trips`, `folder:"Trips/2019"`, D231).
 - Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `is:mine|editable` (yours; yours Telegram would let you
@@ -149,6 +150,8 @@ def parse(text: str) -> Query:
             q.tags.append((TAG_TERMS[(kind, low)], excluded))
         elif kind == "tag" and tags.normalize(value):
             q.tags.append((f"tag:{tags.normalize(value)}", excluded))
+        elif kind == "folder" and tags.folder_of(value):
+            q.tags.append((f"folder:{tags.folder_of(value)}", excluded))
         elif kind == "from" and low == "direct":
             q.tags.append(("direct", excluded))
         elif kind == "from" and value:

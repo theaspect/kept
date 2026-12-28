@@ -56,6 +56,7 @@ class Item:
     hashtags: tuple[str, ...] = ()  # marked by the source in its own text, lowercase, without '#'
     transcribed: bool = False  # the source gave its own transcript of it (Telegram's of a voice message)
     sender: str = ""  # "user:ID" (a person) or "chat:ID" (a channel or group posting as itself)
+    tags: tuple[str, ...] = ()  # tags it came with from its source, "kind:value": "folder:Trips/2019/Italy" (D231)
 
 
 TELEGRAM = "telegram"
@@ -154,8 +155,13 @@ def files_of(message: dict[str, Any]) -> list:
 
 
 def file_role(role: str, mirror_name: str = "") -> str:
-    """A file's role in its message in words: 'preview photo', 'Instant View video', 'FixupX video'..."""
-    return registry.service("file-role", "x" if role.startswith("x.") else TELEGRAM)(role, mirror_name)
+    """A file's role in its message in words: 'preview photo', 'Instant View video', 'FixupX video'... A role
+    "<module>.<kind>" ("x.photo", "pictures.video") is its module's to say; any other, Telegram's."""
+    prefix = role.split(".", 1)[0] if "." in role else ""
+    try:
+        return registry.service("file-role", prefix or TELEGRAM)(role, mirror_name)
+    except registry.Unavailable:  # Telegram's own roles have dots too: "video.video", "link_preview.photo"
+        return registry.service("file-role", TELEGRAM)(role, mirror_name)
 
 
 def links_of(message: dict[str, Any]) -> list[str]:

@@ -4,7 +4,8 @@ Each tag is a query returning message ids of one chat. Fixed tags cover content 
 link preview, Instant View, Twitter/X with its mirrors, YouTube, broken link) and state (edited, deleted, download failed or pending); source tags are made per forward origin
 (`from:<chat id>`, `from-user:<user id>`, `from-name:<hidden sender>`) plus `direct` for messages written in the
 chat itself. The user's own tags (`tag:<name>`, D056) live in the overlay (`message_tags`): added and removed in the
-viewer, filtered like any other.
+viewer, filtered like any other. A source's own tags come with its items (`message_facts.source_tags`, D231): a
+picture's folder, `folder:Trips/2019/Italy`, which `folder:Trips` finds too, every level down.
 """
 
 import re
@@ -149,7 +150,23 @@ def _template(key: str) -> str | None:
     if kind == "from-name" and value:
         safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
         return f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND origin_name = '{safe}'"
+    if kind == "folder" and folder_of(value):
+        safe = folder_of(value).lower().replace("'", "''").replace("{", "{{").replace("}", "}}")
+        return (  # the folder itself and every folder under it, in any case (Windows' names are)
+            f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND (instr(lower(source_tags), ',folder:{safe},') > 0 "
+            f"OR instr(lower(source_tags), ',folder:{safe}/') > 0)"
+        )
     return None
+
+
+def folder_of(value: str) -> str:
+    """A folder as typed to the form its tag holds: forward slashes, none at either end, no empty parts."""
+    return "/".join(part.strip() for part in value.replace("\\", "/").split("/") if part.strip())
+
+
+def source_tags(marked: str) -> list[str]:
+    """',folder:a/b,list:x,' -> its tags, in order."""
+    return [t for t in marked.strip(",").split(",") if t]
 
 
 def _fill(template: str, cols: str, chat: str) -> str:
@@ -240,10 +257,30 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
             hashtags[tag] = hashtags.get(tag, 0) + 1
     for tag, n in sorted(hashtags.items(), key=lambda item: (-item[1], item[0])):
         found.append({"key": f"hashtag:{tag}", "section": "Hashtags", "label": f"#{tag}", "count": n})
+    folders: dict[str, int] = {}  # each folder with everything under it, as `folder:` finds it (D231)
+    for message_id, marked in db.execute(
+        "SELECT message_id, source_tags FROM message_facts WHERE chat_id = ? AND source_tags != ''", [chat_id]
+    ):
+        if narrowed is not None and message_id not in narrowed:
+            continue
+        parents = {
+            "/".join(parts[:depth])
+            for tag in source_tags(marked)
+            if tag.startswith("folder:")
+            for parts in [tag.removeprefix("folder:").split("/")]
+            for depth in range(1, len(parts) + 1)
+        }
+        for folder in parents:
+            folders[folder] = folders.get(folder, 0) + 1
+    for folder, n in sorted(folders.items(), key=lambda item: item[0].lower()):  # as a tree: a folder, then its own
+        found.append(
+            {"key": f"folder:{folder}", "section": "Folders", "label": label_of(f"folder:{folder}"), "count": n}
+        )
     return found
 
 
 CUSTOM_ICON = "🏷"
+FOLDER_ICON = "📁"
 
 
 def normalize(name: str | None) -> str:
@@ -261,6 +298,8 @@ def label_of(key: str) -> str:
         return f"#{value}"
     if kind == "tag":
         return f"{CUSTOM_ICON} {value}"
+    if kind == "folder":
+        return f"{FOLDER_ICON} {value}"
     return key
 
 
@@ -276,6 +315,10 @@ def of_messages(db: sqlite3.Connection, chat_id: int) -> dict[int, list[str]]:
         "SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND hashtags != ''", [chat_id]
     ):
         found.setdefault(message_id, []).extend(f"hashtag:{t}" for t in marked.strip(",").split(",") if t)
+    for message_id, marked in db.execute(
+        "SELECT message_id, source_tags FROM message_facts WHERE chat_id = ? AND source_tags != ''", [chat_id]
+    ):
+        found.setdefault(message_id, []).extend(t for t in source_tags(marked) if t.startswith("folder:"))
     for key in FIXED:
         for message_id in members(db, chat_id, key):
             found.setdefault(message_id, []).append(key)
