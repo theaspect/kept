@@ -4,6 +4,7 @@
 | --- | --- |
 | [10-product/10-REQUIREMENTS](10-product/10-REQUIREMENTS.md) | What the extractor must do, and what is still open |
 | [10-product/20-PLAN](10-product/20-PLAN.md) | Phases in order, with status |
+| [10-product/40-PICTURES](10-product/40-PICTURES.md) | Pictures from folders moved into kept, then Karakeep: dates, folder tags, model tags, Karakeep's text (spec) |
 | [10-product/30-TODO](10-product/30-TODO.md) | Decisions postponed on purpose, with what is known so far |
 | [20-technical/10-ARCHITECTURE](20-technical/10-ARCHITECTURE.md) | TDLib build, the `ctypes` bridge, the extraction flow |
 | [20-technical/30-DATA-MODEL](20-technical/30-DATA-MODEL.md) | The neutral data model: sources as adapters, items, documents, annotations (draft) |

@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D231 — Pictures: folders moved into kept, then Karakeep (spec, 2026-12-28)
+
+The user: "i have folders and want to be able to search in it", "first load from folders, preserving timeline and
+then uploading missing from karakeep"; Q258-Q268. [40-PICTURES](../10-product/40-PICTURES.md): the folders' files are
+copied into kept by SHA-256 and the folders then go (the Compare page's Recycle Bin, never kept on its own), so each
+file's path, times and EXIF are kept raw; a taken date (EXIF, the name, a folder's name) apart from the added date
+(the file's creation date); the folder as one tag holding the whole path, `folder:Trips` matching below; model tags
+from a fixed list and free words, both searchable, none to confirm; Karakeep as a source of its own (pictures, PDFs,
+links, notes) through its REST API with its key in the secret store; a link kept already has is one item with both
+sources; where Karakeep has a picture's text, kept skips its own and tags it `text:karakeep`, to redo later with
+Karakeep's text as an earlier version.
+*Why:* the folders will not be there to ask again, so everything they said becomes data, and a tag keeps the
+grouping without keeping a folder tree. Rejected: indexing the folders in place (breaks when files move, and the user
+wants no folders), a folder tree of containers (Q266 b, one tag per level, mixes two folders of the same name), free
+model tags alone (dog, dogs, puppy), and running kept's own reading beside Karakeep's on every picture (the user:
+skip what we already have).
+
 ## D230 — The Jobs page: a started job's note links its run, one click starts one run (2026-12-27)
 
 The user, on "Queued as #4 … run 227 holds Telegram's session": "should be navgatable right away"; then "when i

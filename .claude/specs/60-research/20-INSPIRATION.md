@@ -24,6 +24,25 @@ variables over a config file (`karakeep auth init` writes it).
 Taken: the reading commands' shape for agents (D092; its `--json` became `--output json`), `whoami` (kept has
 `kept telegram whoami`).
 
+Its REST API ([karakeep-openapi-spec.json](https://github.com/karakeep-app/karakeep/blob/main/packages/open-api/karakeep-openapi-spec.json),
+read 2026-12-28), for the Karakeep source (D231):
+- `{server}/api/v1`; every endpoint takes `Authorization: Bearer <API key>` (made in its Settings > API Keys).
+- Lists page by `cursor` and `limit`; each answer's `nextCursor`, `null` at the end.
+- `GET /bookmarks` (`archived`, `favourited`, `sortOrder` asc/desc, `limit`, `cursor`, `includeContent`), `GET
+  /bookmarks/{id}`, `GET /bookmarks/{id}/highlights`, `GET /highlights`, `GET /tags` (`attachedBy` ai/human/none),
+  `GET /lists`.
+- `GET /assets/{assetId}`: the file's bytes, `Content-Type` its MIME type; or a 307 to a presigned S3 address when
+  direct downloads are on.
+- A bookmark: `id`, `createdAt`, `modifiedAt`, `title`, `archived`, `favourited`, `taggingStatus`,
+  `summarizationStatus`, `note`, `summary`, `tags` (`id`, `name`, `attachedBy` `ai` or `human`), `content`, `assets`
+  (`id`, `assetType`, `fileName`, `size`); also `firstCreatedAt`, `source`, `userId`.
+- `content` by `type`: `link` (`url`, `title`, `description`, `imageUrl`, `imageAssetId`, `screenshotAssetId`,
+  `pdfAssetId`, `fullPageArchiveAssetId`, `precrawledArchiveAssetId`, `videoAssetId`, `htmlContent`, `contentAssetId`,
+  `crawledAt`, `crawlStatus`, `author`, `publisher`, `datePublished`, `dateModified`…); `text` (`text`, `sourceUrl`);
+  `asset` (`assetType` `image` or `pdf`, `assetId`, `fileName`, `sourceUrl`, `size`, `content`: the text extracted
+  from it).
+- *Unverified:* whether a picture's description is its `summary` or elsewhere; to be seen on the user's server.
+
 Worth a look:
 - **A rule engine**: "a post from this channel with a link to x.com gets the tag *x*", run on what a sync brings,
   beside the tags kept derives by itself.
