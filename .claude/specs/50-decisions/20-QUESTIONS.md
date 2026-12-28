@@ -4,7 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
-| Q269 | 2026-12-28 | A picture with no taken date: on the timeline at its added date (the file's creation date, Karakeep's `createdAt`), marked "added", or apart with the undated ones? | open | — |
+| Q269 | 2026-12-28 | A picture with no taken date: on the timeline at its added date (the file's creation date, Karakeep's `createdAt`), marked "added", or apart with the undated ones? | "269 agree" (at its added date, marked) | 40-PICTURES |
 | Q268 | 2026-12-28 | A link saved in Karakeep and also sent in Telegram: one item with both sources and Karakeep's tags and notes, or two items? | "268 agree" (to one item) | Karakeep spec, to write: one item, both sources |
 | Q267 | 2026-12-28 | Redoing a picture tagged `text:karakeep` with kept's own OCR and description: keep Karakeep's text as an earlier version, or replace it? | "267 agree" (to the earlier version) | images spec, to write: Karakeep's text kept as an earlier version |
 | Q266 | 2026-12-28 | The folder tag: (a) one tag with the whole path, `folder:Trips/2019/Italy`, `folder:Trips` matching everything below, the names also searchable as words; (b) one tag per level? | "266 a) it's a good idea for now later could reconcider." | images spec, to write: (a), open to change |

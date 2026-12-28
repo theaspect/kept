@@ -60,7 +60,8 @@ Two dates per picture, never mixed:
 - **Added: the file's creation date** (the user: "let'sassume creation date as adding date"). Copying a file sets
   it, so it says when the picture came into the collection, never when it was taken.
 
-The timeline places a picture by its taken date; one with none sits at its added date, marked "added" (Q269).
+The timeline places a picture by its taken date; one with none sits at its added date, marked "added" (Q269:
+"269 agree"), never apart and never at 1970.
 
 ### Folders become tags (Q260, Q266)
 
@@ -153,5 +154,5 @@ built on it.
 
 ## Open
 
-- **Q269:** a picture with no taken date: on the timeline at its added date (the file's creation date, Karakeep's
-  `createdAt`), marked "added", or apart, in a place of undated pictures? Proposed: at its added date, marked.
+Nothing: every question is answered. Before Part 2 is built, the user puts Karakeep's address and API key into the
+secret store, and the dry run on the user's server shows which field holds a picture's description.
