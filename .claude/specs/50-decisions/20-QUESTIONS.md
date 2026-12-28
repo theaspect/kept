@@ -5,7 +5,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
 | Q262 | 2026-12-27 | Karakeep: only its images, or later its links and notes too? | open | — |
-| Q261 | 2026-12-27 | Karakeep's description and OCR: keep them beside kept's own (kept's OCR and vision model still run), or trust Karakeep's and skip kept's? | open; "karakeep already has a description", "and probably an ocr" | — |
+| Q261 | 2026-12-27 | Karakeep's description and OCR: keep them beside kept's own (kept's OCR and vision model still run), or trust Karakeep's and skip kept's? | "karakeep already has a description", "and probably an ocr"; "261 i propose to skip if we already have it, but create some kind of tag called old ocr description in case i will want to update it" (2026-12-28) | images spec, to write: Karakeep's text kept, kept's skipped, the picture tagged to redo later |
 | Q260 | 2026-12-27 | Images' tags: a fixed list plus free keywords as searchable text, or free-form AI tags? | "260 both, one of tag should be folder" (2026-12-28) | images spec, to write |
 | Q259 | 2026-12-27 | The image folders: how many files and GB; camera dumps or sorted by event? | "several gigabytes dozen folders and 2-3 level deep" (2026-12-28) | images spec, to write |
 | Q258 | 2026-12-27 | Images from folders: copy them into kept's store, or index them in place? | "no, i want to migrate into into kept", "i don't want to have folders"; "later kept will migrate on nas and query a separate ai machine"; "let'sassume creation date as adding date" | images spec, to write: the path, dates and grouping kept as data |
