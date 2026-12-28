@@ -142,7 +142,7 @@ class KeptImport extends LitElement {
         ${shown.map(f => html`<div>· ${f.tag} <span class="muted">(${count(f.files)})</span></div>`)}
         ${p.folders.length > shown.length ? html`<div>· and ${count(p.folders.length - shown.length)} more</div>` : nothing}
         </div>` : html`<div class="muted">Every file is in the folder itself: no folder tags.</div>`}
-      ${skipped.length ? html`<div style="margin-top:8px">Left out: ${count(p.left_out_count)} files no pattern takes
+      ${skipped.length ? html`<div style="margin-top:8px">Left out: ${count(p.left_out_count)} ${p.left_out_count === 1 ? 'file' : 'files'} no pattern takes
         (${skipped.map(([ext, n]) => `${ext || 'no extension'} ${count(n)}`).join(', ')}).
         <span class="muted">${linked('Settings > Files from folders')} says which files an import takes;
         <code>*.*</code> takes every file.</span>

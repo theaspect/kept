@@ -45,7 +45,7 @@ DECLARES = {
         placeholder="*.jpg, *.pdf",
         help="The files a folder's import takes, as patterns: *.jpg, *.mp4, *.pdf. *.* takes every file. The files "
         "left out are listed when you look into a folder, and in the import's log.",
-        applies="sync",
+        applies="now",  # read when a look or an import starts
     ),
 }
 
