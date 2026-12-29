@@ -102,6 +102,10 @@ of the archive is tried on a copy first.
    module's feature) requires conditions ("the 4B model is downloaded", "Telegram is logged in", "the card is free",
    "messages and files are done": the user's order); one state, satisfied or not with the reason, read by the circles,
    the Doctor, the health lines and the steps' factories in place of each module's own `stage_off` and Doctor line.
+   After iPOPO (plugpoints' 30-OSGI): a condition is a `Condition` service with `osgi.condition.id`, required by a
+   filter like any service; three states, satisfied, unsatisfied (why: each unmet requirement as plain data) and
+   failed (its error, kept until retried); and the chase: who would provide an unmet requirement and in which state,
+   so the Doctor tells "nobody provides it" from "its provider waits for something else".
 2. **llama-server shared:** the process (start, health, stop, a key and a port of its own) taken out of the vision
    engine, with an optional projector and its context size; a text chat beside the picture one. Text in pictures
    unchanged (its tests, and pictures read on the installed kept). One process per model for every step using it.
