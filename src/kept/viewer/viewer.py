@@ -1767,7 +1767,8 @@ def _chat_stage(
         if name == "downloading files" and chat.get("pending") and found["state"] != "done":
             # a size, as every Files circle says (the user, 2026-12-23: "some files bubble report size and another
             # report count"): its sync counted files ("4 left"), the others the bytes left ("286 KB left")
-            found["left"] = f"{units.size(chat['pending_mb'] * 1e6)} left"
+            found["left"] = _files_left(chat)
+            found["link"] = "pending"  # it stands for the badge's "to download", which opened these (Q290)
         return found
     steps = [s for s in everywhere if (s.get("phase") or "").startswith(name)]
     key = str(chat["chat_id"])
@@ -1780,8 +1781,10 @@ def _chat_stage(
     if name == "reading messages" and left:  # the pass reads a chat at a time: no count to give
         label, said = "", "in line to be read"
     if name == "downloading files" and chat.get("pending"):  # the archive's own count of its files
-        label = f"{units.size(chat['pending_mb'] * 1e6)} left"
-        said = f"{units.count(chat['pending'], 'file')} of this chat ({label[:-5]}) to download"
+        label = _files_left(chat)
+        size = f" ({units.size(chat['pending_mb'] * 1e6)})" if chat.get("pending_mb") else ""
+        said = f"{units.count(chat['pending'], 'file')} of this chat{size} to download"
+        shown["link"] = "pending"  # it stands for the badge's "to download", which opened these (Q290)
     if any(not s.get("mode") and chat["chat_id"] in (s.get("on") or []) for s in steps):
         shown.update(state="running", left=label, why=f"now on this chat · {said}" if said else "now on this chat")
     elif said:
@@ -1795,6 +1798,14 @@ def _chat_stage(
     if shown["state"] == "waiting" and said:  # begun, only not on this chat yet: "not started yet" would mislead
         shown["tip"] = f"waits its turn · {shown['why']}"
     return shown
+
+
+def _files_left(chat: dict[str, Any]) -> str:
+    """A chat's Files circle: the size left, or the files when their sizes are not known yet (X's liked posts:
+    "0 B left" for 38,066 files, once the badge's "38k to download" left for the circle, Q290)."""
+    if chat.get("pending_mb"):
+        return f"{units.size(chat['pending_mb'] * 1e6)} left"
+    return f"{units.short(chat['pending'])} left"
 
 
 def _stage(stage: dict[str, Any], states: list[dict[str, Any]]) -> dict[str, Any]:
@@ -2084,7 +2095,11 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
     parts: list[tuple[str, ...]] = []
     if c.get("syncing"):
         parts.append(("syncing", live_word(c["chat_id"])))
-    if c.get("pending"):  # at a glance, 1.1k; the exact count in its tip
+    strip = (c.get("progress") or {}).get("pipeline") or []
+    files_circle = any(s["stage"] == "downloading files" and s["state"] != "off" for s in strip)
+    # at a glance, 1.1k; the exact count in its tip. Not while the strip's Files circle says it and opens those
+    # messages (Q290: "1 to download (44.6 KB)" over "44.6 KB left")
+    if c.get("pending") and not files_circle:
         size = units.size(c["pending_mb"] * 1e6)
         parts.append(
             (

@@ -315,7 +315,7 @@ class KeptHome extends LitElement {
         class="tg-place">${placeChips(c, true)}</span>${this.status(c)}</span>
       <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
-      <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
+      <kept-progress class="sync-progress" key=${c.chat_id} chat-link="/chat/${c.container}" data-view=${JSON.stringify(c.progress ?? null)}
         ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;
   }
 

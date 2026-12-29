@@ -855,6 +855,8 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(by["reading text in pictures"]["left"], "40 left")  # not the run's 36k
         self.assertEqual(by["downloading files"]["state"], "waiting")  # not this chat's files now
         self.assertEqual(by["downloading files"]["left"], "1.5 MB left")  # its own, not the run's 68.2 GB
+        self.assertEqual(by["downloading files"]["link"], "pending")  # opens those messages, as the badge did (Q290)
+        self.assertNotIn("link", by["checking links"])
         self.assertEqual(by["transcribing"]["state"], "off")
         self.assertEqual(by["reading messages"]["state"], "done")
 
@@ -872,6 +874,9 @@ class ViewerTest(unittest.TestCase):
         other_waiting = {**other, "pending": 4, "pending_mb": 0.29}  # its sync counts files; the circle says bytes
         by = {s["stage"]: s for s in viewer.chat_progress(files, run, other_waiting)["pipeline"]}
         self.assertEqual(by["downloading files"]["left"], "290 KB left")  # as every Files circle: a size
+        unsized = {**other, "pending": 38_066, "pending_mb": 0.0}  # X's liked posts: no size known yet
+        by = {s["stage"]: s for s in viewer.chat_progress(files, run, unsized)["pipeline"]}
+        self.assertEqual(by["downloading files"]["left"], "38k left")  # not "0 B left"
 
         idle = {"chat_id": 3333, "messages": 9, "pending": 0, "pending_mb": 0.0}
         self.assertIsNone(viewer.chat_progress(None, run, idle))  # nothing works on it: no strip
@@ -1657,6 +1662,19 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(pending[1].replace(" ", " "), "39k to download (66.0 GB)")
         self.assertEqual(pending[2], "38,883 files (66.0 GB)")  # the page joins the general tip after it
         self.assertEqual((failed[1], failed[2]), ("711 failed", "711 files failed"))
+
+        # Q290: while its strip's Files circle says what is left (and opens those messages), the badge does not
+        strip = {"pipeline": [{"stage": "downloading files", "state": "waiting", "left": "66.0 GB left"}]}
+        a = viewer.Archive(archive.path())
+        try:
+            shown = [part[0] for part in viewer.chat_badge(a, {"chat_id": 7, **t, "progress": strip})]
+            strip["pipeline"][0]["state"] = "off"
+            off = [part[0] for part in viewer.chat_badge(a, {"chat_id": 7, **t, "progress": strip})]
+        finally:
+            a.close()
+        self.assertNotIn("pending", shown)
+        self.assertIn("failed", shown)
+        self.assertIn("pending", off)  # a Files circle crossed out says nothing of them
 
     def test_the_coverage_opens_the_log_of_the_sync_that_read_it(self):  # "all messages isn't clickable"
         db = archive.connect()

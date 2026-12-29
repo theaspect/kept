@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q290 | 2026-12-30 | A chat card showing its strip says the same twice: "1 to download (44.6 KB)" under its numbers, and its Files circle's "44.6 KB left" (a screenshot with a "?"): a) while the strip shows, the line hides and the Files circle opens those messages; b) the line stays, the circle shows no figure on a chat card; c) both stay, the circle counting files | "a" | home.js, progress.js (`link`) |
 | Q289 | 2026-12-30 | Text in pictures has ~47k pictures left at about 4 a minute (~200 h), and translation on this PC, last in rank, would wait for all of it: a) translation and text in pictures take turns on the graphics card; b) translation stays last; c) translation before text in pictures | "289 a" | D241 |
 | Q288 | 2026-12-29 | OSGi's Declarative Services and Conditions: one state per component, satisfied or not with why ("the model is downloaded", "Telegram is logged in"), read by the circles, the Doctor and the health lines: a) planned right after the projections' store; b) later | "288 а" | 45-TRANSLATION's plan |
 | Q287 | 2026-12-29 | What of OSGi's Part 1 to build in plugpoints now: a) all (services with properties, ranking and LDAP filters, requirements and capabilities, a plug-in's version); b) the same with simpler filters | "287 всё, старый помечай депрекайтед и планируй удаление после полной миграции" | plugpoints D008 |

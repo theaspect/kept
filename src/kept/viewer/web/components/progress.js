@@ -36,7 +36,7 @@ const bar = view => view.pipeline || view.percent === null || view.percent === u
 
 class KeptProgress extends LitElement {
   static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true },
-    hovered: { state: true } };
+    hovered: { state: true }, chatLink: { type: String, attribute: 'chat-link' } };
 
   static styles = css`
     :host { display: block; width: 100%; }
@@ -89,6 +89,8 @@ class KeptProgress extends LitElement {
       width: max-content; max-width: 280px; padding: 5px 8px; border-radius: 6px; text-align: left;
       font-size: 12px; font-weight: 400; line-height: 1.35; white-space: normal; pointer-events: none;
       color: var(--card, #fff); background: var(--text, #222); box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
+    .stage.linked { cursor: pointer; }
+    .stage.linked:hover .name { text-decoration: underline; }
     .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
     .off .name { text-decoration: line-through; opacity: .6; }
     @keyframes glow {
@@ -143,8 +145,11 @@ class KeptProgress extends LitElement {
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
         const { icon, short: name, nudge } = looks(stage.stage);
-        const tip = tipOf(stage, name);
-        return html`<div class="stage ${stage.state}" role="listitem" tabindex="0" aria-label=${tip}
+        const href = this.linkOf(stage);
+        const tip = href ? `${tipOf(stage, name)} · click: ${LINKS[stage.link]}` : tipOf(stage, name);
+        return html`<div class="stage ${stage.state} ${href ? 'linked' : ''}" role=${href ? 'link' : 'listitem'}
+          tabindex="0" aria-label=${tip} @click=${e => this.open(e, href)}
+          @keydown=${e => { if (e.key === 'Enter') this.open(e, href); }}
           @mouseenter=${() => { this.hovered = stage.stage; }} @mouseleave=${() => { this.hovered = null; }}
           @focus=${() => { this.hovered = stage.stage; }} @blur=${() => { this.hovered = null; }}>
           ${this.hovered === stage.stage ? html`<span class="tip" role="tooltip">${tip}</span>` : nothing}
@@ -155,6 +160,22 @@ class KeptProgress extends LitElement {
       ${view.pipeline ? nothing : html`<div class="text">${view.text}</div>`}`;  // with circles, all of it in their tips
   }
 }
+
+// A circle standing for a part of the chat's badge opens what that part opened (Q290: its Files circle, the
+// messages whose files wait to download, when "1 to download" left the badge for it): the server names the filter,
+// the row gives its chat's address (chat-link)
+const LINKS = { pending: 'show the messages whose files wait to download' };
+
+KeptProgress.prototype.linkOf = function linkOf(stage) {
+  return stage.link in LINKS && this.chatLink ? `${this.chatLink}?tags=${stage.link}` : '';
+};
+
+KeptProgress.prototype.open = function open(e, href) {  // a link inside the row's link: its own place, not the row's
+  if (!href) return;
+  e.preventDefault();
+  e.stopPropagation();
+  location.href = href;
+};
 
 // The folded chat header's one line: the stages as small dots (or the bar), the step in short; the whole in the tip.
 KeptProgress.prototype.mini = function mini(view) {
