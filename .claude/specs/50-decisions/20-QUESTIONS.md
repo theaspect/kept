@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q271 | 2026-12-29 | A Telegram Desktop export of the drafts channel (Q198; 4,400 messages, 2024-03 to 2025-07) holds 138 the archive lacks, deleted before kept read the channel. a) Import Telegram Desktop exports into kept, this channel first; b) leave the folder as it is | "если сообщений нет, то допиши их с двумя пометками удаленное и импорт экспорта, реимпорт или придумай тег. сделай импорт экспорта и потом прогони. важно чтобы сообщения не задублировались" | D233 |
 | Q270 | 2026-12-29 | "can yt-dlp download from rutube?" (yes: its Rutube extractors). Download Rutube's videos as YouTube's: a) Rutube alone, as a second site; b) any site yt-dlp takes, from a list in settings; c) no, the link preview is enough | "270 b and probably rename youtube bubble just to tube" | D232 |
 | — | 2026-12-28 | "btw not only pictures, there could be videos or gifs. also pdf files. report files that wasn't matched. i will look and probably append a list. btw have a config param to filter file extenstions with possibility of *.*" | Settings > Files from folders > File types; every file left out listed | D231 |
 | Q269 | 2026-12-28 | A picture with no taken date: on the timeline at its added date (the file's creation date, Karakeep's `createdAt`), marked "added", or apart with the undated ones? | "269 agree" (at its added date, marked) | 40-PICTURES |

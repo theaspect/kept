@@ -121,6 +121,13 @@ FIXED: dict[str, tuple[str, str, str]] = {
     ),
     "pending": ("State", "⏳ pending download", "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
     "direct": ("Source", "✍️ written directly", "SELECT {cols} FROM message_facts WHERE {chat} AND forwarded = 0"),
+    # added from a Telegram Desktop export (D233): the message the archive lacked, an event naming the export (a
+    # small table: its versions' source, `export`, would be read for every message of the chat)
+    "imported": (
+        "Source",
+        "📦 from an export",
+        "SELECT {cols} FROM message_events WHERE {chat} AND event = 'imported'",
+    ),
 }
 
 

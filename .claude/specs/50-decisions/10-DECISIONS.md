@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D233 — A Telegram Desktop export adds the messages the archive lacks, marked deleted and imported (2026-12-29)
+
+The user, on an HTML export of a channel holding 138 messages the archive lacks (Q271): "if the messages are missing,
+add them with two marks, deleted and imported from an export… the messages must not be duplicated" (in Russian).
+`kept telegram import EXPORT [--chat CHAT] [--dry-run]` reads an export (`sources/telegram/exports.py`: JSON, HTML, a
+folder or a .zip) and adds to its chat each message the archive does not hold:
+- **Which chat:** a JSON export names it; an HTML one only by its title, so the archived chat with exactly that
+  title, else `--chat`.
+- **Never twice:** a message is matched by its number in the chat (TDLib's id, the export's shifted by 20): one the
+  archive holds (synced, restored or imported before) is left as it is, so the same export again adds nothing and an
+  interrupted import goes on where it stopped (each message all or nothing, a commit every 100). A message without a
+  number (notes that do not give it) is left out, said.
+- **As a Telegram message:** the export's text and entities, its file as the content (photo, video, document…),
+  the reply, the forward (from an archived chat of that title, else by the name alone), the channel as its sender;
+  the version's source `export`, and the raw record names the export (`@export`: its folder or file, format, made).
+- **Its files** go into the media store (each content once) as stored files of the message, `export:<SHA-256>`.
+- **Marked deleted** (`is:deleted`, an event naming the export) when the archive's sync went through its number and
+  did not find it; a number no sync reached is only imported: a later sync adds Telegram's own version.
+- **Marked imported:** `is:imported` (📦 from an export), an event `imported` naming the export (shown on the
+  message's page). Not the versions' source: the tag counts would read every version of the chat (+13% in the speed
+  test).
+*Why:* the archive's own row key keeps one copy whatever the order (sync, then export, or the reverse); a deletion is
+said only where the sync's coverage shows it. Rejected: an export's message beside a synced one as its earlier version
+(the user: only the missing ones); marking every imported message deleted (one outside the coverage may still be in
+Telegram).
+
 ## D232 — Linked videos from any site yt-dlp takes, listed in settings; the module is Tube (2026-12-29)
 
 The user, on a card linking two Rutube videos: "can yt-dlp download from rutube?" (Q270: "b and probably rename

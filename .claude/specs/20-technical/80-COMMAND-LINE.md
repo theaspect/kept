@@ -58,6 +58,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Compare | a folder compared; its result; the ticked files to the Recycle Bin | `kept compare folder|result FOLDER [--state]|recycle FOLDER FILE...|--state S` | done (result, recycle: D153) |
 | Import: the exports in Downloads | the X exports found | `kept x exports` | done (D153) |
 | Import: Pictures from a folder | a look into a folder (every file left out); its import | `kept pictures import FOLDER [--dry-run]` | done (D231) |
+| Import: a Telegram Desktop export | the messages its chat lacks, marked imported and deleted; a dry run first | `kept telegram import EXPORT [--chat ID] [--dry-run]` | the command (D233); not on the page yet |
 | Settings: Data and models: Files; Check the files | where the files are (inside the database, beside it); the models hashed again | `kept media stats`, `kept models check` (the job Check the models) | done (the page: D153) |
 | Jobs: Move files out of / into the database | a kind of file moved by hand | `kept media move-out|move-in --ext .pdf [--min-mb N]` | done (the jobs: D153) |
 | AI assistants | removed (D114): an assistant runs the reading commands | - | removed |

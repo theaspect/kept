@@ -581,6 +581,10 @@ in the first version (recommended: all, advanced folded) or the everyday ones fi
 
 ## Import a Telegram Desktop chat export, JSON or HTML (2026-12-14)
 
+**Built as a command (D233, 2026-12-29):** `kept telegram import EXPORT`, the messages the archive lacks only (an
+export's copy of a synced message is not kept beside it). Left: the Import page's section (drop a folder or a .zip,
+the dry run, then the import as a job).
+
 The user: "allow to import a chat history export in either format, HTML or JSON, which Telegram allows". Telegram
 Desktop's "Export chat history" writes `result.json` (machine-readable) or `messages.html`, `messages2.html`, …,
 with media in folders beside them. Uses: chats that can no longer be read through the API (left, deleted, banned),

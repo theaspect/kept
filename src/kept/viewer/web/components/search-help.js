@@ -18,8 +18,8 @@ const FILTERS = html`<table>
   <tr><td><code>site:twitter</code> <code>site:youtube</code></td><td>links to the site, any of its hosts and mirrors</td></tr>
   <tr><td><code>site:threadreader</code> <code>site:threads.net</code></td><td>links to any other site, by part of its address</td></tr>
   <tr><td><code>is:edited</code> <code>is:deleted</code> <code>is:failed</code> <code>is:pending</code> <code>is:broken</code>
-    <code>is:direct</code> <code>is:forwarded</code></td><td>state: deleted in Telegram, a download failed or waits, a link
-    Telegram has no preview for, written in the chat or forwarded</td></tr>
+    <code>is:direct</code> <code>is:forwarded</code> <code>is:imported</code></td><td>state: deleted in Telegram, a download failed or
+    waits, a link Telegram has no preview for, written in the chat or forwarded, added from a Telegram Desktop export</td></tr>
   <tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>written by a chat or person, or forwarded from them (name or id)</td></tr>
   <tr><td><code>is:mine</code> <code>is:editable</code></td><td>sent by you; sent by you and Telegram would still let you
     edit it (not a forward; in Saved Messages or your channels any time, elsewhere for 2 days)</td></tr>

@@ -1,8 +1,9 @@
 """Telegram's commands, `kept telegram ...` (D092): login, logout, keys, proxy-secret, whoami, chats, sync,
-capture-links, verify-files. Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
+capture-links, verify-files, import (D233). Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
 core's own groups."""
 
 import sqlite3
+import sys
 
 from kept.core import config
 from kept.core import shapes as options
@@ -301,6 +302,41 @@ def pictures(argv: list[str]) -> int:
     return 0
 
 
+def import_export(argv: list[str]) -> int:
+    """`kept telegram import EXPORT [--chat ID] [--dry-run]`: a Telegram Desktop export's messages the archive lacks
+    (D233); the dry run says what it would add."""
+    import json
+    from pathlib import Path
+
+    from kept.core import units
+    from kept.sources.telegram import export_import, exports
+    from kept.store import archive
+
+    words = [w for i, w in enumerate(argv) if not w.startswith("--") and (i == 0 or argv[i - 1] != "--chat")]
+    chat = options.option(argv, "--chat")
+    if len(words) != 1 or (chat is not None and not chat.lstrip("-").isdigit()):
+        print("kept telegram import EXPORT [--chat ID] [--dry-run]: a folder or .zip from Telegram Desktop's Export "
+              "chat history", file=sys.stderr)  # fmt: skip
+        return 2
+    path, target = Path(words[0]), int(chat) if chat else None
+    try:
+        if "--dry-run" in argv:
+            db = archive.connect_readonly()
+            try:
+                with exports.Export(path) as export:
+                    print(json.dumps(export_import.look(db, export, target), ensure_ascii=False, indent=1))
+            finally:
+                db.close()
+            return 0
+        counts = export_import.run(path, target)
+    except (exports.NotAnExport, export_import.NoChat) as e:
+        print(f"Not imported: {e}", file=sys.stderr)
+        return 1
+    shown = {k: units.size(n) if k.startswith("bytes") else units.count(n) for k, n in counts.items()}
+    print(", ".join(f"{what} {n}" for what, n in shown.items()) or "nothing in the export")
+    return 0
+
+
 def relink(argv: list[str]) -> int:
     """`kept telegram relink [--apply | --undo]`: the links in the user's editable messages without their trackers,
     X posts on fixupx.com (D229). Without an option a dry run: the plan, from the archive alone."""
@@ -431,6 +467,13 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
                 "option a dry run (the plan); --apply edits the planned messages in Telegram, --undo puts them back; "
                 "--limit N: at most N of them in this run (a test), the rest on a later run",
                 relink,
+            ),
+            "import": Action(
+                "EXPORT [--chat ID] [--dry-run]",
+                "a Telegram Desktop export (Export chat history: a folder or .zip, JSON or HTML) into its chat: the "
+                "messages the archive lacks, marked imported (is:imported) and, where a sync found them gone, deleted; "
+                "never twice. --chat when the title names no archived chat; --dry-run says what it would add",
+                import_export,
             ),
             "verify-files": Action(
                 "[--deep] [--repair]",
