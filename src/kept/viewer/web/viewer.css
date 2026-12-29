@@ -34,7 +34,7 @@ header button { padding:8px 14px; border:0; border-radius:8px; background:var(--
 main { max-width:760px; margin:0 auto; padding:16px; }
 h1 { font-size:20px; margin:4px 0 14px; } h2 { font-size:16px; margin:20px 0 8px; color:var(--muted); }
 a { color:var(--accent); }
-.chats a { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
+.chats a { display:flex; align-items:flex-start; gap:12px; padding:10px 14px; margin-bottom:6px;
            background:var(--card); border-radius:10px; text-decoration:none; color:var(--text);
            box-shadow:0 0 0 1px transparent; transition:background .12s, box-shadow .12s; }
 /* the row under the pointer (or keyboard focus) lights up: the whole card is the link */
@@ -65,7 +65,7 @@ h1 .chat-filter { font-size:14px; font-weight:400; padding:5px 10px; margin-left
 .chats .drop-after::after { bottom:-5px; }
 .chats .drop-before::before { top:-5px; }
 .chats .dragging { opacity:.45; }
-.chats .home-row { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
+.chats .home-row { display:flex; align-items:flex-start; gap:12px; padding:10px 14px; margin-bottom:6px;
                    border-radius:12px; background:var(--card); }
 .chats a.hidden-chat { opacity:.75; }
 .hidden-toggle { border:0; background:none; color:var(--muted); font:inherit; font-size:14px; cursor:pointer;
@@ -186,7 +186,7 @@ h1:has(> .all-chats-link) { display:flex; align-items:baseline; gap:12px; flex-w
 button.pick { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:14px;
               padding:2px 10px; font:inherit; font-size:13px; cursor:pointer; }
 button.pick.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-.known-chat { display:flex; align-items:center; gap:12px; padding:8px 14px; margin-bottom:4px; background:var(--card);
+.known-chat { display:flex; align-items:flex-start; gap:12px; padding:8px 14px; margin-bottom:4px; background:var(--card);
               border-radius:10px; }
 .known-chat .chat-info { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
 .known-chat .chat-line { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
