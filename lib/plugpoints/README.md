@@ -1,6 +1,6 @@
 # plugpoints
 
-Extension points and plug-ins for Python, after Eclipse's platform: **the code that consumes declares a point, and
+Extension points, services and plug-ins for Python, after Eclipse's platform and OSGi: **the code that consumes declares a point, and
 plug-ins contribute to it by its id**. The core of your application then knows no plug-in, and a plug-in never imports
 the code that uses it.
 
@@ -153,6 +153,9 @@ with registry.trial(Plugin("fake", "Fake", contributes={"app.menu": (MenuItem("T
   importing the host's packages.
 - **Eclipse**: points and extensions are the same idea; the schema of a point is a Python type, and contributions
   are Python values rather than XML.
+- **OSGi**, which Eclipse runs on, is its other source: services published under a name and looked up by it. What
+  plugpoints shares with OSGi, where it differs (one process, a static build: no class loaders, nothing installed
+  while running) and what it may take next are in [.claude/specs/30-OSGI.md](.claude/specs/30-OSGI.md).
 
 ## Notes
 

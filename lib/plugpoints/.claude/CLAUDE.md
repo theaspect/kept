@@ -2,8 +2,9 @@
 
 ## What This Is
 
-Extension points and plug-ins for Python, after Eclipse's platform: consumers declare points, plug-ins contribute by
-id. One module, Python 3.12 or later, published on PyPI; Linux, macOS and Windows alike.
+Extension points and plug-ins for Python, after Eclipse's platform and OSGi (what is alike and what differs:
+`.claude/specs/30-OSGI.md`): consumers declare points, plug-ins contribute by id. One module, Python 3.12 or later,
+published on PyPI; Linux, macOS and Windows alike.
 
 ## Standard Library Only
 
