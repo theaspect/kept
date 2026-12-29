@@ -169,6 +169,28 @@ class ExportImportTest(unittest.TestCase):
         self.assertEqual(after, before)
         self.assertEqual(self.db.execute("SELECT count(*) FROM imports").fetchone()[0], 2)  # each import said
 
+    def test_a_forwards_original_post_from_its_published_copy(self):  # Q272: "a", linked
+        published = -1003333333333
+        when = 1767146400  # 31.12.2025 09:00 UTC+07:00, the original's time the export gives
+        copy = {
+            **self.synced(9, "forwarded words"), "chat_id": published,
+            "forward_info": {"@type": "messageForwardInfo", "date": when,
+                             "origin": {"@type": "messageOriginChannel", "chat_id": OTHER, "message_id": 77 << 20}},
+        }  # fmt: skip
+        raw_messages.record(self.db, copy, "history")  # the draft, forwarded on: it names the channel's post
+        self.db.commit()
+        counts = self.run_import()
+        self.assertEqual(counts["forwards given their original post"], 1)
+        version = self.db.execute(
+            "SELECT raw, count(*) OVER () FROM message_versions WHERE chat_id = ? AND message_id = ?", (CHAT, 3 << 20)
+        ).fetchone()
+        self.assertEqual(json.loads(version[0])["forward_info"]["origin"]["message_id"], 77 << 20)
+        self.assertEqual(version[1], 1)  # completed in place: not an edit
+        from kept.store import items
+
+        self.assertEqual(items.item(json.loads(version[0])).forward.original, (OTHER, 77 << 20))  # its card links it
+        self.assertEqual(self.run_import().get("forwards given their original post"), None)  # nothing left to do
+
     def test_a_later_sync_of_an_imported_message_is_its_next_version_not_a_copy(self):
         self.run_import()
         raw_messages.record(self.db, self.synced(4, "an answer, as Telegram has it"), "history")

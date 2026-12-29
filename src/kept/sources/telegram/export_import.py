@@ -345,6 +345,8 @@ class Importer:
                 self._safely(m, channel, _within(m.id, spans), titles, rules)
                 have.add(m.id)
             self._tick()
+        if completed := complete(self.db, self.chat):
+            self._count("forwards given their original post", completed)
         self.db.execute(
             "INSERT INTO imports (source_no, file, generated_at, imported_at, counts) VALUES (?, ?, ?, ?, ?)",
             (ids.source(self.db), self.export.path.name, self.export.made, _now(),
@@ -352,6 +354,90 @@ class Importer:
         )  # fmt: skip
         self.db.commit()
         return self.counts
+
+
+# ---------------------------------------------------------------- a forward's original post, from its copies
+
+
+def _own(db: sqlite3.Connection, chat: int, message: int) -> tuple[set[str], str]:
+    """A message's stored files (by content) and its own text, to tell which post it is."""
+    shas = {r[0] for r in db.execute(
+        "SELECT sha256 FROM message_files WHERE chat_id = ? AND message_id = ? AND status = 'stored' AND sha256 != ''",
+        (chat, message),
+    )}  # fmt: skip
+    row = db.execute(
+        "SELECT own_text FROM message_facts WHERE chat_id = ? AND message_id = ?", (chat, message)
+    ).fetchone()
+    return shas, row[0] if row else ""
+
+
+def complete(db: sqlite3.Connection, chat: int) -> int:
+    """The chat's imported forwards from a channel whose export gave no post number (HTML gives the channel's name and
+    the original's time): the number taken from the archive, where one post fits, by the same channel and time and
+    then the same picture (by content) or text: the channel's own post, or another forward of it (the published copy,
+    D233). The version is kept's own reading of the export, so it is completed in place: a new one would read as an
+    edit. Returns how many were completed; the caller commits. Run again, it finds nothing left to do."""
+    from kept.store import facts
+
+    open_ones = []
+    for message_id, version_no, raw in db.execute(
+        "SELECT v.message_id, v.version_no, v.raw FROM message_versions v JOIN message_events e ON e.chat_id = v.chat_id "
+        "AND e.message_id = v.message_id AND e.event = 'imported' WHERE v.chat_id = ? AND v.source = ?",
+        (chat, SOURCE),
+    ):
+        message = json.loads(raw)
+        forward = message.get("forward_info") or {}
+        origin = forward.get("origin") or {}
+        if origin.get("@type") == "messageOriginChannel" and not origin.get("message_id") and forward.get("date"):
+            open_ones.append((message_id, version_no, message))
+    if not open_ones:
+        return 0
+    wanted = {(m["forward_info"]["origin"]["chat_id"], m["forward_info"]["date"]) for _, _, m in open_ones}
+    chats = sorted({c for c, _ in wanted})
+    forwards: dict[tuple[int, int], list[tuple[int, int]]] = {}  # (channel, time) -> the archived forwards of it
+    for i in range(0, len(chats), 400):
+        part = chats[i : i + 400]
+        for c, m, origin_chat, when in db.execute(
+            f"SELECT chat_id, message_id, origin_chat, forward_time FROM message_facts WHERE origin_chat IN "
+            f"({','.join('?' * len(part))})",
+            part,
+        ):
+            if (origin_chat, when) in wanted:
+                forwards.setdefault((origin_chat, when), []).append((c, m))
+    done = 0
+    for message_id, version_no, message in open_ones:
+        forward = message["forward_info"]
+        channel, when = forward["origin"]["chat_id"], forward["date"]
+        mine = _own(db, chat, message_id)
+        candidates: list[tuple[int, tuple[set[str], str]]] = [  # (the post's number, what the candidate holds)
+            (m, _own(db, channel, m))
+            for (m,) in db.execute("SELECT message_id FROM messages WHERE chat_id = ? AND date = ?", (channel, when))
+        ]  # the channel's own post, archived
+        for c, m in forwards.get((channel, when), []):
+            if (c, m) == (chat, message_id):
+                continue
+            row = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (c, m)).fetchone()
+            number = (
+                ((json.loads(row[0]).get("forward_info") or {}).get("origin") or {}).get("message_id") if row else 0
+            )
+            if number:
+                candidates.append((number, _own(db, c, m)))
+        same = {n for n, (shas, text) in candidates if (mine[0] and shas & mine[0]) or (mine[1] and text == mine[1])}
+        numbers = same or ({n for n, _ in candidates} if not mine[0] and not mine[1] else set())
+        if len(numbers) != 1:
+            continue  # none, or several posts of that time (an album) and nothing to tell them apart
+        forward["origin"]["message_id"] = numbers.pop()
+        db.execute(
+            "UPDATE message_versions SET raw = ?, content_hash = ? WHERE chat_id = ? AND message_id = ? AND version_no = ?",
+            (json.dumps(message, ensure_ascii=False), raw_messages.content_hash(message), chat, message_id, version_no),
+        )
+        latest = db.execute(
+            "SELECT max(version_no) FROM message_versions WHERE chat_id = ? AND message_id = ?", (chat, message_id)
+        ).fetchone()[0]
+        if latest == version_no:
+            facts.store(db, message, version_no)
+        done += 1
+    return done
 
 
 def run(path: Path, chat: int | None = None, say: Callable[[str], None] | None = None) -> dict[str, int]:

@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D234 — Copies kept: the last two (2026-12-29)
+
+The user, on 18 GB of old copies (Q273): "давай пропишем что храним не более двух последних версий". The archive's
+copies before upgrades (rebuildable/before-upgrade) are the last two, no longer three, and a removed copy's `-shm`
+and `-wal` go with it (six were left behind); the build keeps the last two zips in dist/ (115 had piled up, 7.2 GB;
+a release is on GitHub).
+*Why:* the newest copy undoes the last upgrade, the one before it the upgrade before that; older ones were never used.
+Rejected: keeping three (the user's number is two).
+
 ## D233 — A Telegram Desktop export adds the messages the archive lacks, marked deleted and imported (2026-12-29)
 
 The user, on an HTML export of a channel holding 138 messages the archive lacks (Q271): "if the messages are missing,
@@ -20,6 +29,11 @@ folder or a .zip) and adds to its chat each message the archive does not hold:
 - **Its files** go into the media store (each content once) as stored files of the message, `export:<SHA-256>`.
 - **Marked deleted** (`is:deleted`, an event naming the export) when the archive's sync went through its number and
   did not find it; a number no sync reached is only imported: a later sync adds Telegram's own version.
+- **A forward's original post** (Q272: "a"): HTML names only the channel and the original's time. Where the archive
+  holds one post that fits (the channel's own, or another forward of it, as the published copy of a deleted draft),
+  by the same channel and time and then the same picture (by content) or text, its number completes the forward, so
+  the card links the original. Completed in place: the version is kept's own reading of the export, and a second
+  one would read as an edit. Each import does it for the chat's imported forwards still without a number.
 - **Marked imported:** `is:imported` (📦 from an export), an event `imported` naming the export (shown on the
   message's page). Not the versions' source: the tag counts would read every version of the chat (+13% in the speed
   test).
