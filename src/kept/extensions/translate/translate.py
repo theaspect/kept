@@ -241,10 +241,11 @@ class Engine:
 
 
 class TranslateStep:
-    """Every text left to translate on this PC (D237): last in rank, after Telegram's passes (D176)."""
+    """Every text left to translate on this PC (D237): after Telegram's passes (D176), taking turns on the card with
+    text in pictures, of the same rank (D241)."""
 
     name, phase, unit, batch = "translate", "translating on this PC", "texts", 4
-    rank = 2
+    rank = 1
     after_sources = True
     power = "high"
     uses = ("gpu",)

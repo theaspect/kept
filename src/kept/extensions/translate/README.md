@@ -25,8 +25,9 @@ Grok translated. A better translation coming later is kept beside the first: bot
 
 ## When
 
-Last in the background run, after messages, files and text in pictures (D176): its circle, **🌐 Translate**, says
-while it waits for the graphics card. About 3 to 5 seconds a text on an RTX 3050 Ti with the 4B model.
+In the background run after messages and files (D176), taking turns on the graphics card with text in pictures
+(D241): each keeps it for its turn ([background] card_turn_minutes) while the other waits. Its circle, **🌐 Translate**,
+says why while it waits. About 3 to 5 seconds a text on an RTX 3050 Ti with the 4B model.
 
 ## Settings
 

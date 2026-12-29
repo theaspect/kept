@@ -126,6 +126,14 @@ class TranslateTest(unittest.TestCase):
                 components.off("translate")(current, None), "Qwen3.5-4B is not downloaded (Settings, Data and models)"
             )
 
+    def test_it_takes_turns_on_the_card_with_text_in_pictures_and_grok_stays_last(self):
+        """Q289 a (D241): of the same rank neither waits for the other's whole work; X's translations still last."""
+        from kept.sources.x.post_translations import TranslationStep as GrokStep
+        from kept.steps.ocr.ocr import OcrStep
+
+        self.assertEqual(translate.TranslateStep.rank, OcrStep.rank)
+        self.assertGreater(GrokStep.rank, translate.TranslateStep.rank)
+
 
 if __name__ == "__main__":
     unittest.main()

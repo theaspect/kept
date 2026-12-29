@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D241 — Translation on this PC takes turns with text in pictures on the graphics card (2026-12-30)
+
+Q289 "a": the translation step's rank is 1, text in pictures' and faces', no longer 2 (D176). Of two steps of the same
+rank, neither waits for the other's work to end: each keeps the card for its turn ([background] card_turn_minutes,
+D194) and gives it up while the other waits, so both move on, each at about half its pace. It still waits out the
+background run's Telegram passes (`after_sources`), and X's Grok translations stay last (rank 2).
+*Why:* text in pictures had ~47k pictures left at about 4 a minute (~200 h): last in rank, translation would have
+waited all that time. Rejected: last (b), and before text in pictures (c), which would stop its ~200 h for translation's
+~50.
+
 ## D240 — A new module's column of the word index is added empty, the others carried over (2026-12-29)
 
 The translation's column `translation` made the first start of the new build rebuild the word index from every

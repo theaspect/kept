@@ -55,7 +55,8 @@ tells a resource from the user's order:
 - **"Grok"**: X's own translations, through FxEmbed. It uses neither the card nor Telegram: "waits its turn:
   messages and files go first (your order, D176)", or FxEmbed's pace.
 
-Both are crossed out with why when they cannot run (off, the model not downloaded). Their rank stays last (D176).
+Both are crossed out with why when they cannot run (off, the model not downloaded). Grok's rank stays last (D176); the translation on this
+PC takes turns on the card with text in pictures (Q289, D241).
 Resources have their place on the Jobs page (Limits), never a circle of their own. The same rule holds for every
 circle (the user: "сейчас пользователь будет введен в заблуждение почему перевод может блокировать и телеграм и
 жпу").
