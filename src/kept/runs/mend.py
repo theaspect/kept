@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from kept.core import dataflow, units
+from kept.core import dataflow, progress, units
 
 if TYPE_CHECKING:  # loaded where used, as before
     from kept.core.settings import Settings
@@ -117,7 +117,6 @@ def plan(db: sqlite3.Connection, settings: "Settings", found: list, say: Callabl
 
 def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
     """One background run; 0 when it did all it could (or there was nothing to do)."""
-    from kept.core import progress
     from kept.runs import doctor
     from kept.store import archive
 
@@ -245,7 +244,6 @@ def _telegram(
 def _strip(settings: "Settings", telegram: bool, offline: bool) -> bool:
     """The page's strip for the whole run (D197, the user: 'why no circle for search index?'): Telegram's three
     stages and the offline steps that can run here, each with how much is left. True when this run pinned it."""
-    from kept.core import progress
 
     if progress.pinned():
         return False
@@ -337,6 +335,10 @@ def _offline(
     from kept.store import archive
 
     steps = dataflow.steps(settings)  # every module's that can run here (D101)
+    for step in steps:
+        if getattr(step, "after_sources", False):  # its circle says why it has not started (it said only that)
+            why = "" if sources_done else "waits for Telegram's part (messages, links, files), which goes first"
+            progress.track(step.phase, mode="waiting" if why else None, why=why)
     if not sources_done:
         steps = [s for s in steps if not getattr(s, "after_sources", False)]
     if not steps:

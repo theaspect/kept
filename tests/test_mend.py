@@ -377,6 +377,26 @@ class MendTest(unittest.TestCase):
                 progress.unpin()
             self.assertFalse(mend._strip(Settings(), telegram=False, offline=False))  # nothing to show
 
+    def test_a_step_after_telegrams_part_says_why_it_waits(self):  # its circle said only "not started yet"
+        from types import SimpleNamespace
+
+        from kept.core import dataflow, progress
+
+        last = SimpleNamespace(phase="translating on this PC", after_sources=True)
+        progress.pin(["reading messages", "translating on this PC"])
+        try:
+            with mock.patch.object(dataflow, "steps", return_value=[last]):
+                mend._offline(Settings(), lambda _: None, sources_done=False)
+                stage = {s["stage"]: s for s in progress.pipeline() or []}["translating on this PC"]
+                self.assertEqual((stage["state"], stage["why"][:31]), ("waiting", "waits for Telegram's part (mess"))
+                with mock.patch("kept.steps.pipeline.Runner") as runner:
+                    runner.return_value.run.return_value = SimpleNamespace(errors={}, kept={})
+                    mend._offline(Settings(), lambda _: None, sources_done=True)
+                stage = {s["stage"]: s for s in progress.pipeline() or []}["translating on this PC"]
+                self.assertEqual((stage["state"], stage["why"]), ("waiting", ""))  # its own state from now on
+        finally:
+            progress.unpin()
+
     def test_a_pass_says_the_chats_still_in_its_line(self):  # D201: each chat's card says its own part
         from kept.core import progress
         from kept.sources.telegram import background
