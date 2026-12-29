@@ -99,7 +99,8 @@ of the archive is tried on a copy first.
    at), schema 47; the point `kept.producers` (a producer: kind, name, strength, the resources it takes, version); the
    generic "what is left for this producer" (no projection at least as strong; errors a day old) and "keep this
    answer". Tests with made-up producers. Nothing visible yet.
-1b. **Satisfied or not, and why** (OSGi's Declarative Services and Conditions, Q288: "a"): a component (a step, a
+1b. **Satisfied or not, and why** (D239; built 2026-12-29: `core/components.py`; Tube, OCR, Whisper, search by meaning
+   and finding people moved onto it) (OSGi's Declarative Services and Conditions, Q288: "a"): a component (a step, a
    module's feature) requires conditions ("the 4B model is downloaded", "Telegram is logged in", "the card is free",
    "messages and files are done": the user's order); one state, satisfied or not with the reason, read by the circles,
    the Doctor, the health lines and the steps' factories in place of each module's own `stage_off` and Doctor line.

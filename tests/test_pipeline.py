@@ -317,6 +317,12 @@ class RunnerTest(unittest.TestCase):
         report = pipeline.Runner(memory).run(steps)
         self.assertEqual(report.errors, {"bad": "boom"})
         self.assertEqual(report.kept["good"], 2)
+        from kept.core import components
+
+        self.assertEqual(components.failures()["bad"]["message"], "boom")  # its component failed (D239)
+        self.assertNotIn("good", components.failures())
+        pipeline.Runner(memory).run([FakeStep("bad", "x")])  # runs to its end without an error
+        self.assertEqual(components.failures(), {})
 
     def test_resources_are_taken_in_one_order(self):
         resources = pipeline.Resources(cpu_slots=1)

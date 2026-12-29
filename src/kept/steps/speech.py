@@ -618,7 +618,45 @@ CREATE TABLE derived.media_speech (
 """
 
 
-from kept.core import registry  # noqa: E402
+from kept.core import components, registry  # noqa: E402
+
+# What it needs to run (D239), for videos and for voice messages: told once, read by its circle and the Doctor
+CANNOT = "Whisper cannot run on this PC (Settings, Transcripts; Models)"
+CONDITIONS = (
+    components.Condition(
+        "transcripts.chat", components.CHAT,
+        lambda settings, chosen: "off in this chat's settings"
+        if chosen is not None and not chosen.get("transcripts", True) else "",
+    ),
+    components.Condition(
+        "whisper.videos", components.SETTING,
+        lambda settings, chosen: "" if "whisper" in settings.transcripts.sources else "Whisper is off for videos in Settings",
+    ),
+    components.Condition(
+        "whisper.voices", components.SETTING,
+        lambda settings, chosen: "" if "whisper" in settings.transcripts.voice_sources
+        else "Whisper is off for voice messages in Settings",
+    ),
+    components.Condition(
+        "whisper.runs", components.HERE,
+        lambda settings, chosen: "" if components.quietly(log, lambda: engine_from(settings)) is not None else CANNOT,
+    ),
+    components.Condition(
+        "whisper.runs.voice", components.HERE,
+        lambda settings, chosen: ""
+        if components.quietly(log, lambda: engine_from(settings, for_voice=True)) is not None else CANNOT,
+    ),
+)  # fmt: skip
+COMPONENTS = (
+    components.Component(
+        "speech", "Transcripts of videos", conditions=("transcripts.chat", "whisper.videos", "whisper.runs"),
+        step="speech", what="videos never transcribed", unit="video",
+    ),
+    components.Component(
+        "voice", "Transcripts of voice messages", conditions=("transcripts.chat", "whisper.voices", "whisper.runs.voice"),
+        step="voice", what="voice messages never transcribed", unit="voice message",
+    ),
+)  # fmt: skip
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
 SECTION = (
@@ -777,19 +815,6 @@ def _whisper_needed(settings: "Settings") -> str:
     return "Whisper is among the transcript sources" if Path(t.whisper_model).name == WHISPER_FILE else ""
 
 
-def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's lines when Whisper is on in Settings (for videos, for voice messages) but cannot run here."""
-    t, why = settings.transcripts, "Whisper cannot run on this PC (Settings, Transcripts; Models)"
-    return [
-        (name, what, unit, why)
-        for name, what, unit, wanted in (
-            ("speech", "videos never transcribed", "video", "whisper" in t.sources),
-            ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources),
-        )
-        if wanted and name not in running
-    ]
-
-
 WHISPER_FILE = "ggml-large-v3-turbo-q5_0.bin"
 DOWNLOADS = (
     models_catalog.Model(
@@ -821,14 +846,6 @@ def _chat_off(settings: "Settings", on: bool) -> "Settings":
     return settings.with_section("links", dataclasses.replace(settings.links, transcripts=False))
 
 
-def _stage_off(settings: "Settings", chosen: dict | None) -> str:
-    """Why its circle is crossed out (D212): off in the chat's own settings, or Whisper not among the sources."""
-    if chosen is not None and not chosen.get("transcripts", True):
-        return "off in this chat's settings"
-    t = settings.transcripts
-    return "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else ""
-
-
 CHAT_SETTINGS = {
     "transcripts": dict(
         label="Transcripts",
@@ -847,7 +864,11 @@ registry.register(
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
         contributes={
             "kept.card-parts": ("card-parts.js",),
-            "kept.stages": (registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),
+            "kept.stages": (
+                registry.Stage(
+                    "transcribing", "🎙", "Transcripts", 60, needs_files=True, off=components.off("speech", "voice")
+                ),
+            ),
             "kept.levels": (
                 {  # Light: the transcripts others give (X's captions, Telegram's own); the others add Whisper (D215)
                     "light": {
@@ -903,10 +924,11 @@ registry.register(
             "kept.engines": ENGINES,
             "kept.jobs": _jobs(),
             "kept.models": DOWNLOADS,
-            "kept.doctor": (_cannot_run,),
+            "kept.components": COMPONENTS,
             "kept.steps": (_steps,),
         },
         services={
+            components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
             "documents": registry.Service(documents),
             "transcripts-of": registry.Service(texts_of),
             "texts-of-message": registry.Service(texts_of_message),

@@ -351,7 +351,13 @@ class MendTest(unittest.TestCase):
             SimpleNamespace(phase="making the search index"),
             SimpleNamespace(phase="downloading linked videos"),
         ]  # its own circle (D202)
-        with mock.patch.object(dataflow, "steps", return_value=steps):
+        from kept.core import components
+
+        # whether Whisper and llama.cpp can run on this PC (D239's `here` conditions) is the machine's, not the test's
+        with (
+            mock.patch.object(dataflow, "steps", return_value=steps),
+            mock.patch.object(components, "quietly", return_value=object()),
+        ):
             self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
             try:
                 self.assertFalse(mend._strip(Settings(), telegram=True, offline=True))  # pinned already: not again

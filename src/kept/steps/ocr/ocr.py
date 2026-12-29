@@ -777,7 +777,27 @@ CREATE TABLE derived.media_description (  -- the rebuildable file may have it al
 """
 
 
-from kept.core import registry  # noqa: E402
+from kept.core import components, registry  # noqa: E402
+
+# What it needs to run (D239): told once, read by its circle and the Doctor
+CONDITIONS = (
+    components.Condition(
+        "ocr.chat", components.CHAT,
+        lambda settings, chosen: "off in this chat's settings" if chosen is not None and not chosen.get("ocr", True) else "",
+    ),
+    components.Condition(
+        "ocr.enabled", components.SETTING, lambda settings, chosen: "" if settings.ocr.engines else "off in Settings"
+    ),
+    components.Condition(
+        "ocr.engine", components.HERE,
+        lambda settings, chosen: "" if components.quietly(log, lambda: engine_from(settings)) is not None
+        else "no OCR engine can run on this PC (Settings, Text in pictures)",
+    ),
+)  # fmt: skip
+COMPONENT = components.Component(
+    "ocr", "Text in pictures", conditions=tuple(c.id for c in CONDITIONS), step=OcrStep.name, what=OcrStep.doctor,
+    unit="picture",
+)  # fmt: skip
 
 
 def read_command(argv: list[str]) -> int:
@@ -966,25 +986,11 @@ def _downloads() -> "tuple[Model, ...]":
     )
 
 
-def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's line when OCR is on in Settings but no engine of the list can run here."""
-    if not settings.ocr.engines or OcrStep.name in running:
-        return []
-    return [(OcrStep.name, OcrStep.doctor, "picture", "no OCR engine can run on this PC (Settings, Text in pictures)")]
-
-
 def _chat_off(settings: "Settings", on: bool) -> "Settings":
     """A chat with text in pictures off: no engine reads its pictures (D080, D211)."""
     import dataclasses
 
     return settings if on else settings.with_section("ocr", dataclasses.replace(settings.ocr, engines=()))
-
-
-def _stage_off(settings: "Settings", chosen: dict | None) -> str:
-    """Why its circle is crossed out (D212): off in the chat's own settings, or no engine chosen."""
-    if chosen is not None and not chosen.get("ocr", True):
-        return "off in this chat's settings"
-    return "off in Settings" if not settings.ocr.engines else ""
 
 
 CHAT_SETTINGS = {
@@ -1007,7 +1013,13 @@ registry.register(
             "kept.card-parts": ("card-parts.js",),
             "kept.stages": (  # short, so the name never wraps under the circle
                 registry.Stage(
-                    "reading text in pictures", "🔤", "OCR", 50, "text in pictures", needs_files=True, off=_stage_off
+                    "reading text in pictures",
+                    "🔤",
+                    "OCR",
+                    50,
+                    "text in pictures",
+                    needs_files=True,
+                    off=components.off("ocr"),
                 ),
             ),
             "kept.levels": (
@@ -1039,10 +1051,11 @@ registry.register(
             "kept.engines": ENGINES,
             "kept.jobs": _jobs(),
             "kept.models": _downloads(),
-            "kept.doctor": (_cannot_run,),
+            "kept.components": (COMPONENT,),
             "kept.steps": (_steps,),
         },
         services={
+            components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
             "documents": registry.Service(documents),
             "texts-of-message": registry.Service(texts_of_message),
             "texts-by-file": registry.Service(texts_by_file),

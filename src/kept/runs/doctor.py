@@ -33,10 +33,6 @@ HERE, WORK, SYNC, LINKS, NONE = "here", "work", "sync", "links", "none"  # what 
 OFFLINE = (HERE, WORK)
 
 
-# its point (D218): each module's (settings, running step names) -> [(key, what, unit, why)]: its steps on in Settings that cannot run here (item 18)
-DOCTOR = registry.declare(registry.Point("kept.doctor", object))
-
-
 @dataclass
 class Finding:
     key: str
@@ -157,17 +153,16 @@ def offline(db: sqlite3.Connection, settings: "Settings") -> list[Finding]:
         keys = [w.key.split("|")[1] if "|" in w.key else w.key for w in work]  # vectors: "kind|ref|chunk"
         found.append(Finding(key, what, unit, WORK, _by_chat(keys, files), len(work)))
 
-    from kept.core import registry
-
     running = set()
     for step in dataflow.steps(settings):  # the modules' own steps that say what they count (D138)
         if getattr(step, "doctor", ""):
             running.add(step.name)
             step_finding(step.name, step.doctor, step.unit.rstrip("s"), step, True, "")
-    # On in Settings, yet no step came: each module says which of its own cannot run here, and why (item 18, D156)
-    for cannot_run in registry.contributions(DOCTOR):
-        for name, what, unit, cannot in cannot_run(settings, running):
-            step_finding(name, what, unit, None, True, cannot)
+    # On in Settings, yet no step came: each module's component that cannot run here or failed, and why (D239)
+    from kept.core import components
+
+    for name, what, unit, cannot in components.doctor(settings, running):
+        step_finding(name, what, unit, None, True, cannot)
     return found
 
 
@@ -231,7 +226,6 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
 
 def links(db: sqlite3.Connection, settings: "Settings", left_out: set[int]) -> Finding:
     """Messages with a link their source was never asked about (Telegram's links.never_asked says which)."""
-    from kept.core import registry
 
     chats = registry.service("links-never-asked")(db, settings, left_out)
     return Finding(

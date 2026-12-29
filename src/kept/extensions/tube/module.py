@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from kept.core import registry
+from kept.core import components, registry
 from kept.core.limits import Limit
 from kept.extensions.tube import tube
 from kept.steps.models import File, Model
@@ -128,29 +128,33 @@ def through(settings: "Settings") -> str | None:
     return settings.youtube.proxy or tube.proxy_of(settings.proxy)
 
 
-def stage_off(settings: "Settings", chosen: dict | None = None) -> str:
-    """Its circle on the run's strip, crossed out with why while it cannot run (the user, 2026-12-23: "don't see
-    youtube": a stage that is off was left out, so the feature did not seem to exist; D212)."""
-    rules = settings.youtube
-    if not rules.enabled:
-        return "off: Settings, Tube videos turns it on"
-    if tools() is None:
-        return "its downloads are missing (Settings, Data and models)"
-    if chosen is not None and chosen.get("youtube") == "off":
-        return "off in this chat's settings"
-    return _cookies_problem(rules)
-
-
-def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's line when Tube videos is on but cannot run here."""
-    if not settings.youtube.enabled or tube.VideoStep.name in running:
-        return []
-    why = (
-        "its downloads are missing (Settings, Data and models)"
-        if tools() is None
-        else _cookies_problem(settings.youtube)
-    )
-    return [(tube.VideoStep.name, tube.VideoStep.doctor, "video", why)] if why else []
+# What it needs to run (D239): told once, read by its circle and the Doctor
+CONDITIONS = (
+    components.Condition(
+        "tube.enabled", components.SETTING,
+        lambda settings, chosen: "" if settings.youtube.enabled else "off: Settings, Tube videos turns it on",
+    ),
+    components.Condition(
+        "tube.downloads", components.HERE,
+        lambda settings, chosen: "" if tools() is not None else "its downloads are missing (Settings, Data and models)",
+    ),
+    components.Condition(
+        "tube.chat", components.CHAT,
+        lambda settings, chosen: "off in this chat's settings" if chosen and chosen.get("youtube") == "off" else "",
+    ),
+    components.Condition("tube.cookies", components.HERE, lambda settings, chosen: _cookies_problem(settings.youtube)),
+)  # fmt: skip
+COMPONENT = components.Component(
+    "tube",
+    "Tube videos",
+    conditions=tuple(c.id for c in CONDITIONS),
+    step=tube.VideoStep.name,
+    what=tube.VideoStep.doctor,
+    unit="video",
+)
+# its circle on the run's strip, crossed out with why while it cannot run (the user, 2026-12-23: "don't see youtube":
+# a stage that is off was left out, so the feature did not seem to exist; D212)
+stage_off = components.off("tube")
 
 
 def health(current: "Settings") -> list[dict[str, Any]]:
@@ -271,9 +275,12 @@ MANIFEST = registry.register(
             "kept.steps": (_steps,),
             "kept.limits": ({"net:tube": Limit(1, EVERY)},),
             "kept.models": (TOOLS,),
-            "kept.doctor": (_cannot_run,),
+            "kept.components": (COMPONENT,),
         },
         # one video at a time, 30 s between two starts
-        services={"card-parts": registry.Service({tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part})},
+        services={
+            "card-parts": registry.Service({tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part}),
+            components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
+        },
     )
 )

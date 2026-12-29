@@ -194,7 +194,8 @@ The options weighed:
    (guide.py); `kept.chats` (store/items.py), `kept.chat-settings` (store/chat_settings.py), `kept.text-words`
    (viewer.py); `kept.pages`, `kept.routes` (viewer.py), `kept.commands` (cli/tree.py); `kept.settings` (core/settings.py, one
    `SettingsSection` a module), `kept.health` (core/catalog.py); `kept.dataflow`, `kept.steps` (core/dataflow.py, with the runner's
-   helpers), `kept.engines`, `kept.limits`, `kept.models`, `kept.jobs`, `kept.doctor`, `kept.tables`, `kept.caches`.
+   helpers), `kept.engines`, `kept.limits`, `kept.models`, `kept.jobs`, `kept.components` (core/components.py, D239: what a kind of work needs to run, read by
+   the circles and the Doctor, in place of the former `kept.doctor`), `kept.tables`, `kept.caches`.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

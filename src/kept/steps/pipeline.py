@@ -655,6 +655,9 @@ class Runner:
         except Exception as e:  # one step failing must not stop the others: logged in full, reported
             log.exception("%s stopped", step.name)
             self.report.errors[step.name] = str(e)
+            _failed(step.name, str(e))  # its component shows failed until it runs cleanly (D239)
+        else:
+            _failed(step.name, None)
         finally:
             self._close(step)  # a step's own server (a vision model) stops with it
             if lease is not None:
@@ -674,3 +677,17 @@ class Runner:
             self.report.kept[step.name] = state.kept
             self.report.failed[step.name] = state.failed
             db.close()
+
+
+def _failed(step: str, message: str | None) -> None:
+    """A step's failure kept for its component (D239), or cleared; a record that cannot be written is logged and
+    never stops the run."""
+    from kept.core import components
+
+    try:
+        if message is None:
+            components.clear_failure(step)
+        else:
+            components.record_failure(step, message)
+    except (OSError, TimeoutError) as e:
+        log.warning("%s: its failure could not be recorded (%s)", step, e)

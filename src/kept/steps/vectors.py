@@ -1011,7 +1011,24 @@ def _settings_now() -> "Settings":
     return settings.load()
 
 
-from kept.core import registry  # noqa: E402
+from kept.core import components, registry  # noqa: E402
+
+# What it needs to run (D239): told once, read by its circle and the Doctor
+CONDITIONS = (
+    components.Condition(
+        "embeddings.enabled", components.SETTING,
+        lambda settings, chosen: "" if settings.search.meaning else "off in Settings",
+    ),
+    components.Condition(
+        "embeddings.runs", components.HERE,
+        lambda settings, chosen: "" if components.quietly(log, lambda: engine_from(settings)) is not None
+        else "llama.cpp or its model is missing (Models)",
+    ),
+)  # fmt: skip
+COMPONENT = components.Component(
+    "embeddings", "Search by meaning", conditions=tuple(c.id for c in CONDITIONS), step=EmbeddingStep.name,
+    what=EmbeddingStep.doctor, unit="passage",
+)  # fmt: skip
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
 SECTION = (
@@ -1062,13 +1079,6 @@ DECLARES = {
 }
 
 
-def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's line when search by meaning is on in Settings but cannot run here."""
-    if not settings.search.meaning or EmbeddingStep.name in running:
-        return []
-    return [(EmbeddingStep.name, EmbeddingStep.doctor, "passage", "llama.cpp or its model is missing (Models)")]
-
-
 def _embedding_needed(size: str) -> Callable[["Settings"], str]:
     def needed(settings: "Settings") -> str:
         return "search by meaning is on" if settings.search.meaning and settings.search.embedding_model == size else ""
@@ -1115,7 +1125,7 @@ registry.register(
                     "🧭",
                     "Search index",
                     70,
-                    off=lambda settings, chosen: "off in Settings" if not settings.search.meaning else "",
+                    off=components.off("embeddings"),
                 ),
             ),
             "kept.levels": (
@@ -1149,7 +1159,7 @@ registry.register(
             "kept.tables": (registry.Tables(names=("vector_docs", "vector_index"), schema=SCHEMA),),
             "kept.steps": (_steps,),
             "kept.models": DOWNLOADS,
-            "kept.doctor": (_cannot_run,),
+            "kept.components": (COMPONENT,),
             "kept.caches": (
                 {
                     "search-queries": registry.Cache(
@@ -1163,6 +1173,7 @@ registry.register(
             ),
         },
         services={
+            components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
             "search": registry.Service(
                 lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
                     db, query, where_sql, args, limit, exhaustive

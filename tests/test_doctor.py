@@ -106,10 +106,11 @@ class DoctorTest(unittest.TestCase):
     def test_each_module_says_what_cannot_run_and_the_doctor_names_no_step(self):  # lean core item 18 (D156)
         import re
 
-        from kept.core import registry
+        from kept.core import components, registry
 
-        hooks = {m.name for m, _ in registry.contributors(doctor.DOCTOR)}
-        self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people", "tube"})
+        made = [(m.name, c.name) for m, c in registry.contributors(components.COMPONENTS)]
+        self.assertEqual(sorted(c for _, c in made), ["embeddings", "ocr", "people", "speech", "tube", "voice"])
+        self.assertEqual({m for m, _ in made}, {"ocr", "whisper", "embeddings", "people", "tube"})  # D239
         source = Path(doctor.__file__).read_text(encoding="utf-8")
         for name in ("ocr", "speech", "voice", "embeddings", "faces", "whisper"):
             self.assertIsNone(re.search(rf'"{name}"', source), name)

@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D239 — Components and conditions: satisfied, unsatisfied or failed, and why (2026-12-29)
+
+Q288 ("a"), after OSGi's Declarative Services and Conditions as iPOPO builds them (plugpoints' 30-OSGI). Five modules
+said "cannot run, because" by hand, two or three times each (a circle's `off`, the Doctor's `_cannot_run`, the step
+factory); now `core/components.py` says it once:
+- **A condition** is a service `condition` with the property `osgi.condition.id`: its value checks it, `(settings,
+  the chat's own settings or None) -> why it does not hold, or ""`. Its **kind** says whose it is: `setting` (the user
+  turned it off: no fault), `here` (this PC cannot: the models are missing, a file is not there), `chat` (off in this
+  chat's settings). The condition `true` always holds.
+- **A component** (contributed to `kept.components`) is one kind of work, as a circle is (Q285): its conditions,
+  the services it requires, the services it provides while satisfied, its step, its Doctor line.
+- **Its state:** `satisfied`; `unsatisfied`, with each unmet requirement as plain data (a condition and why; a
+  service, and **the chase**: who would provide it and in which state, so "nobody provides it" is told from "its
+  provider waits for something else"); `failed` (iPOPO's ERRONEOUS): its step stopped with an error, kept in
+  `rebuildable/failures.json` with when, until the step runs again without one.
+- **Read by** the circles (`components.off(name)` as a Stage's `off`: the first unmet reason, or the failure) and the
+  Doctor (a component on in Settings whose `here` condition fails, or that failed, and whose step is not running), in
+  place of each module's own; the health lines keep their details for now.
+Built: Tube, text in pictures, Whisper (videos and voice messages as two components), search by meaning and finding
+people; the point `kept.doctor` is gone. A `here` condition asks the module's engine whether it can run with
+`components.quietly`, so the engine's own "cannot run" warning is not logged for every circle drawn. A circle now also
+says when its engine cannot run here (before, only that it was off).
+*Why:* one place per reason, the same words on the circle and in the Doctor; a stopped step's error was seen only in
+its run's log. Rejected: decorators with injection, iPOPO's form (the manifest's data reads in one place, and a static
+build needs no rebinding); a failure kept in the archive (it is the state of this PC's runs, rebuildable).
+
 ## D238 — kept's modules on plugpoints' OSGi model: Services, the dataflow as capabilities (2026-12-29)
 
 Q286-Q287, plugpoints' D008. Every module's services are `registry.Service(...)` (61 of them, in 7 modules); code

@@ -122,12 +122,17 @@ class ProgressTest(unittest.TestCase):
 
     def test_the_runs_program_shows_each_stage_like_a_washing_machine(self):
         import tempfile
+        from unittest import mock
 
-        from kept.core import config, progress
+        from kept.core import components, config, progress
         from kept.core.settings import Settings
         from kept.sources.telegram.sync import _program
         from kept.store.chat_settings import defaults
 
+        # whether Whisper and llama.cpp can run on this PC (D239's `here` conditions) is the machine's, not the test's
+        engines_here = mock.patch.object(components, "quietly", return_value=object())
+        engines_here.start()
+        self.addCleanup(engines_here.stop)
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
         self.assertEqual(
             steps,

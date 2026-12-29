@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from kept.core import registry
+from kept.core import components, registry
 from kept.extensions.people import people
 from kept.steps.models import File, Model
 
@@ -80,18 +80,25 @@ FACES = Model(
 )
 
 
-def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's line when finding people is on but cannot run here (its models missing)."""
-    if not settings.faces.enabled or people.FacesStep.name in running:
-        return []
-    return [
-        (
-            people.FacesStep.name,
-            people.FacesStep.doctor,
-            "picture",
-            "the Faces models are missing (Settings, Data and models)",
-        )
-    ]
+def _models_here(settings: "Settings", chosen: dict | None) -> str:
+    from kept.extensions.people import faces
+
+    try:
+        make_engine(settings)
+    except faces.Unavailable:
+        return "the Faces models are missing (Settings, Data and models)"
+    return ""
+
+
+# What it needs to run (D239): told once, read by the Doctor
+CONDITIONS = (
+    components.Condition(
+        "faces.enabled",
+        components.SETTING,
+        lambda settings, chosen: "" if settings.faces.enabled else "off in Settings",
+    ),
+    components.Condition("faces.models", components.HERE, _models_here),
+)
 
 
 def make_engine(settings: "Settings") -> "Engine":
@@ -392,7 +399,17 @@ registry.register(
             ),
             "kept.steps": (_steps,),
             "kept.models": (FACES,),
-            "kept.doctor": (_cannot_run,),
+            "kept.components": (
+                components.Component(
+                    "people",
+                    "Finding people",
+                    conditions=tuple(c.id for c in CONDITIONS),
+                    step=people.FacesStep.name,
+                    what=people.FacesStep.doctor,
+                    unit="picture",
+                ),
+            ),
         },
+        services={components.SERVICE: tuple(components.condition(c) for c in CONDITIONS)},
     )
 )
