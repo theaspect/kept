@@ -145,7 +145,11 @@ class UpgradeTest(unittest.TestCase):
         finally:
             db.close()
 
-    def test_only_the_last_copies_are_kept(self):
+    def test_only_the_last_copies_are_kept(self):  # "храним не более двух последних версий" (Q273)
+        self.assertEqual(archive.BACKUPS_KEPT, 2)
+        archive.backup_dir().mkdir(parents=True, exist_ok=True)
+        gone = archive.backup_dir() / "archive-schema1-20000101-000000-000000.sqlite-shm"  # a removed copy's, left
+        gone.write_bytes(b"")
         for _ in range(archive.BACKUPS_KEPT + 2):
             db = archive.connect()
             try:
@@ -154,6 +158,7 @@ class UpgradeTest(unittest.TestCase):
                 db.close()
             path.touch()
         self.assertEqual(len(list(archive.backup_dir().glob("archive-schema*.sqlite"))), archive.BACKUPS_KEPT)
+        self.assertFalse(gone.exists())
 
 
 if __name__ == "__main__":

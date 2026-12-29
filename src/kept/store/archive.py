@@ -25,7 +25,7 @@ from kept.core import config, dataflow, registry, units
 from kept.store import changes, originals, places
 
 log = logging.getLogger("kept.archive")
-BACKUPS_KEPT = 3
+BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
 SCHEMA_VERSION = 45  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
@@ -553,6 +553,9 @@ def backup(db: sqlite3.Connection, reason: str) -> Path:
         copy.close()
     for old in sorted(folder.glob("archive-schema*.sqlite"), key=lambda p: p.stat().st_mtime)[:-BACKUPS_KEPT]:
         old.unlink(missing_ok=True)
+    for side in [*folder.glob("archive-schema*.sqlite-shm"), *folder.glob("archive-schema*.sqlite-wal")]:
+        if not side.with_name(side.name.rsplit("-", 1)[0]).exists():  # a removed copy's: left behind before (Q273)
+            side.unlink(missing_ok=True)
     log.info("archive backed up before %s: %s (%s)", reason, target.name, units.size(target.stat().st_size))
     return target
 

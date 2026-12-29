@@ -38,6 +38,7 @@ PYTHON_PTH = "python314._pth"
 SIGNER = "Python Software Foundation"
 
 DIST = ROOT / "dist"
+ZIPS_KEPT = 2  # dist/ keeps the last two builds' zips; a release is on GitHub
 APP = DIST / "kept"
 # the packages app\\kept.zip carries, from where the tree has them: kept, and its platform beside it (D218: its own
 # repo's, a git subtree at lib/plugpoints)
@@ -330,6 +331,8 @@ def make_zip() -> Path:
             info.create_system, info.external_attr = 0, 0  # made on Windows, no attributes
             z.writestr(info, item.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
     say(f"Zip: {target} ({target.stat().st_size / 1e6:.0f} MB)")
+    for old in sorted(DIST.glob("kept-*-win64.zip"), key=lambda p: p.stat().st_mtime)[:-ZIPS_KEPT]:
+        old.unlink(missing_ok=True)  # the last two builds (Q273: "храним не более двух последних версий")
     return target
 
 

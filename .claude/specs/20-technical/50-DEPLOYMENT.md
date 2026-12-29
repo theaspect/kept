@@ -95,7 +95,7 @@ rebuildable\     kept makes these again on its own: safe to delete
   viewer-cache.sqlite, live\, temp\
   telegram-files\          TDLib's own download cache
   logs\
-  before-upgrade\          the archive copied before each migration (the last three)
+  before-upgrade\          the archive copied before each migration (the last two, Q273)
 downloadable\    fetched again when needed
   models\                  Whisper, the embedding and vision models (by SHA-256, from depbook)
 test\            the same layout for Telegram's test servers (--test)
