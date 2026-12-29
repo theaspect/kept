@@ -40,6 +40,9 @@ projection of its kind at least as strong. The store is in archive.sqlite (backe
 graphics card). Built step by step: the store and translation first, then text in pictures, speech, vectors, link
 captures last ([30-DATA-MODEL](../20-technical/30-DATA-MODEL.md), the draft's documents and annotations named as
 projections). No change to plugpoints: it holds points and plug-ins only; resources and projections are kept's.
+Built, step 1 (2026-12-29): `store/projections.py` with the tables `texts` and `projections` (schema 47); a producer
+is a `Producer(kind, name, strength, version, takes)` published as a plugpoints `Service` ranked by its strength
+under `projection-producer`, so `producers(kind)` gives them strongest first; `left()` and `keep()` follow the rule.
 *Why:* each enrichment kept its own table, key and rule for when to make it again (media_text, media_speech,
 vector_docs, link_captures), and a text inside a preview or an article had no identity to attach a translation to.
 Rejected: translation keyed by message (an article translated again in every message that links it); moving every

@@ -88,12 +88,13 @@ Only Grok's pass: an X post's id and the language, to FxEmbed, as today. The qui
 Each phase ends tested (the whole suite), linted, committed, installed, and checked on the installed kept; an upgrade
 of the archive is tried on a copy first.
 
-0. **plugpoints after OSGi** (its D008, kept's Q286-Q287): ranked services with properties and LDAP filters,
+0. **plugpoints after OSGi** (its D008 and D009, kept's Q286-Q287, D238; built 2026-12-29): ranked services with properties and LDAP filters,
    requirements and capabilities, versions; the bare service form deprecated. Then kept's dataflow (`accepts`,
    `produces`, `publishes`, `consumes`) as requirements and capabilities, its `text:` families as filters, "a service
    nobody publishes" caught by a test; kept's services moved to `Service` module by module, and the bare form removed
    from plugpoints once none is left.
-1. **Projections' store** (D236): tables `texts` (a text resource: its hash, its words, its language when known) and
+1. **Projections' store** (D236; built 2026-12-29: `store/projections.py`, schema 47, producers published as ranked
+   services `projection-producer`): tables `texts` (a text resource: its hash, its words, its language when known) and
    `projections` (resource kind and key, kind, language, producer, strength, version, status, detail, value, made
    at), schema 47; the point `kept.producers` (a producer: kind, name, strength, the resources it takes, version); the
    generic "what is left for this producer" (no projection at least as strong; errors a day old) and "keep this

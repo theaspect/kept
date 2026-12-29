@@ -33,6 +33,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0044_queue_numbers",
     "archive_0045_picture_originals",
     "archive_0046_files_by_content",
+    "archive_0047_projections",
 ]
 
 

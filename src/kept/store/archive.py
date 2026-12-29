@@ -22,12 +22,12 @@ from datetime import datetime
 from pathlib import Path
 
 from kept.core import config, dataflow, registry, units
-from kept.store import changes, originals, places
+from kept.store import changes, originals, places, projections
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 46  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 47  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -450,6 +450,8 @@ CREATE VIEW chat_settings AS
 {places.TRIGGER}
 
 {originals.TABLE}
+
+{projections.SCHEMA}
 
 {changes.MAIN}"""
 )
