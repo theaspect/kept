@@ -2,12 +2,29 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D235 — A card says where else its post is kept: "also in" (2026-12-29)
+
+Q274: "a" (everywhere). Copies within a chat are joined (D028); across chats a card's head now says "⇄ also in
+<chat> #N" (three named, the rest counted), linking each, when another chat holds:
+- another forward of the same post, or, on the post itself, a forward of it (the facts' new `origin_post`, indexed
+  with `origin_chat` in derived.sqlite);
+- the same picture or file (its stored bytes: schema 46's index on message_files.sha256) under the same own text:
+  a deleted draft's published copy (D233), a re-upload.
+Not a sticker, nor a file inside a link preview or an article (anyone's), nor the original itself when the card is a
+forward of it (it has "original in"). A page's cards are looked up together, a few statements a page: the timeline
+and the search draw theirs a chat or a hit at a time, so the page computes them once.
+*Why:* the post is the thing; which chats hold it is what the user asked to see ("связать их между собой"). Rejected:
+pairs of chats named in their settings (Q274 b), imported messages only (c); the same text alone (a short phrase is
+anyone's).
+
 ## D234 — Copies kept: the last two (2026-12-29)
 
 The user, on 18 GB of old copies (Q273): "давай пропишем что храним не более двух последних версий". The archive's
 copies before upgrades (rebuildable/before-upgrade) are the last two, no longer three, and a removed copy's `-shm`
 and `-wal` go with it (six were left behind); the build keeps the last two zips in dist/ (115 had piled up, 7.2 GB;
 a release is on GitHub).
+Work folders a stopped run left in rebuildable/temp (6.2 GB in two weeks; a step removes its own only when it ends)
+go at `kept serve`'s start once untouched for a day (Q275: "да все три").
 *Why:* the newest copy undoes the last upgrade, the one before it the upgrade before that; older ones were never used.
 Rejected: keeping three (the user's number is two).
 

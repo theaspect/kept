@@ -40,6 +40,7 @@ def of(message: dict[str, Any]) -> dict[str, Any]:
         "forward_key": origin.key if origin else "",
         "forward_time": origin.time if origin else 0,
         "origin_chat": origin.chat or None if origin and origin.kind == "chat" else None,
+        "origin_post": origin.original[1] if origin and origin.original else None,  # D235
         "origin_user": origin.user or None if origin and origin.kind == "user" else None,
         "origin_name": origin.name or None if origin and origin.kind == "hidden" else None,
         "hashtags": "," + ",".join(item.hashtags) + "," if item.hashtags else "",
@@ -64,6 +65,7 @@ COLUMNS = (
     "forward_key",
     "forward_time",
     "origin_chat",
+    "origin_post",
     "origin_user",
     "origin_name",
     "hashtags",

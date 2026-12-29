@@ -27,7 +27,7 @@ from kept.store import changes, originals, places
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 45  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 46  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -407,6 +407,9 @@ CREATE INDEX message_files_pending ON message_files (status, chat_id);
 
 CREATE INDEX message_files_by_unique_id ON message_files (unique_id, status);
 
+-- the same picture elsewhere (D235)
+CREATE INDEX message_files_by_content ON message_files (sha256, status);
+
 CREATE INDEX overlay_media_placement_sha ON overlay_media_placement (sha256, id);
 
 CREATE INDEX overlay_people_by_person ON overlay_people (person, id);
@@ -493,6 +496,7 @@ CREATE TABLE derived.message_facts (
         forward_key     TEXT NOT NULL,      -- items.Forward.key: the same for every forward from that chat or person
         forward_time    INTEGER NOT NULL,   -- when the original was first posted (0 unknown)
         origin_chat     INTEGER,            -- forwarded from: a chat (channel post or group)...
+        origin_post     INTEGER,            -- ... and its post there, when the source names it (D235)
         origin_user     INTEGER,            -- ... a person
         origin_name     TEXT,               -- ... a person who hides their account
         hashtags        TEXT NOT NULL,      -- ',cats,later,': marked by its source in its own text
@@ -663,18 +667,24 @@ def _ensure_facts_columns(db: sqlite3.Connection) -> None:
 
 
 FACTS_INDEX = "message_facts_small"
+FACTS_INDEXES = {
+    # the tag filters read it, not the wide rows (own text, keys); 651 -> 300 ms for the 18 filters of a chat of
+    # 43,570 messages (D113)
+    FACTS_INDEX: "(chat_id, kind, has_preview, forwarded, sites, message_id)",
+    # the other forwards of one post, for a card's "also in" (D235)
+    "message_facts_by_original": "(origin_chat, origin_post)",
+}
 
 
 def _ensure_facts_index(db: sqlite3.Connection) -> None:
-    """The facts' narrow index: the tag filters read it, not the wide rows (own text, keys); 651 -> 300 ms for the
-    18 filters of a chat of 43,570 messages (D113). In derived.sqlite: made when missing, at once."""
-    if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = ?", (FACTS_INDEX,)).fetchone():
-        return
-    db.execute(
-        f"CREATE INDEX IF NOT EXISTS derived.{FACTS_INDEX} ON message_facts (chat_id, kind, has_preview, "
-        f"forwarded, sites, message_id)"
-    )
-    db.commit()
+    """The facts' indexes, in derived.sqlite: made when missing, at once."""
+    made = False
+    for name, columns in FACTS_INDEXES.items():
+        if not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = ?", (name,)).fetchone():
+            db.execute(f"CREATE INDEX IF NOT EXISTS derived.{name} ON message_facts {columns}")
+            made = True
+    if made:
+        db.commit()
 
 
 # what a message's words in the index are (derived.sqlite's user_version): 1, with a reply's quote; 2, with a rich

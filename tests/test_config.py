@@ -21,6 +21,23 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(config.model_path("x.gguf"), Path("D:/k/downloadable/models/x.gguf"))
             self.assertEqual(config.model_path("C:/models/y.gguf"), Path("C:/models/y.gguf"))
 
+    def test_what_stopped_runs_left_in_temp_goes_after_a_day(self):  # 6.2 GB in two weeks (Q275)
+        import os
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "OUTPUT_DIR", Path(tmp)):
+            temp = config.temp_dir()
+            old, fresh = temp / ".ocr-old", temp / ".speech-now"
+            (old / "frames").mkdir(parents=True)
+            (old / "frames" / "1.png").write_bytes(b"made-up")
+            fresh.mkdir()
+            (temp / ".part-old").write_bytes(b"made-up")
+            two_days_ago = time.time() - 2 * 86400
+            for path in (old, temp / ".part-old"):
+                os.utime(path, (two_days_ago, two_days_ago))
+            self.assertEqual(config.clean_temp(), 2)
+            self.assertEqual([p.name for p in temp.iterdir()], [".speech-now"])  # one in use is never that old
+
     def test_the_readme_says_what_to_back_up_once(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "OUTPUT_DIR", Path(tmp) / "data"):
             config.write_readme()

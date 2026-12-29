@@ -175,6 +175,33 @@ def temp_dir() -> Path:
     return folder
 
 
+TEMP_LEFT_SECONDS = 24 * 3600  # a step's work folder lives minutes, a video's download three hours at most
+
+
+def clean_temp(older_than: float = TEMP_LEFT_SECONDS) -> int:
+    """The work folders and files a run left in temp/ when it was stopped before it could remove them (6.2 GB in two
+    weeks, Q275): those untouched for a day. Returns how many were removed; one in use is never that old."""
+    import shutil
+    import time
+
+    folder = rebuild_dir() / "temp"
+    if not folder.is_dir():
+        return 0
+    cutoff, removed = time.time() - older_than, 0
+    for entry in folder.iterdir():
+        try:
+            if entry.stat().st_mtime > cutoff:
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+            removed += 1
+        except OSError:  # held open by a run after all: next time
+            continue
+    return removed
+
+
 def model_path(value: str) -> Path:
     """A model setting as a file: an absolute path as it is, else a file in models_dir()."""
     path = Path(value)

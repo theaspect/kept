@@ -42,6 +42,10 @@ const HEAD = {
   story_gone: () => html`<span class="dead-post" title="the story shared here expired or was deleted: Telegram no longer has it, and it is not asked about again">🚫 story gone</span>`,
   versions: (h, c) => html`<a class="badge" href="/message/${c.item}">${h.n} versions</a>`,
   original: h => html`<a class="reply-to" href="/chat/${h.container}?before=${h.id + 1}#m${h.id}" title="the original post is archived in ${h.where} too">↪ original in ${h.where}</a>`,
+  // the same post in other chats (D235): another forward of it, or the same picture under the same words
+  also: h => html`<span class="also-in" title="the same post is kept in other chats too">⇄ also in ${h.where.map((w, i) => html`${
+    i ? ', ' : ''}<a href="/chat/${w.container}?before=${w.id + 1}#m${w.id}" title="open it in ${w.where}">${w.where} #${number(w.id)}</a>`)}${
+    h.more ? ` and ${h.more} more` : ''}</span>`,
   reply_to: h => html`<a class="reply-to" href="#m${h.id}" title="a reply to #${number(h.id)}, joined with it">↩ reply to #${number(h.id)}</a>`,
   reply_elsewhere: h => html`<span class="reply-to" title="a reply to a message of another chat">↩ reply to ${h.where}</span>`,
   copy_of: h => html`<a class="copy-of" href="#m${h.id}" title="why it was joined: ${h.why || 'a copy'}">copy of #${number(h.id)}${h.why ? `: ${h.why}` : ''}</a>`,

@@ -49,6 +49,7 @@ from kept.store import (
     status,
     tags,
 )
+from kept.store import elsewhere as other_chats  # not `elsewhere`: a page's originals are
 from kept.store.reader import Reader
 from kept.store.status import archived_chats, errors_data, live_word, status_line, synced  # noqa: F401
 from kept.viewer import settings_page
@@ -952,6 +953,7 @@ def message_part(
     picture_texts: dict[str, tuple] | None = None,
     speech_texts: list[tuple[str, str]] | None = None,
     tag_keys: list[str] | None = None,
+    also: list[tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
     """One message, as the list draws it: {"t": "message", "attrs": the card element's (class, id, its day, its
     block's place, a download's tip), "card": its view model}. With `history` (all its versions), the body becomes version tabs, the newest selected.
@@ -1076,6 +1078,17 @@ def message_part(
                 "container": a.box(original[0]),
                 "id": original[1],
                 "where": a.chat_title(original[0]) or str(original[0]),
+            }
+        )
+    if also:  # the same post in other chats (D235): a published copy, another forward of it
+        head.append(
+            {
+                "t": "also",
+                "where": [
+                    {"container": a.box(c), "id": m, "where": a.chat_title(c) or str(c)}
+                    for c, m in also[: other_chats.SHOWN]
+                ],
+                "more": max(0, len(also) - other_chats.SHOWN),
             }
         )
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers
@@ -1288,6 +1301,7 @@ def cards(
     replies: dict[int, int] | None = None,
     editable: bool = True,
     timeline: bool = False,
+    also_in: dict[tuple[int, int], list[tuple[int, int]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Messages in order, as the list's parts (D100 slice 7): consecutive album members grouped; manual blocks at
     their anchors, with placeholders at their members' own places; automatic groups (`groups`) joined; a gap note
@@ -1372,6 +1386,7 @@ def cards(
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
+    also = also_in if also_in is not None else copies_elsewhere(a, list(by_id.values()))  # elsewhere too (D235)
     hidden_parts: set[int] = set()
     if elsewhere:
         albums: dict[int, list[int]] = {}
@@ -1429,6 +1444,7 @@ def cards(
             picture_texts=read_texts.get(mid),
             speech_texts=heard.get(mid),
             tag_keys=tagged.get(mid, []),
+            also=also.get((chat_id, mid)),
         )
 
     def plain(
@@ -2803,6 +2819,12 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
+def copies_elsewhere(a: Archive, rows: Sequence[MessageRow]) -> dict[tuple[int, int], list[tuple[int, int]]]:
+    """(chat, message) -> the same post in other chats (store/elsewhere.py, D235): a card's "also in", for a whole
+    page at once (the timeline and the search draw theirs a chat or a hit at a time)."""
+    return other_chats.copies(a.db, list(rows))
+
+
 def archived_originals(a: Archive, rows: list[MessageRow]) -> dict[int, tuple[int, int]]:
     """message id -> (chat, message) of the post it was forwarded from, for posts archived in another chat."""
     wanted: dict[int, tuple[int, int]] = {}
@@ -2926,6 +2948,7 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
     newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
     out: list[dict[str, Any]] = []
+    also = copies_elsewhere(a, rows)  # the same posts in other chats, for the whole page at once (D235)
     start = 0
     for i in range(1, len(rows) + 1):  # runs of one chat: its own groups, under a label naming it
         if i < len(rows) and rows[i]["chat_id"] == rows[start]["chat_id"]:
@@ -2937,7 +2960,19 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
             blocks.around(a.db, chat_id, [r["message_id"] for r in run]), state, exclude={m for g in dups for m in g}
         )
         out += cards(
-            a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False, timeline=True
+            a,
+            chat_id,
+            run,
+            state,
+            groups,
+            None,
+            dups,
+            copies,
+            similar,
+            replies,
+            editable=False,
+            timeline=True,
+            also_in=also,
         )
         start = i
     mode = "after" if after is not None else ("jump" if before is not None else "newest")
@@ -3236,12 +3271,18 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         and not hits.meaning_note  # meaning took part
         and any(m.services.get("search-approximate", lambda db: False)(a.db) for m in dataflow.publishing("search"))
     )
-    for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]:
-        row = a.db.execute(
+    shown = hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]
+    rows_of = {
+        key: a.db.execute(
             "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
             "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
-            (chat_id, message_id),
+            key,
         ).fetchone()
+        for key in shown
+    }
+    also = copies_elsewhere(a, [r for r in rows_of.values() if r])  # for the whole page at once (D235)
+    for chat_id, message_id in shown:
+        row = rows_of[(chat_id, message_id)]
         snip = hits.snippets.get((chat_id, message_id)) or ""
         kind_of_text = ""
         if not snip and (chat_id, message_id) in hits.passages:  # found by meaning: the passage that matched (D184)
@@ -3260,7 +3301,9 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
                     for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]", snip))
                     if part
                 ],
-                "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else [],
+                "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True, also_in=also)
+                if row
+                else [],
             }
         )
     if (page_no + 1) * SEARCH_PAGE < count:
@@ -4379,6 +4422,8 @@ def serve(
         print(f"Fingerprinted {printed} pictures from their previews.")
     archive.optimize(db)  # SQLite's statistics, where missing or stale (D167)
     db.close()
+    if left := config.clean_temp():  # what stopped runs left in rebuildable/temp (Q275)
+        print(f"Removed {left} work folders stopped runs had left.")
     if probed:
         print(f"Read the headers of {probed} media files.")
     address = settings_file.load().viewer  # [viewer] host, port, name (Q83); --port over it

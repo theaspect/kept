@@ -150,6 +150,7 @@ kept-progress[hidden] { display:none; }
 .msg-tools { display:inline-flex; gap:4px; align-items:center; }
 a.copy-of, a.similar-to { color:var(--warn); text-decoration:none; }
 a.reply-to, span.reply-to { color:var(--accent); text-decoration:none; } a.reply-to:hover { text-decoration:underline; }
+span.also-in { color:var(--muted); } span.also-in a { color:var(--accent); text-decoration:none; } span.also-in a:hover { text-decoration:underline; }
 .reply-quote { font-size:13px; color:var(--muted); margin:2px 0 6px; }
 .block.reply { outline:2px dashed var(--accent); } .block.reply .handle { border-style:dashed; border-left:0; }
 a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
