@@ -64,6 +64,11 @@ class PlugpointsTest(unittest.TestCase):
         registry.register(Plugin("b", "B", contributes={"test.one": ("b's",)}), "second")
         registry.register(Plugin("a", "A", contributes={"test.one": ("a's",)}), "first")
         self.assertEqual(registry.one(ONE), "a's")
+        self.assertEqual(registry.ambiguous(), [])  # ONE is not declared here: only declared points are looked at
+        registry.declare(ONE)
+        registry.declare(ITEMS)
+        registry.register(Plugin("c", "C", contributes={"test.items": (Item("one"), Item("two"))}), "first")
+        self.assertEqual(registry.ambiguous(), [("test.one", ["a", "b"])])  # b's is never read; many-points aside
 
     def test_services_first_in_order_or_the_named_plugins(self):
         registry = made()

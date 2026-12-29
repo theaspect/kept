@@ -90,8 +90,8 @@ ERRONEOUS is not the same problem as no provider").
    in which state, so "nobody provides it" is told apart from "its provider is itself unsatisfied or failed".
 3. **A third state beside satisfied and unsatisfied: failed** (iPOPO's ERRONEOUS), with its error, kept until
    retried; a circle shows it apart from "waiting".
-4. **A filter's helpers:** `Filter.escape(value)` for a value put into a filter (kept builds filters from type
-   names), and an `&` of several filters, skipping empty ones.
+4. **A filter's helpers** (taken, D009): `Filter.escape(value)` for a value put into a filter (kept builds filters
+   from type names), `Filter.all` and `Filter.any` joining several, the empty ones left out.
 
 **Not taken** (a static build in one process): installing, updating or removing bundles while running; service
 factories, prototype scope and usage counts; service listeners; iPOPO's rebinding, broadcast proxies, temporal
@@ -100,7 +100,7 @@ its vetoable start and stop events.
 
 **Pitfalls to keep clear of:** a lazily made service started by the code meant to stop it (Envisage #452); a
 service's dependencies resolved when its offer is built, which breaks with start order (#453); two providers of a
-point taking one, with no warning (#407: `one()` takes the first in the build's order; a check may say so);
+point taking one, with no warning (#407: `one()` takes the first in the build's order; `ambiguous()` says so, D009);
 `@Validate` taken for "check my preconditions" (iPOPO #103: conditions are the way).
 
 ## Choices for the owner

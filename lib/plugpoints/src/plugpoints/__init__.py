@@ -109,6 +109,22 @@ class Filter:
     def __repr__(self) -> str:
         return f"Filter({self.text!r})"
 
+    @staticmethod
+    def escape(value: Any) -> str:
+        """A value as a filter's text: backslashes, parentheses and stars escaped, so it is matched as it is:
+        `f"(type={Filter.escape(name)})"`."""
+        return re.sub(r"([\\()*])", r"\\\1", str(value))
+
+    @staticmethod
+    def all(*filters: "str | Filter | None") -> str:
+        """The filters joined by `&` (each must match), the empty ones and None left out; one alone as it is."""
+        return _joined("&", filters)
+
+    @staticmethod
+    def any(*filters: "str | Filter | None") -> str:
+        """The filters joined by `|` (one must match), the empty ones and None left out; one alone as it is."""
+        return _joined("|", filters)
+
     def matches(self, attributes: Mapping[str, Any]) -> bool:
         lowered = {str(k).lower(): v for k, v in attributes.items()}
         return self._eval(self._tree, lowered)
@@ -226,6 +242,13 @@ def _ordered(op: str, value: Any, wanted: Any) -> bool:
     if op in ("=", "~="):
         return value == wanted
     return value >= wanted if op == ">=" else value <= wanted
+
+
+def _joined(op: str, filters: "tuple[str | Filter | None, ...]") -> str:
+    parts = [f.text if isinstance(f, Filter) else f for f in filters if f]
+    for part in parts:
+        Filter(part)  # each must parse: ValueError naming it otherwise
+    return parts[0] if len(parts) == 1 else f"({op}{''.join(parts)})" if parts else ""
 
 
 def _filter_of(filter: "str | Filter | None") -> "Filter | None":
@@ -478,6 +501,18 @@ class Registry:
     def contributions(self, point: Point) -> list[Any]:
         """Every contribution to the point, in its order."""
         return [item for _, item in self.contributors(point)]
+
+    def ambiguous(self) -> list[tuple[str, list[str]]]:
+        """(point id, plug-ins) for each declared point taking one contribution that has more than one: `one()` takes
+        the first in its order and the others are never read (a forgotten duplicate, or two plug-ins competing)."""
+        found = []
+        for point in self.points():
+            if point.many:
+                continue
+            givers = [p.name for p, _ in self.contributors(point)]
+            if len(givers) > 1:
+                found.append((point.id, givers))
+        return found
 
     def one(self, point: Point) -> Any:
         """The contribution used of a point taking one: the first in its order. Unavailable when there is none."""

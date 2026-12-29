@@ -128,6 +128,8 @@ A filter sees a service's properties, `objectClass` (its name), `service.ranking
 spaces ignored), `(a>=v)`, `(a<=v)`, `(a=*)` (present), `(a=x*y)` (substrings), `(&...)`, `(|...)`, `(!...)`;
 `\(`, `\)`, `\*`, `\\` escape. Names ignore case. A value is read as the attribute's type: a number, a `Version`,
 a boolean (`true`), text; a list matches when one of its items does. A filter that does not parse raises ValueError.
+`Filter.escape(value)` makes a value safe to put in a filter (`f"(type={Filter.escape(name)})"`);
+`Filter.all(*filters)` and `Filter.any(*filters)` join filters by `&` and `|`, leaving the empty ones out.
 
 ### Requirements and capabilities, as OSGi's module layer
 
@@ -174,6 +176,7 @@ Registry(composition)
 | `resources(name)` | a plug-in's own files |
 | `declare(point)` / `points()` | records a point as its consumer declares it / the declared ones |
 | `undeclared()` | `(plugin, id)` for each contribution to an id nobody declared: a typo, never read |
+| `ambiguous()` | `(point id, plug-ins)` for each declared point taking one that has several: all but the first never read |
 | `trial(*plugins)` | a context manager: made-up plug-ins counted as in the build for a test's length |
 | `forget(name)` | takes a plug-in out |
 | `generation` | counts every change, for caches of your own |

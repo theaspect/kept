@@ -65,6 +65,20 @@ class FilterTest(unittest.TestCase):
         self.assertTrue(matches(r"(title=a \(b\) c\*)", {"title": "a (b) c*"}))
         self.assertFalse(matches(r"(title=a\*)", {"title": "abc"}))
 
+    def test_a_value_escaped_matches_itself_only(self):
+        value = "a(b)*c" + chr(92) + "d"
+        made = Filter(f"(x={Filter.escape(value)})")
+        self.assertTrue(made.matches({"x": value}))
+        self.assertFalse(made.matches({"x": "a(b)xc" + chr(92) + "d"}))  # the star is no wildcard once escaped
+
+    def test_filters_joined(self):
+        self.assertEqual(Filter.all("(a=1)", None, "", Filter("(b=2)")), "(&(a=1)(b=2))")
+        self.assertEqual(Filter.any("(a=1)", "(b=2)"), "(|(a=1)(b=2))")
+        self.assertEqual(Filter.all("(a=1)"), "(a=1)")  # one alone as it is
+        self.assertEqual(Filter.all(None, ""), "")  # nothing: matches everything where a filter is optional
+        with self.assertRaises(ValueError):
+            Filter.all("(a=1)", "b=2")  # each must parse
+
     def test_versions(self):
         self.assertTrue(matches("(&(version>=1.2)(!(version>=2.0)))", {"version": Version.parse("1.4.0")}))
         self.assertFalse(matches("(version>=1.2)", {"version": Version.parse("1.1.9")}))

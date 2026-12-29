@@ -3,6 +3,16 @@
 Newest on top. Each says what was decided and why, naming the rejected alternative. The first seven were taken while
 plugpoints was carved out of kept, and come from kept's log (its D218 and questions Q219 to Q227).
 
+## D009 — Filter helpers and the ambiguity check, after iPOPO and Envisage (2026-12-29)
+
+From [30-OSGI](30-OSGI.md)'s reading of iPOPO and Envisage (the owner: "делай помощников и проверку поставщиков"):
+`Filter.escape(value)` (iPOPO's `escape_LDAP`: a host building filters from names must not have a star or a
+parenthesis read as syntax), `Filter.all` and `Filter.any` (iPOPO's `combine_filters`: empty ones left out, each
+checked), and `Registry.ambiguous()` (Envisage's #407: two providers where one is used, the second never read, with
+no word).
+*Why:* each is a mistake those projects' users met. Rejected: a warning when `one()` reads an ambiguous point (it is
+read often; a check the host's tests run says it once).
+
 ## D008 — After OSGi as well: ranked services with properties, requirements and capabilities, versions (2026-12-29)
 
 The owner (kept's Q286, Q287): "давай точно скажем что вдохновляемся OSGi… сделаем максимально похожим", "всё,
