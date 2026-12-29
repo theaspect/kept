@@ -251,6 +251,7 @@ class FakeTelegram:
 
 class SyncTest(unittest.TestCase):
     def setUp(self):
+        self.threads = set(threading.enumerate())  # those running before: a test's own are waited for at its end
         self.tmp = tempfile.TemporaryDirectory()
         self.saved_output, self.saved_data = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = Path(self.tmp.name) / "output"
@@ -278,6 +279,10 @@ class SyncTest(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
+        # a sync stopped by Ctrl+C leaves its downloads' or steps' threads ending a moment later, the archive still
+        # open: removing the folder then failed now and again ("in use by another process", 2026-12-29)
+        for thread in set(threading.enumerate()) - self.threads:
+            thread.join(10)
         config.OUTPUT_DIR, config.DATA_DIR = self.saved_output, self.saved_data
         self.tmp.cleanup()
 
