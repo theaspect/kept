@@ -103,6 +103,15 @@ class XPreviewsTest(unittest.TestCase):
             self.assertTrue(previews.original_size(given).endswith("name=orig"), given)
         self.assertIn("format=jpg", previews.original_size("https://pbs.twimg.com/media/made-up.jpg?format=jpg"))
 
+    def test_a_kept_address_with_name_twice_is_asked_once_whatever_its_type(self):  # the entries name no type
+        twice, video = "https://pbs.twimg.com/media/made-up.png?name=orig&name=orig", "https://video.twimg.com/b.mp4"
+        files = [{"key": "a", "url": twice}, {"key": "b", "url": video}]
+        db = mock.Mock()
+        db.execute.return_value.fetchone.return_value = (json.dumps({"files": files}),)
+        step = previews.FileStep()
+        self.assertEqual(step.sources(db, 1, 2, "a"), ["https://pbs.twimg.com/media/made-up.png?name=orig"])
+        self.assertEqual(step.sources(db, 1, 2, "b"), [video])  # a video's address as it is
+
     def test_a_deleted_post_is_not_asked_again_and_an_error_is_asked_a_day_later(self):
         step = previews.PreviewStep()
         with mock.patch.object(previews, "ask", return_value=("error", "503 Service Unavailable", None)):

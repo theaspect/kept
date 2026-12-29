@@ -24,6 +24,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from kept.core import config, web
 from kept.core.settings import Settings, Translation
@@ -314,8 +315,8 @@ class FileStep:
         ).fetchone()
         entry = next((f for f in (json.loads(row[0]).get("files") or []) if f.get("key") == key), {}) if row else {}
         url = entry.get("url")
-        if url and entry.get("mime") == "image/jpeg":  # kept before the fix with name=orig twice: once
-            url = original_size(url)
+        if url and urlsplit(url).hostname == "pbs.twimg.com":  # kept before the fix with name=orig twice: once.
+            url = original_size(url)  # By its server, not its type: the entries name none (2,396 of them, 2026-12-29)
         return [u for u in (url, entry.get("fx") if self.via_fxembed else None) if u]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
