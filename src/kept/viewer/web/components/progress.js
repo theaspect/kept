@@ -47,7 +47,9 @@ class KeptProgress extends LitElement {
       background: var(--accent, var(--wa-color-brand-fill-loud)); }
     .text { font-size: 12.5px; color: var(--muted, var(--wa-color-text-quiet)); overflow-wrap: anywhere; }
     .program { display: flex; align-items: flex-start; margin: 6px 0 2px; }
-    .stage { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 72px; flex: none;
+    /* each stage up to 72px, narrower when they don't fit (nine made 648px in a card's 528px, the user: "still won't
+       fit", 2026-12-30); a long name wraps under its circle */
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 0 1 72px; min-width: 0;
       position: relative; font-size: 11px; color: var(--muted, var(--wa-color-text-quiet)); text-align: center;
       line-height: 1.2; }
     .stage + .stage::before { content: ""; position: absolute; top: 15px; right: calc(50% + 17px); width: calc(100% - 34px);
@@ -79,6 +81,7 @@ class KeptProgress extends LitElement {
     .running { color: var(--text, inherit); font-weight: 600; }
     .waiting .dot, .sleeping .dot, .blocked .dot { border-style: dashed; border-color: var(--muted, #888); }
     .waiting .dot, .sleeping .dot { filter: grayscale(1); }
+    .name { max-width: 100%; overflow-wrap: anywhere; }
     .left { font-size: 10.5px; opacity: .85; white-space: nowrap; }
     /* its own tip, drawn with each reading: the browser's title stayed as it was while open (the user: "tooltip is
        outdated should be refreshed consistently and don't lie to user about what is going on", 2026-12-22) */
@@ -95,7 +98,7 @@ class KeptProgress extends LitElement {
     .mini { display: flex; align-items: center; gap: 8px; font-size: 12px;
       color: var(--muted, var(--wa-color-text-quiet)); }
     .mini .program { margin: 0; gap: 3px; }
-    .mini .stage { width: auto; }
+    .mini .stage { flex: none; }
     .mini .stage + .stage::before, .mini .name { display: none; }
     .mini .dot { width: 20px; height: 20px; font-size: 10px; border-width: 1.5px; }
     .mini .done .dot::after { width: 10px; height: 10px; font-size: 7px; right: -4px; bottom: -3px; }
