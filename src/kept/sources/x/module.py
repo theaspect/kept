@@ -141,6 +141,9 @@ registry.register(
                 ),
             ),
             "kept.text-words": ("a linked post's captions",),
+            # X's own translations, through FxEmbed: a circle of its own beside this PC's (Q285: "a"), waiting for no
+            # graphics card, only its turn after messages and files (D176) and FxEmbed's pace
+            "kept.stages": (registry.Stage("translating X posts", "𝕏", "Grok", 85, "X's own translations (Grok)"),),
             "kept.commands": (imports_page.GROUPS,),
             "kept.routes": (imports_page.ROUTES,),
             "kept.dataflow": (

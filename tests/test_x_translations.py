@@ -98,7 +98,9 @@ class XTranslationsTest(unittest.TestCase):
             "SELECT * FROM link_captures WHERE chat_id = ? AND message_id = ?", (chat, message)
         ).fetchall()
         notes = post_translations.capture_parts({}, caps, lambda u: None)[2]
-        self.assertEqual([(n["name"], n["text"]) for n in notes], [("🇷🇺 Russian", "Придуманный пост")])
+        self.assertEqual(
+            [(n["name"], n["text"]) for n in notes], [("🇷🇺 Russian · Grok", "Придуманный пост")]
+        )  # beside this PC's (Q278: "b")
         self.assertIn("from German by X (Grok)", notes[0]["tip"])
         found = self.db.execute(
             "SELECT chat_id, message_id FROM message_search WHERE message_search MATCH ?", ('"Придуманный пост"',)

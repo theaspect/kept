@@ -10,6 +10,7 @@ MODULES = (
     "kept.sources.pictures.module",  # pictures and videos moved into kept from folders (D231)
     "kept.extensions.compare.module",  # a folder on this PC against the archive (D116)
     "kept.extensions.people.module",  # faces in the pictures, grouped into people (D144)
-    "kept.extensions.tube.module",  # linked videos: YouTube, Rutube, other sites (yt-dlp, D202, D232)
+    "kept.extensions.tube.module",
+    "kept.extensions.translate.module",  # texts not in your languages, translated on this PC (D237)  # linked videos: YouTube, Rutube, other sites (yt-dlp, D202, D232)
     "kept.extensions.startup.module",  # kept started when the user signs in to Windows: its tray item (D209, D210)
 )

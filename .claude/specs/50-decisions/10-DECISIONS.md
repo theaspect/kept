@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D240 — A new module's column of the word index is added empty, the others carried over (2026-12-29)
+
+The translation's column `translation` made the first start of the new build rebuild the word index from every
+message, as any change of its columns did: 33 minutes on the real archive, kept unusable meanwhile. When the columns
+are only added and each new kind's module says it has no text yet (its service `holds-message-texts`; a module that
+does not say may have some), the index is made with the new columns and filled from the old one by copying its words
+(`_add_empty_search_columns`): 32 seconds on that archive. A column removed or a module that may have texts still
+rebuilds from every message.
+*Why:* a module new to the build has nothing to index yet, and copying the index is SQLite's work alone. Rejected:
+putting translations in an existing column (`seen:translation` would be lost); rebuilding in the background (a search
+meanwhile would find nothing).
+
 ## D239 — Components and conditions: satisfied, unsatisfied or failed, and why (2026-12-29)
 
 Q288 ("a"), after OSGi's Declarative Services and Conditions as iPOPO builds them (plugpoints' 30-OSGI). Five modules

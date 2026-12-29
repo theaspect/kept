@@ -357,6 +357,7 @@ class MendTest(unittest.TestCase):
         with (
             mock.patch.object(dataflow, "steps", return_value=steps),
             mock.patch.object(components, "quietly", return_value=object()),
+            mock.patch("kept.extensions.translate.translate.missing", return_value=""),
         ):
             self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
             try:

@@ -954,6 +954,7 @@ def message_part(
     speech_texts: list[tuple[str, str]] | None = None,
     tag_keys: list[str] | None = None,
     also: list[tuple[int, int]] | None = None,
+    translations: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """One message, as the list draws it: {"t": "message", "attrs": the card element's (class, id, its day, its
     block's place, a download's tip), "card": its view model}. With `history` (all its versions), the body becomes version tabs, the newest selected.
@@ -989,6 +990,9 @@ def message_part(
         message, caps or [], media_url, a.preview_score, archived
     )
     translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
+    if translations is None:  # this PC's translations, any source's (D237); a page asks for all its cards' at once
+        translations = page_translations(a, {message_id: message}).get(message_id, [])
+    translated += translations
     notes = [n for n in notes if n.get("type") != "capture:translation"]
 
     def shaped(
@@ -1387,6 +1391,7 @@ def cards(
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
     also = also_in if also_in is not None else copies_elsewhere(a, list(by_id.values()))  # elsewhere too (D235)
+    translated = page_translations(a, {m: render.raw_json(r["raw"]) for m, r in by_id.items()})  # D237
     hidden_parts: set[int] = set()
     if elsewhere:
         albums: dict[int, list[int]] = {}
@@ -1445,6 +1450,7 @@ def cards(
             speech_texts=heard.get(mid),
             tag_keys=tagged.get(mid, []),
             also=also.get((chat_id, mid)),
+            translations=translated.get(mid, []),
         )
 
     def plain(
@@ -2817,6 +2823,16 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
         return dups, copies, similar_pictures(a, chat_id, rules, copies), replies
 
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
+
+
+def page_translations(a: Archive, messages: dict[int, dict[str, Any]]) -> dict[int, list[dict[str, str]]]:
+    """message id -> its translations as tabs, from every module that makes them (`translations-of-messages`): a
+    page's cards in a query each."""
+    found: dict[int, list[dict[str, str]]] = {}
+    for of_page in registry.services("translations-of-messages"):
+        for m, tabs in of_page(a.db, messages).items():
+            found.setdefault(m, []).extend(tabs)
+    return found
 
 
 def copies_elsewhere(a: Archive, rows: Sequence[MessageRow]) -> dict[tuple[int, int], list[tuple[int, int]]]:

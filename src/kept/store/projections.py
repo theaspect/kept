@@ -151,6 +151,24 @@ def keep(
     )  # fmt: skip
 
 
+def made_of(db: sqlite3.Connection, resource: str, keys: list[str], kind: str) -> dict[str, list[dict[str, Any]]]:
+    """Many resources' `ok` projections of a kind, in one query (a page of cards): key -> each in any language, the
+    strongest first."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for start in range(0, len(keys), 500):
+        part = keys[start : start + 500]
+        for key, language, p, s, v, value, at in db.execute(
+            "SELECT resource_key, language, producer, strength, version, value, made_at FROM projections WHERE "
+            f"resource_kind = ? AND kind = ? AND status = 'ok' AND resource_key IN ({', '.join('?' * len(part))}) "
+            "ORDER BY strength DESC, producer",
+            (resource, kind, *part),
+        ):
+            found.setdefault(key, []).append(
+                {"language": language, "producer": p, "strength": s, "version": v, "value": value, "made_at": at}
+            )
+    return found
+
+
 def made(db: sqlite3.Connection, resource: str, key: str, kind: str, language: str = "") -> list[dict[str, Any]]:
     """A resource's `ok` projections of a kind and language, the strongest first: what a card or a search shows."""
     return [

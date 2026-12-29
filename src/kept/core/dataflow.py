@@ -38,18 +38,29 @@ def upstream(accepts: tuple[str, ...], producers: dict[str, tuple[str, ...]], ow
     )
 
 
-def text_kinds() -> list[tuple[str, Callable]]:
-    """(kind, its texts-of-message service) for every module adding text to messages, in the build's order: the kind
-    is the type it produces ("text:ocr" -> "ocr"), a column of the word index (`seen:ocr`, D105)."""
+def _text_modules() -> list[tuple[str, registry.Plugin]]:
+    """(kind, module) for every module adding text to messages (its `texts-of-message` service), in the build's
+    order: the kind is the type it produces ("text:ocr" -> "ocr")."""
     found = []
     for m in registry.modules():
-        texts_of = registry.published(m, "texts-of-message")
-        if texts_of is None:
+        if registry.published(m, "texts-of-message") is None:
             continue
         made = flow_of(m).produces
-        kind = next((p.partition(":")[2] for p in made if p.startswith("text:") and p != "text:"), m.name)
-        found.append((kind, texts_of))
+        found.append((next((p.partition(":")[2] for p in made if p.startswith("text:") and p != "text:"), m.name), m))
     return found
+
+
+def text_kinds() -> list[tuple[str, Callable]]:
+    """(kind, its texts-of-message service) for every module adding text to messages, in the build's order: each kind
+    a column of the word index (`seen:ocr`, D105)."""
+    return [(kind, registry.published(m, "texts-of-message")) for kind, m in _text_modules()]
+
+
+def holds_texts(db: Any, kind: str) -> bool:
+    """Whether the module adding a kind of text has any to add (its `holds-message-texts` service): a module that
+    does not say may have some. A new column of the word index for a kind without any is added empty, at once."""
+    holds = next((registry.published(m, "holds-message-texts", True) for k, m in _text_modules() if k == kind), False)
+    return holds if isinstance(holds, bool) else bool(holds(db))
 
 
 def publishing(service: str) -> list[registry.Plugin]:

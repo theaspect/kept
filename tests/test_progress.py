@@ -133,10 +133,23 @@ class ProgressTest(unittest.TestCase):
         engines_here = mock.patch.object(components, "quietly", return_value=object())
         engines_here.start()
         self.addCleanup(engines_here.stop)
+        from kept.extensions.translate import translate
+
+        model_here = mock.patch.object(translate, "missing", return_value="")  # the translation's model: downloaded
+        model_here.start()
+        self.addCleanup(model_here.stop)
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
         self.assertEqual(
             steps,
-            ["reading messages", "checking links", "downloading files", "transcribing", "making the search index"],
+            [
+                "reading messages",
+                "checking links",
+                "downloading files",
+                "transcribing",
+                "making the search index",
+                "translating on this PC",
+                "translating X posts",
+            ],
         )  # links: a stage of their own (Q103)
         self.assertEqual(  # each stage's reason its module's (D212); Tube's circle shown crossed out, not left out
             off,
@@ -168,13 +181,17 @@ class ProgressTest(unittest.TestCase):
                         "reading text in pictures": "off",
                         "transcribing": "waiting",
                         "making the search index": "waiting",
+                        "translating on this PC": "waiting",
+                        "translating X posts": "waiting",
                     },
                 )
                 reading.finish()
                 files = Progress("chat media", phase="downloading files", clock=lambda: self.now, logger=self.logger)
                 progress.mark_done("transcribing videos")  # a step that found nothing to do
                 states = {s["stage"]: s["state"] for s in progress.pipeline()}
-                self.assertEqual([states[s] for s in steps], ["done", "waiting", "running", "done", "waiting"])
+                self.assertEqual(
+                    [states[s] for s in steps], ["done", "waiting", "running", "done", "waiting", "waiting", "waiting"]
+                )
                 files.finish()
                 progress.drop("transcribing", "cannot run on this PC (Settings, This PC)")
                 transcribing = next(s for s in progress.pipeline() if s["stage"] == "transcribing")
@@ -207,6 +224,8 @@ class ProgressTest(unittest.TestCase):
                 "reading text in pictures",
                 "transcribing",
                 "making the search index",
+                "translating on this PC",
+                "translating X posts",
             ),
         )
 

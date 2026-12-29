@@ -407,6 +407,29 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
         self.assertEqual(columns, [*archive.search_columns(), "chat_id", "message_id"])
         self.assertEqual(self.found("cats seen:ocr"), [3])  # filled again at once
 
+    def test_a_new_kind_without_texts_is_added_empty_and_the_rest_carried_over(self):
+        from unittest import mock
+
+        from kept.store import archive
+
+        columns = [c for c in archive.search_columns() if c != "translation"]
+        kept = ", ".join([*columns, "chat_id", "message_id"])
+        self.db.execute("ALTER TABLE derived.message_search RENAME TO before")
+        self.db.execute(
+            f"CREATE VIRTUAL TABLE derived.message_search USING fts5({', '.join(columns)}, chat_id UNINDEXED, "
+            "message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2')"
+        )  # as the build before translation made it
+        self.db.execute(f"INSERT INTO derived.message_search (rowid, {kept}) SELECT rowid, {kept} FROM before")
+        self.db.execute("DROP TABLE derived.before")
+        self.db.commit()
+        self.db.close()
+        with mock.patch.object(archive, "rebuild_search", side_effect=AssertionError("read every message again")):
+            self.db = archive.connect()  # the next start: no translation kept yet
+        columns = [r[1] for r in self.db.execute("PRAGMA derived.table_info(message_search)")]
+        self.assertEqual(columns, [*archive.search_columns(), "chat_id", "message_id"])
+        self.assertEqual(self.found("cats"), [1, 2, 3])
+        self.assertEqual(self.found("cats seen:ocr"), [3])
+
 
 if __name__ == "__main__":
     unittest.main()

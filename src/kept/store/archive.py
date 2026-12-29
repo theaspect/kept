@@ -744,13 +744,21 @@ def _ensure_change_counters(db: sqlite3.Connection) -> None:
 
 def _ensure_search_columns(db: sqlite3.Connection) -> None:
     """The word index with this build's columns: one made with others (an older build: one column; a module added
-    or removed) is made again, at once (D105)."""
+    or removed) is made again, at once (D105). Only columns added, each for a kind of text no message has yet (a new
+    module): the others carried over, in seconds rather than half an hour."""
     wanted = [*search_columns(), "chat_id", "message_id"]
     if [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")] == wanted:
         return
     db.execute("BEGIN IMMEDIATE")
     try:
-        if [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")] != wanted:  # not made meanwhile
+        have = [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")]
+        added = [c for c in wanted if c not in have]
+        if have == wanted:  # made meanwhile
+            pass
+        elif have and set(have) <= set(wanted) and not any(dataflow.holds_texts(db, c) for c in added):
+            log.info("archive: the word index gets the column %s, empty so far; the others carried over", added)
+            _add_empty_search_columns(db, have)
+        else:
             log.info(
                 "archive: the word index gets a column per kind of text (%s): made again, a minute or so",
                 ", ".join(search_columns()),
@@ -762,6 +770,19 @@ def _ensure_search_columns(db: sqlite3.Connection) -> None:
     except BaseException:
         db.rollback()
         raise
+
+
+def _add_empty_search_columns(db: sqlite3.Connection, have: list[str]) -> None:
+    """The word index made with this build's columns and filled from the one it replaces, column by column: an FTS5
+    table takes no new column, but copying its words is fast beside reading every message again."""
+    db.execute("ALTER TABLE derived.message_search RENAME TO message_search_before")
+    db.execute(search_schema())
+    columns = ", ".join(have)
+    db.execute(
+        f"INSERT INTO derived.message_search (rowid, {columns}) SELECT rowid, {columns} "
+        "FROM derived.message_search_before"
+    )
+    db.execute("DROP TABLE derived.message_search_before")
 
 
 def _create(db: sqlite3.Connection) -> None:

@@ -66,6 +66,7 @@ class RegistryTest(unittest.TestCase):
                 ("transcript", "what is said in it"),
                 ("ocr", "text in its pictures"),
                 ("captions", "a linked post's captions"),
+                ("translation", "its translation"),
             ],
         )
         made_up = registry.Plugin(

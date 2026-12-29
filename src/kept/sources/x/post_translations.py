@@ -30,6 +30,7 @@ log = logging.getLogger("kept.x.translations")
 
 CAPTURE = "x_translation"
 PROVIDERS = {"grok": "X (Grok)", "google": "Google"}  # who translated, as FxEmbed names them
+SHORT = {"grok": "Grok", "google": "Google"}  # the tab's name: "🇷🇺 Russian · Grok"
 REFRESH_SECONDS = 600.0  # the list of posts to translate is looked for again this often (1.5 s on 133,000 items)
 
 
@@ -207,7 +208,8 @@ def capture_parts(
         by = f" by {PROVIDERS.get(provider.lower(), provider)}" if provider else ""
         newest[kept.get("language") or ""] = {
             "type": "capture:translation",
-            "name": kept.get("label") or kept.get("language") or "translation",
+            # beside this PC's own (Q278: "b", two tabs): "🇷🇺 Russian · Grok"
+            "name": f"{kept.get('label') or kept.get('language') or 'translation'} · {SHORT.get(provider.lower(), 'X')}",
             "text": said.get("text") or "",
             "tip": f"translated from {source}{by}, through FxEmbed · {render.local(c['captured_at'], day=True)}",
         }

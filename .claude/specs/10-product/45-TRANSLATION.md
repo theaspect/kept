@@ -76,8 +76,9 @@ translation does not load its own: **one llama-server process per model, shared*
 
 ## Settings
 
-**Settings > Translation** (the module's section): on or off (on); the quick model (4B, 0.8B, none: only Grok);
-the languages (*Translation tabs*, moved here from Links: the same setting, read by both).
+**Settings > Translation** (the module's section): on or off (on); the quick model (4B, 0.8B, none: only Grok). The
+languages stay **Settings > Links > Translation tabs** for now, read by both (moving them is a settings change of its
+own).
 
 ## What it sends outside this PC
 
@@ -112,7 +113,8 @@ of the archive is tried on a copy first.
    card's lease counts a model a process has loaded once, `Need.model`): the process (start, health, stop, a key and a port of its own) taken out of the vision
    engine, with an optional projector and its context size; a text chat beside the picture one. Text in pictures
    unchanged (its tests, and pictures read on the installed kept). One process per model for every step using it.
-3. **The Translation module** (`extensions/translate`): its settings, its circle, its step (the quick pass: suppliers'
+3. **The Translation module** (`extensions/translate`; built 2026-12-29 for the messages' texts, Telegram and X, as
+   3a; link previews and articles are 3b): its settings, its circle, its step (the quick pass: suppliers'
    texts, the producer chosen, chunks for a long article), its two circles (Q285), its producers `qwen-4b` and `qwen-0.8b`, the word index's
    `translation` column, the card's tabs for every source, `is:translated`, the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,

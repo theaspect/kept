@@ -14,9 +14,9 @@ from kept.core import config, registry
 from kept.store import archive, projections
 from kept.store.projections import ERROR, OK, TEXT, UNAVAILABLE, Producer
 
-SMALL = Producer("translation", "small", 1, "1", title="a small model")
-BIG = Producer("translation", "big", 2, "1")
-REMOTE = Producer("translation", "remote", 3, "1", takes=(TEXT, "item"))
+SMALL = Producer("summary", "small", 1, "1", title="a small model")
+BIG = Producer("summary", "big", 2, "1")
+REMOTE = Producer("summary", "remote", 3, "1", takes=(TEXT, "item"))
 OCR = Producer("ocr", "reader", 1, "1", takes=("file",))
 
 
@@ -43,8 +43,8 @@ class ProjectionsTest(unittest.TestCase):
             registry.Plugin("made-up-models", "Made-up models", services={projections.SERVICE: (projections.service(SMALL), projections.service(BIG))}),
             registry.Plugin("made-up-remote", "Made-up remote", services={projections.SERVICE: (projections.service(REMOTE), projections.service(OCR))}),
         ):  # fmt: skip
-            self.assertEqual([p.name for p in projections.producers("translation")], ["remote", "big", "small"])
-            self.assertEqual([p.name for p in projections.producers("translation", takes="item")], ["remote"])
+            self.assertEqual([p.name for p in projections.producers("summary")], ["remote", "big", "small"])
+            self.assertEqual([p.name for p in projections.producers("summary", takes="item")], ["remote"])
             self.assertEqual([p.name for p in projections.producers("ocr")], ["reader"])
 
     def test_a_text_is_kept_once(self):
@@ -63,7 +63,7 @@ class ProjectionsTest(unittest.TestCase):
         self.assertEqual(self.left(BIG), [self.two])  # its own, settled
         self.assertEqual(self.left(REMOTE), [self.one, self.two])  # a stronger one still comes
         projections.keep(self.db, REMOTE, TEXT, self.one, OK, "Пост о велосипедах", language="ru")
-        made = projections.made(self.db, TEXT, self.one, "translation", "ru")
+        made = projections.made(self.db, TEXT, self.one, "summary", "ru")
         self.assertEqual([(m["producer"], m["value"]) for m in made],
                          [("remote", "Пост о велосипедах"), ("big", "Пост про велосипеды")])  # both kept, strongest first  # fmt: skip
 
@@ -79,7 +79,7 @@ class ProjectionsTest(unittest.TestCase):
         self.assertEqual(self.left(BIG), [])
         self.db.execute("UPDATE projections SET made_at = '2000-01-01T00:00:00+00:00'")
         self.assertEqual(self.left(BIG), [self.one])  # the error, a day later; never the unavailable
-        newer = Producer("translation", "big", 2, "2")
+        newer = Producer("summary", "big", 2, "2")
         self.assertEqual(self.left(newer), [self.one, self.two])  # a new version: both again
         projections.keep(self.db, newer, TEXT, self.one, OK, "перевод", language="ru")
         rows = self.db.execute("SELECT version, status FROM projections WHERE resource_key = ?", (self.one,)).fetchall()
