@@ -6,11 +6,13 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -139,6 +141,31 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(next(f for f in found["files"] if f["path"] == "d.txt")["modified"], int(d.stat().st_mtime))
         again = compare.scan(self.hashes, self.folder)  # unchanged: read from the table
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
+
+    def test_the_bar_goes_by_the_bytes_left_to_read_even_inside_a_big_file(self):  # "looks like it hang", 2026-12-29
+        from kept.core.progress import Progress
+
+        (self.folder / "small.txt").write_bytes(b"s" * 10)
+        (self.folder / "big.bin").write_bytes(b"b" * 1000)
+        compare.scan(self.hashes, self.folder)  # read once: both in the table
+        (self.folder / "new.bin").write_bytes(b"n" * 500)  # the one file left to read
+        seen = []
+        real = compare._sha256
+
+        def slow(path, read=None, key=""):  # a big file: half of it read, then a while before the rest
+            read[key] = 250
+            time.sleep(1.5)
+            return real(path)
+
+        progress = Progress("photos", unit="files")
+        with (
+            mock.patch.object(compare, "_sha256", side_effect=slow),
+            mock.patch.object(progress, "current_file", side_effect=lambda what, got, of: seen.append((what, got, of))),
+        ):
+            compare.scan(self.hashes, self.folder, progress)
+        self.assertEqual(progress.total_bytes, 500)  # only what is left to read: the others were read before
+        self.assertEqual(progress.counters["bytes"], 500)
+        self.assertIn(("new.bin, 500 B", 250, 500), seen)  # told while the file was being read
 
     def test_the_recycle_bin_is_asked_so_windows_warns_before_deleting_outright(self):  # 3.3 GB lost, 2026-12-24
         from kept.core import recycle  # the Recycle Bin, moved to the core (D224)

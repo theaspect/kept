@@ -125,9 +125,14 @@ The user reads the bars and counts; a wrong one costs trust even when the work i
 - A chat's Links said "3.1k left" while the run's said 7 (the user: "i assume total couls will alwasy be greater or
   equal to specific chat counts", 2026-12-28): the run counted the messages with a link never asked about, the
   chat's own capture its every message. Both now count by one snapshot (`links.Asked`), read once for the pass.
+- Comparing a home folder stood at "1,164,695 of 1,164,715 files (100%), about 0:00 left" for twelve minutes while
+  its last few big files were read (the user: "looks like it hang", 2026-12-29): the bar counted files. It now goes
+  by the bytes left to read, inside each file too (`current_file`).
 
 **Check:**
 - Every bar says what its whole is.
+- Work whose items differ hugely in size (files to read or download) goes by bytes, and a long item reports its
+  bytes as it goes: a count of items stands still on the biggest.
 - A step at 100% that may get more is not the main bar.
 - An unknown total shows a count, never a made-up share.
 - A figure under a chat is that chat's, and a stage is lit there only while it works on that chat. The whole run's

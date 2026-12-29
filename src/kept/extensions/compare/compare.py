@@ -156,11 +156,16 @@ def files_db() -> sqlite3.Connection:
     return db
 
 
-def _sha256(path: Path) -> str:
+def _sha256(path: Path, read: dict[str, int] | None = None, key: str = "") -> str:
+    """The file's hash; `read` gets its bytes read so far under `key`, for the bar (a big file takes minutes)."""
     digest = hashlib.sha256()
+    got = 0
     with open(path, "rb") as f:
         while chunk := f.read(1 << 20):
             digest.update(chunk)
+            got += len(chunk)
+            if read is not None:
+                read[key] = got
     return digest.hexdigest()
 
 
@@ -200,13 +205,16 @@ def _listing(folder: Path, own: list[str]) -> list[tuple[str, int, int]]:
     return found
 
 
-def _read(path: str) -> tuple[str, int, int, str, int | None, float | None] | None:
+def _read(path: str, read: dict[str, int] | None = None) -> tuple[str, int, int, str, int | None, float | None] | None:
     """One file read (in a reader thread): its size and time as the file says, its hash, its picture print."""
     try:
         stat = os.stat(path)
-        sha = _sha256(Path(path))
+        sha = _sha256(Path(path), read, path)
     except OSError:
         return None
+    finally:
+        if read is not None:
+            read.pop(path, None)
     printed = picture_print(Path(path)) if os.path.splitext(path)[1].lower() in PICTURES else None
     value, aspect = (printed[0] - (1 << 63), printed[1]) if printed else (None, None)
     return path, stat.st_size, stat.st_mtime_ns, sha, value, aspect
@@ -249,7 +257,9 @@ def scan(
     found: list[dict[str, Any]] = []
     matched = [0, 0]  # files also in kept so far, their bytes
 
-    def done(path: str, size: int, mtime_ns: int, sha: str, value: int | None, aspect: float | None) -> None:
+    def done(
+        path: str, size: int, mtime_ns: int, sha: str, value: int | None, aspect: float | None, fresh: bool = True
+    ) -> None:
         found.append(
             {
                 "path": path,
@@ -266,7 +276,7 @@ def scan(
             matched[0] += 1
             matched[1] += size
             progress.doing(f"{matched[0]:,} files also in kept so far ({units.size(matched[1])})")
-        progress.update(1, bytes=size)
+        progress.update(1, **({"bytes": size} if fresh else {}))  # the bytes read in this run: the bar's measure
 
     def collect(finished: set[Future]) -> None:
         for future in finished:
@@ -278,22 +288,47 @@ def scan(
             rows.add(row)
             done(*row)
 
+    # The files read before and unchanged first: what is left to read, and its bytes, is then known. The bar goes by
+    # those bytes and by the bytes read inside each file: by files, the last 20 of 1.16 million stood at "100%, about
+    # 0:00 left" for ten minutes while a few big ones were read (the user: "looks like it hang", 2026-12-29).
+    to_read: list[tuple[str, int]] = []
+    for path, size, mtime_ns in listing:
+        cached = db.execute(
+            "SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?", (path,)
+        ).fetchone()
+        if cached and (cached[0], cached[1]) == (size, mtime_ns):
+            done(path, size, mtime_ns, cached[2], cached[3], cached[4], fresh=False)
+        else:
+            to_read.append((path, size))
+    if progress is not None:
+        progress.total_bytes = sum(size for _, size in to_read)
+    sizes = dict(to_read)
+    reading: dict[str, int] = {}  # each file being read: its bytes read so far (written by the readers)
+
+    def waited(pending: set[Future], everything: bool) -> set[Future]:
+        """Wait for one read to end (or all of them), telling the bar every second how far the reads in hand are."""
+        while True:
+            finished, rest = wait(pending, timeout=1.0, return_when="ALL_COMPLETED" if everything else FIRST_COMPLETED)
+            if finished:
+                collect(finished)
+            if not rest or (finished and not everything):
+                return rest
+            pending = rest
+            now = dict(reading)  # a copy: the readers change it meanwhile
+            if progress is not None and now:
+                biggest = max(now, key=lambda p: sizes.get(p, 0))
+                shown = f"{os.path.basename(biggest)}, {units.size(sizes.get(biggest, 0))}"
+                progress.current_file(shown, sum(now.values()), sum(sizes.get(p, 0) for p in now))
+
     rows = _Rows(db)
     pending: set[Future] = set()
     pool = ThreadPoolExecutor(READERS, thread_name_prefix="compare-read")
     try:
-        for path, size, mtime_ns in listing:
-            cached = db.execute(
-                "SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?", (path,)
-            ).fetchone()
-            if cached and (cached[0], cached[1]) == (size, mtime_ns):
-                done(path, size, mtime_ns, cached[2], cached[3], cached[4])
-                continue
-            pending.add(pool.submit(_read, path))
+        for path, _ in to_read:
+            pending.add(pool.submit(_read, path, reading))
             if len(pending) >= READERS * 4:  # a few queued for each reader, never the whole folder at once
-                finished, pending = wait(pending, return_when=FIRST_COMPLETED)
-                collect(finished)
-        collect(wait(pending).done)
+                pending = waited(pending, everything=False)
+        waited(pending, everything=True)
         pending = set()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
