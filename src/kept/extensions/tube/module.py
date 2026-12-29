@@ -1,6 +1,7 @@
-"""YouTube videos as a module of its own (D202): its settings ([youtube], off until the user turns it on: it fetches
-from YouTube, possibly with the user's own cookies), its step (videos the archive links to, downloaded with yt-dlp),
-its downloads (yt-dlp, Deno, FFmpeg: depbook, each pinned by SHA-256), its pace and its card part."""
+"""Tube videos as a module of its own (D202, D232): its settings ([youtube], the name it had before it took other
+sites: off until the user turns it on, as it fetches from the sites, possibly with the user's own cookies), its step
+(the videos the archive links to on the listed sites, downloaded with yt-dlp), its downloads (yt-dlp, Deno, FFmpeg:
+depbook, each pinned by SHA-256), its pace and its card part."""
 
 import logging
 from dataclasses import dataclass
@@ -8,38 +9,41 @@ from typing import TYPE_CHECKING, Any
 
 from kept.core import registry
 from kept.core.limits import Limit
-from kept.extensions.youtube import youtube
+from kept.extensions.tube import tube
 from kept.steps.models import File, Model
 
 if TYPE_CHECKING:
     from kept.core.settings import Settings
 
-log = logging.getLogger("kept.youtube")
+log = logging.getLogger("kept.tube")
 
 COOKIES = {"none": "None", "firefox": "Firefox's", "file": "A cookies.txt file"}
 
 
 @dataclass(frozen=True)
-class YouTubeSettings:
-    """YouTube videos (youtube.py)."""
+class TubeSettings:
+    """Tube videos (tube.py)."""
 
-    enabled: bool = False  # nothing is fetched from YouTube until the user turns it on
+    enabled: bool = False  # nothing is fetched from the sites until the user turns it on
+    sites: tuple[str, ...] = tube.SITES  # the sites whose videos are fetched (Q270: "b"), as hosts
     max_height: int = 720  # the quality cap (Q199: "720 is ok")
     cookies: str = "none"  # none | firefox | file (Q200: all three)
     cookies_file: str = ""  # a Netscape cookies.txt, with cookies "file"
-    # its own proxy (Q203: "a"), for a YouTube this PC reaches only through one while the rest of kept goes direct
+    # its own proxy (Q203: "a"), for sites this PC reaches only through one while the rest of kept goes direct
     # (D203): "" follows Settings > Proxy; else its address, http://host:port or socks5://host:port
     proxy: str = ""
 
 
-EVERY = 30.0  # seconds between two videos' starts: YouTube is asked at an unhurried pace (the module's limit)
+EVERY = 30.0  # seconds between two videos' starts, whichever site: each is asked at an unhurried pace (the limit)
 
 
-def parse_settings(values: dict[str, Any]) -> YouTubeSettings:
-    d = YouTubeSettings()
+def parse_settings(values: dict[str, Any]) -> TubeSettings:
+    d = TubeSettings()
     cookies = str(values.get("cookies", d.cookies))
-    return YouTubeSettings(
+    sites = values.get("sites", d.sites)
+    return TubeSettings(
         enabled=bool(values.get("enabled", d.enabled)),
+        sites=tube.listed(sites.split(",") if isinstance(sites, str) else map(str, sites or ())) or d.sites,
         max_height=min(2160, max(144, int(values.get("max_height", d.max_height)))),
         cookies=cookies if cookies in COOKIES else d.cookies,
         cookies_file=str(values.get("cookies_file", d.cookies_file)),
@@ -51,9 +55,9 @@ YTDLP = "yt-dlp-2026.12.06/yt-dlp.exe"
 DENO = "deno-2.9.9/deno.exe"
 FFMPEG = "ffmpeg-9.0.2/ffmpeg.exe"
 TOOLS = Model(
-    "youtube",
-    "YouTube: yt-dlp, Deno and FFmpeg",
-    "downloading the YouTube videos the archive links to",
+    "tube",
+    "Tube videos: yt-dlp, Deno and FFmpeg",
+    "downloading the videos the archive links to (YouTube, Rutube and the other listed sites)",
     (
         File(
             YTDLP,
@@ -81,22 +85,22 @@ TOOLS = Model(
         ),
     ),
     needed=lambda settings: (
-        "YouTube videos is on" if getattr(settings, "youtube", None) and settings.youtube.enabled else ""
+        "Tube videos is on" if getattr(settings, "youtube", None) and settings.youtube.enabled else ""
     ),
 )
 
 
-def tools() -> youtube.Tools | None:
+def tools() -> tube.Tools | None:
     """The downloaded programs, or None while one is missing."""
     paths = [f.path() for f in TOOLS.files]
     if not all(p.is_file() for p in paths):
         return None
-    return youtube.Tools(*paths)
+    return tube.Tools(*paths)
 
 
-def _cookies_problem(rules: YouTubeSettings) -> str:
+def _cookies_problem(rules: TubeSettings) -> str:
     if rules.cookies == "file" and not rules.cookies_file:
-        return "cookies from a file, but no file is named (Settings, YouTube videos)"
+        return "cookies from a file, but no file is named (Settings, Tube videos)"
     if rules.cookies == "file":
         from pathlib import Path
 
@@ -105,23 +109,23 @@ def _cookies_problem(rules: YouTubeSettings) -> str:
     return ""
 
 
-def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[youtube.VideoStep]:
+def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[tube.VideoStep]:
     rules = settings.youtube
     if not rules.enabled:
         return []
     found = tools()
     if found is None:
-        log.warning("YouTube videos cannot run here: its downloads are missing (Settings > Data and models)")
+        log.warning("Tube videos cannot run here: its downloads are missing (Settings > Data and models)")
         return []
     if problem := _cookies_problem(rules):
-        log.warning("YouTube videos cannot run here: %s", problem)
+        log.warning("Tube videos cannot run here: %s", problem)
         return []
-    return [youtube.VideoStep(found, rules, chat_id, proxy=through(settings))]
+    return [tube.VideoStep(found, rules, chat_id, proxy=through(settings))]
 
 
 def through(settings: "Settings") -> str | None:
-    """yt-dlp's --proxy: YouTube's own when set, else as kept's other web requests go."""
-    return settings.youtube.proxy or youtube.proxy_of(settings.proxy)
+    """yt-dlp's --proxy: the module's own when set, else as kept's other web requests go."""
+    return settings.youtube.proxy or tube.proxy_of(settings.proxy)
 
 
 def stage_off(settings: "Settings", chosen: dict | None = None) -> str:
@@ -129,7 +133,7 @@ def stage_off(settings: "Settings", chosen: dict | None = None) -> str:
     youtube": a stage that is off was left out, so the feature did not seem to exist; D212)."""
     rules = settings.youtube
     if not rules.enabled:
-        return "off: Settings, YouTube videos turns it on"
+        return "off: Settings, Tube videos turns it on"
     if tools() is None:
         return "its downloads are missing (Settings, Data and models)"
     if chosen is not None and chosen.get("youtube") == "off":
@@ -138,48 +142,56 @@ def stage_off(settings: "Settings", chosen: dict | None = None) -> str:
 
 
 def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
-    """The Doctor's line when YouTube videos is on but cannot run here."""
-    if not settings.youtube.enabled or youtube.VideoStep.name in running:
+    """The Doctor's line when Tube videos is on but cannot run here."""
+    if not settings.youtube.enabled or tube.VideoStep.name in running:
         return []
     why = (
         "its downloads are missing (Settings, Data and models)"
         if tools() is None
         else _cookies_problem(settings.youtube)
     )
-    return [(youtube.VideoStep.name, youtube.VideoStep.doctor, "video", why)] if why else []
+    return [(tube.VideoStep.name, tube.VideoStep.doctor, "video", why)] if why else []
 
 
 def health(current: "Settings") -> list[dict[str, Any]]:
-    """This PC, for YouTube videos: the downloads and the cookies."""
+    """This PC, for Tube videos: the downloads and the cookies."""
     rules = current.youtube
     if not rules.enabled:
-        return [{"what": "YouTube videos", "state": "off", "detail": "off: Settings > YouTube videos turns it on"}]
+        return [{"what": "Tube videos", "state": "off", "detail": "off: Settings > Tube videos turns it on"}]
     if tools() is None:
-        return [{"what": "YouTube videos", "state": "warn", "detail": "yt-dlp, Deno and FFmpeg not downloaded yet "
+        return [{"what": "Tube videos", "state": "warn", "detail": "yt-dlp, Deno and FFmpeg not downloaded yet "
                  "(Settings, Data and models)"}]  # fmt: skip
     if problem := _cookies_problem(rules):
-        return [{"what": "YouTube videos", "state": "warn", "detail": problem}]
+        return [{"what": "Tube videos", "state": "warn", "detail": problem}]
     said = {"none": "without cookies", "firefox": "with Firefox's cookies", "file": "with the cookies file"}
     via = through(current)
     route = "direct" if via == "" else "through this PC's proxy" if via is None else f"through {via}"
-    return [{"what": "YouTube videos", "state": "ok", "detail": f"yt-dlp, up to {rules.max_height}p, "
-             f"{said[rules.cookies]}, {route}"}]  # fmt: skip
+    return [{"what": "Tube videos", "state": "ok", "detail": f"yt-dlp, {', '.join(rules.sites)}, up to "
+             f"{rules.max_height}p, {said[rules.cookies]}, {route}"}]  # fmt: skip
 
 
 SECTION = (
     "▶️",
-    "YouTube videos",
-    "The YouTube videos your chats link to, downloaded with yt-dlp when Telegram gave no file: kept with their "
-    "message, played on the card, read and searched like any video.",
+    "Tube videos",
+    "The videos your chats link to on YouTube, Rutube and the other sites you list, downloaded with yt-dlp when "
+    "Telegram gave no file: kept with their message, played on the card, read and searched like any video.",
     True,
 )
 DECLARES = {
     "youtube.enabled": dict(
-        label="Download linked YouTube videos",
+        label="Download linked videos",
         kind="bool",
-        help="Each YouTube video a chat links to, and Telegram gave no file for, is downloaded once and kept with "
-        "every message linking it. Which chats: each chat's own setting, at first the ★ chats. Needs yt-dlp, "
-        "Deno and FFmpeg (Data and models, 230 MB).",
+        help="Each video a chat links to on one of the sites below, and Telegram gave no file for, is downloaded "
+        "once and kept with every message linking it. Which chats: each chat's own setting, at first the ★ chats. "
+        "Needs yt-dlp, Deno and FFmpeg (Data and models, 230 MB).",
+        applies="sync",
+    ),
+    "youtube.sites": dict(
+        label="Sites",
+        kind="list",
+        placeholder="youtube.com, rutube.ru",
+        help="The sites whose videos are downloaded, by address: youtube.com (youtu.be too), rutube.ru, or any other "
+        "site yt-dlp can download from. A link to a channel or a playlist is left out.",
         applies="sync",
     ),
     "youtube.max_height": dict(
@@ -195,8 +207,9 @@ DECLARES = {
         label="Signed in with",
         kind="choice",
         choices=COOKIES,
-        help="None: as anyone, for public videos. Firefox's: your YouTube session in Firefox (Chrome and Edge "
-        "cannot be read on Windows). A file: a cookies.txt you exported, best from a private window. Videos "
+        help="None: as anyone, for public videos. Firefox's: your sessions in Firefox (Chrome and Edge "
+        "cannot be read on Windows), for every listed site. A file: a cookies.txt you exported, best from a "
+        "private window. Videos "
         "you can see only when signed in (age-restricted, members only) need one; many downloads under your "
         "account may get it asked to prove it is not a bot.",
         applies="sync",
@@ -205,7 +218,7 @@ DECLARES = {
         label="Through a proxy of its own",
         kind="text",
         placeholder="http://127.0.0.1:8118",
-        help="For a YouTube this PC reaches only through a proxy, while the rest of kept goes direct. Empty: as "
+        help="For sites this PC reaches only through a proxy, while the rest of kept goes direct. Empty: as "
         "Settings, Proxy says. Else its address: http://host:port or socks5://host:port.",
         applies="sync",
     ),
@@ -220,46 +233,47 @@ DECLARES = {
 
 MANIFEST = registry.register(
     registry.Plugin(
-        name="youtube",
-        title="YouTube videos",
+        name="tube",
+        title="Tube videos",
         resources="web",
         contributes={
             "kept.card-parts": ("card-parts.js",),
-            "kept.stages": (  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
-                registry.Stage(youtube.VideoStep.phase, "▶", "YouTube", 40, nudge="nudge-play", off=stage_off),
+            "kept.stages": (  # its own circle ("youtube deserves it's own bubble", D202; "rename youtube bubble just
+                # to tube", D232)
+                registry.Stage(tube.VideoStep.phase, "▶", "Tube", 40, nudge="nudge-play", off=stage_off),
             ),
             "kept.chat-settings": (
                 {
                     "youtube": dict(
-                        label="YouTube videos",
+                        label="Tube videos",
                         kind="choice",
                         default="star",
-                        short="YouTube",
+                        short="Tube",
                         choices={"star": "With ★", "on": "On", "off": "Off"},
-                        help="Download the YouTube videos this chat links to (Settings, YouTube videos, when it is on). With "
-                        "★: while the chat is ★ on the main page.",
+                        help="Download the videos this chat links to on the listed sites (Settings, Tube videos, when "
+                        "it is on). With ★: while the chat is ★ on the main page.",
                     )
                 },
             ),
             "kept.settings": (
                 registry.SettingsSection(
-                    key="youtube", section=SECTION, declares=DECLARES, defaults=YouTubeSettings, parse=parse_settings
+                    key="youtube", section=SECTION, declares=DECLARES, defaults=TubeSettings, parse=parse_settings
                 ),
             ),
             "kept.health": (health,),
             "kept.dataflow": (
                 registry.Dataflow(
-                    accepts=youtube.VideoStep.accepts,
-                    produces=youtube.VideoStep.produces + ("capture:youtube",),
-                    consumes=("net:youtube.com",),
+                    accepts=tube.VideoStep.accepts,
+                    produces=tube.VideoStep.produces + (f"capture:{tube.CAPTURE}", f"capture:{tube.TUBE}"),
+                    consumes=tube.VideoStep.uses,
                 ),
             ),
             "kept.steps": (_steps,),
-            "kept.limits": ({"net:youtube.com": Limit(1, EVERY)},),
+            "kept.limits": ({"net:tube": Limit(1, EVERY)},),
             "kept.models": (TOOLS,),
             "kept.doctor": (_cannot_run,),
         },
         # one video at a time, 30 s between two starts
-        services={"card-parts": {youtube.CAPTURE: youtube.card_part}},
+        services={"card-parts": {tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part}},
     )
 )

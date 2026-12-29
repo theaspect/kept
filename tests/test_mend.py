@@ -349,7 +349,7 @@ class MendTest(unittest.TestCase):
         steps = [
             SimpleNamespace(phase="reading text in pictures"),
             SimpleNamespace(phase="making the search index"),
-            SimpleNamespace(phase="downloading YouTube videos"),
+            SimpleNamespace(phase="downloading linked videos"),
         ]  # its own circle (D202)
         with mock.patch.object(dataflow, "steps", return_value=steps):
             self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
@@ -361,7 +361,7 @@ class MendTest(unittest.TestCase):
                         "reading messages",
                         "checking links",
                         "downloading files",
-                        "downloading YouTube videos",
+                        "downloading linked videos",
                         "reading text in pictures",
                         "making the search index",
                     ],

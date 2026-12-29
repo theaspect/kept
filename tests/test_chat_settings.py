@@ -133,7 +133,7 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertNotIn("made_up", chat_settings.defaults())  # gone with the module
         self.assertEqual(  # the modules' own, from their manifests
             {n: s["label"] for n, s in chat_settings.declared().items() if n in ("ocr", "transcripts", "youtube")},
-            {"ocr": "Text in pictures", "transcripts": "Transcripts", "youtube": "YouTube videos"},
+            {"ocr": "Text in pictures", "transcripts": "Transcripts", "youtube": "Tube videos"},
         )
 
     def test_the_offline_steps_pass_over_a_chat_switched_off(self):

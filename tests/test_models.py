@@ -148,7 +148,7 @@ class ModelsTest(unittest.TestCase):
                     "embedding-4b": "embeddings",
                     "embedding-0.6b": "embeddings",
                     "faces": "people",
-                    "youtube": "youtube",
+                    "tube": "tube",
                 },
             )
             source = Path(models.__file__).read_text(encoding="utf-8")

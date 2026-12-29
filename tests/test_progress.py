@@ -133,11 +133,11 @@ class ProgressTest(unittest.TestCase):
             steps,
             ["reading messages", "checking links", "downloading files", "transcribing", "making the search index"],
         )  # links: a stage of their own (Q103)
-        self.assertEqual(  # each stage's reason its module's (D212); YouTube's circle shown crossed out, not left out
+        self.assertEqual(  # each stage's reason its module's (D212); Tube's circle shown crossed out, not left out
             off,
             {
                 "reading text in pictures": "off in this chat's settings",
-                "downloading YouTube videos": "off: Settings, YouTube videos turns it on",
+                "downloading linked videos": "off: Settings, Tube videos turns it on",
             },
         )
         no_files = _program(Settings(), defaults(), "no downloads asked for this run")
@@ -159,7 +159,7 @@ class ProgressTest(unittest.TestCase):
                         "reading messages": "running",
                         "checking links": "waiting",
                         "downloading files": "waiting",
-                        "downloading YouTube videos": "off",
+                        "downloading linked videos": "off",
                         "reading text in pictures": "off",
                         "transcribing": "waiting",
                         "making the search index": "waiting",
@@ -186,7 +186,7 @@ class ProgressTest(unittest.TestCase):
         stage = registry.Stage("weighing made-up things", "⚖", "Weights", 45, long="made-up weights")
         with registry.trial(registry.Plugin(name="made-up", title="Made up", contributes={"kept.stages": (stage,)})):
             names = progress.stages()
-            self.assertEqual(names.index("weighing made-up things"), names.index("downloading YouTube videos") + 1)
+            self.assertEqual(names.index("weighing made-up things"), names.index("downloading linked videos") + 1)
             self.assertEqual(
                 progress.stage_looks()["weighing made-up things"],
                 {"icon": "⚖", "short": "Weights", "long": "made-up weights", "nudge": ""},
@@ -198,7 +198,7 @@ class ProgressTest(unittest.TestCase):
                 "reading messages",
                 "checking links",
                 "downloading files",
-                "downloading YouTube videos",
+                "downloading linked videos",
                 "reading text in pictures",
                 "transcribing",
                 "making the search index",

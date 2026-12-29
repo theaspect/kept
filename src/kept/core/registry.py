@@ -93,7 +93,7 @@ class Stage:
     name: str  # the start of its steps' phases: "reading text in pictures"
     icon: str  # its pictogram: "🔤"
     short: str  # its name under the circle, short so it never wraps: "OCR"
-    order: int  # its place on the strip: messages 10, links 20, files 30, YouTube 40, text in pictures 50,
+    order: int  # its place on the strip: messages 10, links 20, files 30, Tube 40, text in pictures 50,
     # transcripts 60, the search index 70
     long: str = ""  # what a short name means, in its tip: "text in pictures"
     nudge: str = ""  # a pictogram centred by eye: "nudge-play" (a play triangle's weight is off its middle)

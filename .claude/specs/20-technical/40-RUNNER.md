@@ -28,7 +28,7 @@ Steps never pace themselves: they name the resources a batch needs, and the runn
 | Resource | Limit | Used by |
 | --- | --- | --- |
 | `telegram` | one TDLib client; the shared request budget; `FLOOD_WAIT` pauses every Telegram step | history, downloads, Telegram's previews, origin checks (later) |
-| `net:<host>` | one request at a time per host, a pause between, backoff on 429 | FxEmbed, X's video server, YouTube, IMAP, Toggl |
+| `net:<host>` | one request at a time per host, a pause between, backoff on 429 | FxEmbed, X's video server, linked videos (`net:tube`, one for every site, D232), IMAP, Toggl |
 | `gpu` | in a job: by the card's memory, across kept's processes (`gpu.py`, D089); elsewhere one batch at a time | Whisper, embeddings, a vision model |
 | `cpu` | `cpu_slots` batches at a time (default: cores / 2) | OCR, video frames, hashing |
 | `db.write` | one writer; `keep` is short | every step |

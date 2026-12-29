@@ -2,6 +2,30 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D232 — Linked videos from any site yt-dlp takes, listed in settings; the module is Tube (2026-12-29)
+
+The user, on a card linking two Rutube videos: "can yt-dlp download from rutube?" (Q270: "b and probably rename
+youtube bubble just to tube"). D202's step now fetches the videos of every site in a list:
+- **Settings > Tube videos > Sites** (`youtube.sites`): hosts, `youtube.com, rutube.ru` at first. A link counts when
+  its host is a listed one or below it (`www.`, `m.`); `youtube.com` stands for all of YouTube's addresses
+  (`youtu.be`, `youtube-nocookie.com`). Emptied, the list falls back to the default.
+- **Each video once:** YouTube's by its id, as before; another site's by its link without share trackers and fragment
+  (`https://`, the host without `www.` and `m.`). A site's bare address (no path) is not asked.
+- **A link that is not one video** (a channel, a playlist): yt-dlp stops at its first entry
+  (`--break-match-filters !playlist_index`) and the answer is `unavailable`: never asked again.
+- **What is kept:** YouTube's as before (capture kind `youtube`, file `youtube:<id>`, role `youtube.video`); another
+  site's as capture kind `tube`, file `tube:<the first 16 hex of the link's SHA-256>`, role `tube.video`. The card
+  names the site as yt-dlp does (Rutube).
+- **Pace:** one limit for every site, `net:tube` (was `net:youtube.com`): one video at a time, 30 s between two
+  starts.
+- **Names:** the module is `extensions/tube`, its circle "Tube", its settings section and chat setting "Tube
+  videos". The stored names stay: the settings section `[youtube]`, the chat setting `youtube`, YouTube's captures and
+  files.
+*Why:* yt-dlp already knows the sites (1,800 extractors); a list keeps what is fetched the user's choice. Rejected: a
+module per site (the same step three times); every link handed to yt-dlp (its generic extractor tries any page, so
+each article would be fetched once more); renaming the stored names (an upgrade of every archive and settings file
+for nothing visible).
+
 ## D231 — Pictures: folders moved into kept, then Karakeep (spec, 2026-12-28)
 
 The user: "i have folders and want to be able to search in it", "first load from folders, preserving timeline and

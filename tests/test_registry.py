@@ -47,7 +47,7 @@ class RegistryTest(unittest.TestCase):
 
         places = viewer.places_view()
         self.assertEqual(places["settings"]["People"], "faces")  # a module's section, by its title
-        self.assertEqual(places["settings"]["YouTube videos"], "youtube")
+        self.assertEqual(places["settings"]["Tube videos"], "youtube")
         self.assertEqual(places["settings"]["Proxy"], "proxy")  # the core's own
         self.assertEqual(places["pages"]["People page"], "/people")  # a module's page
         self.assertEqual(places["pages"]["Compare page"], "/compare")  # by its menu's words ("🔍 Compare")

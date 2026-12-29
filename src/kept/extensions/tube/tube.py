@@ -1,17 +1,22 @@
-"""YouTube videos the archive links to, downloaded with yt-dlp (D202, Q199-Q201): the ones Telegram gave no file for.
+"""Videos the archive links to, downloaded with yt-dlp (D202, D232, Q199-Q201, Q270): the ones Telegram gave no file
+for, from YouTube, Rutube and any other site listed in Settings > Tube videos > Sites.
 
-One background step (network work: low power, D132), paced by the module's limit on `net:youtube.com`. It goes
-through the messages linking to YouTube in the chats whose switch is on (the chat setting `youtube`: "with ★" by
-default, so the ★ chats), and fetches each video once, however many messages link it, at the quality cap (720p by
-default) as one MP4: yt-dlp picks the streams, FFmpeg joins them, Deno runs yt-dlp-ejs's answer to YouTube's
-JavaScript challenge. The video is kept as a file of every message linking it (`youtube:<id>`, role
-`youtube.video`), so the card shows it and the picture reader, Whisper and the search take it like any video.
+One background step (network work: low power, D132), paced by the module's limit on `net:tube`. It goes through the
+messages linking to a listed site in the chats whose switch is on (the chat setting `youtube`: "with ★" by default, so
+the ★ chats), and fetches each video once, however many messages link it, at the quality cap (720p by default) as one
+MP4: yt-dlp picks the streams, FFmpeg joins them, Deno runs yt-dlp-ejs's answer to YouTube's JavaScript challenge.
+The video is kept as a file of every message linking it, so the card shows it and the picture reader, Whisper and
+the search take it like any video. YouTube's as before (D202): by its id, file `youtube:<id>`, role `youtube.video`,
+captures of kind `youtube`; another site's by its link without share trackers (D232): file `tube:<hash>`, role
+`tube.video`, captures of kind `tube`.
 
-Every answer is a link capture (kind `youtube`): `ok` with what yt-dlp said of the video (title, channel, length,
-size); `unavailable` (private, removed, members only, the channel gone): never asked again; `error`: asked again a
-day later. Five errors in a row, or YouTube asking to sign in to prove this is not a bot, end the step for the run.
+Every answer is a link capture: `ok` with what yt-dlp said of the video (title, channel, length, size);
+`unavailable` (private, removed, members only, the channel gone, a link to many videos): never asked again; `error`:
+asked again a day later. Five errors in a row, or a site asking to sign in to prove this is not a bot, end the step
+for the run.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -20,23 +25,27 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit, urlunsplit
 
-from kept.core import config
+from kept.core import config, urls
 
 if TYPE_CHECKING:
-    from kept.extensions.youtube.module import YouTubeSettings
+    from kept.extensions.tube.module import TubeSettings
     from kept.steps.pipeline import Done, Work
 
-log = logging.getLogger("kept.youtube")
+log = logging.getLogger("kept.tube")
 
-CAPTURE = "youtube"
+CAPTURE = "youtube"  # YouTube's captures (D202)
 FILE_KEY = "youtube:"  # message_files.unique_id: the prefix, then the video's id
 ROLE = "youtube.video"
+TUBE = "tube"  # every other site's (D232): its captures' kind, its files' key prefix and role, `tube.video`
+SITES = ("youtube.com", "rutube.ru")  # Settings > Tube videos > Sites at first
+YOUTUBE = urls.SITES["youtube"]  # youtube.com stands for all of them
 RETRY_AFTER = "-1 day"
 IN_A_ROW = 5  # errors in a row that end the step's run
 RUN_SECONDS = 3 * 3600  # one video's download at most (a long one at 720p takes minutes, not hours)
@@ -57,18 +66,79 @@ GONE = (
     "join this channel",
     "this video is no longer available",
     "copyright claim",
+    "http error 404",
+    "http error 410",
 )
-# YouTube refusing this PC for now: the step stops for the run, tried again on a later one
+# a site refusing this PC for now: the step stops for the run, tried again on a later one
 REFUSED = ("not a bot", "http error 429", "too many requests")
+NOT_ONE = "a link to many videos (a channel or a playlist), not to one"
+MANY = 101  # yt-dlp's exit code once --break-match-filters stopped it at a playlist's first entry
 
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+@dataclass(frozen=True)
+class Video:
+    """One video to fetch: the address yt-dlp is given (its captures' url), its captures' kind, its file's key."""
+
+    url: str
+    kind: str
+    file: str
+
+
+def youtube_video(video_id: str) -> Video:
+    return Video(WATCH.format(id=video_id), CAPTURE, FILE_KEY + video_id)
+
+
+def site_video(link: str) -> Video:
+    """Another site's video: by its address (`address`), its file by the address's hash."""
+    url = address(link)
+    return Video(url, TUBE, f"{TUBE}:{hashlib.sha256(url.encode()).hexdigest()[:16]}")
+
+
 def video_ids(raw: str) -> list[str]:
     """The YouTube videos a message's stored JSON links to, in order, once each."""
     return list(dict.fromkeys(m.group(1) for m in ID.finditer(raw)))
+
+
+def _host(host: str | None) -> str:
+    return (host or "").lower().removeprefix("www.").removeprefix("mobile.").removeprefix("m.")
+
+
+def address(link: str) -> str:
+    """Another site's video as it is asked and kept once: https://, the host without www. and m., no share trackers,
+    no fragment."""
+    parts = urlsplit(urls.clean_url(link if "://" in link else "https://" + link))
+    return urlunsplit(("https", _host(parts.hostname), parts.path, parts.query, ""))
+
+
+def listed(sites: Iterable[str]) -> tuple[str, ...]:
+    """The sites as hosts: 'https://www.rutube.ru/' -> 'rutube.ru'; once each, in order."""
+    hosts = (_host(urlsplit(s if "://" in s else "https://" + s.strip()).hostname) for s in sites if s.strip())
+    return tuple(dict.fromkeys(h for h in hosts if h))
+
+
+def _on(host: str, sites: tuple[str, ...]) -> bool:
+    return any(host == s or host.endswith("." + s) for s in sites)
+
+
+def videos_of(raw: str, links: str, youtube: bool, others: tuple[str, ...]) -> list[tuple[Video, str]]:
+    """(the video, the link as written) of each video a message links to: YouTube's by their ids in its stored JSON,
+    the other listed sites' in its links (a site's bare address is not a video)."""
+    found = []
+    if youtube:
+        found += [(youtube_video(m.group(1)), _link_at(raw, m.start(), m.end())) for m in ID.finditer(raw)]
+    for link in links.split() if others else ():
+        try:
+            parts = urlsplit(link)
+            host = _host(parts.hostname)
+        except ValueError:  # not an address after all ('http://[')
+            continue
+        if _on(host, others) and parts.path.strip("/"):
+            found.append((site_video(link), link))
+    return found
 
 
 @dataclass(frozen=True)
@@ -88,62 +158,60 @@ def chats_on(db: sqlite3.Connection) -> set[int]:
     from kept.store import chat_settings
 
     chosen = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'youtube'").fetchall())
-    starred = set(chat_settings.home_lists(db)[0])
-    linking = {
-        r[0] for r in db.execute("SELECT DISTINCT chat_id FROM message_facts WHERE instr(sites, ',youtube,') > 0")
-    }
-
-    def on(chat: int) -> bool:
-        choice = chosen.get(chat, "star")
-        return choice == "on" or (choice == "star" and chat in starred)
-
-    return {c for c in linking if on(c)}
+    starred = {c for c in chat_settings.home_lists(db)[0] if chosen.get(c, "star") == "star"}
+    return starred | {c for c, value in chosen.items() if value == "on"}
 
 
 # ---- what is left to fetch
 
 
-def wanted(db: sqlite3.Connection, chat_id: int | None = None) -> dict[str, list[tuple[int, int, str]]]:
-    """Video id -> the messages linking it, (chat, message, the link as written), in the chats switched on: those
-    whose message has no video Telegram gave (its link preview's), and that were not asked already (an answer, or an
-    error less than a day old)."""
+def wanted(
+    db: sqlite3.Connection, sites: Iterable[str] = SITES, chat_id: int | None = None
+) -> dict[Video, list[tuple[int, int, str]]]:
+    """Video -> the messages linking it, (chat, message, the link as written), in the chats switched on: those whose
+    message has no video Telegram gave (its link preview's), and that were not asked already (an answer, or an error
+    less than a day old)."""
+    hosts = listed(sites)
+    youtube = any(h in YOUTUBE for h in hosts)
+    others = tuple(h for h in hosts if h not in YOUTUBE)
     chats = chats_on(db)
     if chat_id is not None:
         chats &= {chat_id}
-    if not chats:
+    if not chats or not (youtube or others):
         return {}
+    marks = ",".join("?" * len(chats))
     given = {
         (r[0], r[1])
         for r in db.execute(
-            "SELECT DISTINCT f.chat_id, f.message_id FROM message_files f JOIN message_facts x USING (chat_id, "
-            "message_id) WHERE instr(x.sites, ',youtube,') > 0 AND f.role LIKE 'link_preview%video%' "
-            "AND f.status IN ('stored', 'pending')"
+            "SELECT DISTINCT chat_id, message_id FROM message_files WHERE role LIKE 'link_preview%video%' "
+            f"AND status IN ('stored', 'pending') AND chat_id IN ({marks})",
+            tuple(chats),
         )
     }
     asked = {
         r[0]
         for r in db.execute(
-            "SELECT DISTINCT url FROM link_captures WHERE kind = ? AND (status IN ('ok', 'unavailable') OR "
+            "SELECT DISTINCT url FROM link_captures WHERE kind IN (?, ?) AND (status IN ('ok', 'unavailable') OR "
             f"julianday(captured_at) > julianday('now', '{RETRY_AFTER}'))",
-            (CAPTURE,),
+            (CAPTURE, TUBE),
         )
     }
-    found: dict[str, list[tuple[int, int, str]]] = {}
-    marks = ",".join("?" * len(chats))
-    for chat, message, raw in db.execute(
-        "SELECT x.chat_id, x.message_id, l.raw FROM message_facts x JOIN latest_versions l USING (chat_id, message_id) "
-        f"WHERE instr(x.sites, ',youtube,') > 0 AND x.chat_id IN ({marks}) ORDER BY x.chat_id, x.message_id",
-        tuple(chats),
+    linking = (["instr(x.sites, ',youtube,') > 0"] if youtube else []) + ["instr(lower(x.links), ?) > 0"] * len(others)
+    found: dict[Video, list[tuple[int, int, str]]] = {}
+    for chat, message, links, raw in db.execute(
+        "SELECT x.chat_id, x.message_id, x.links, l.raw FROM message_facts x JOIN latest_versions l "
+        f"USING (chat_id, message_id) WHERE x.chat_id IN ({marks}) AND ({' OR '.join(linking)}) "
+        "ORDER BY x.chat_id, x.message_id",
+        (*chats, *others),
     ):
         if (chat, message) in given:
             continue
-        for match in ID.finditer(raw):
-            video = match.group(1)
-            if WATCH.format(id=video) in asked:
+        for video, link in videos_of(raw, links, youtube, others):
+            if video.url in asked:
                 continue
             where = found.setdefault(video, [])
             if (chat, message) not in [(c, m) for c, m, _ in where]:
-                where.append((chat, message, _link_at(raw, match.start(), match.end())))
+                where.append((chat, message, link))
     return found
 
 
@@ -159,12 +227,12 @@ def _link_at(raw: str, start: int, end: int) -> str:
 
 
 def command(
-    tools: Tools, video: str, folder: Path, rules: "YouTubeSettings", cookies: Path | None, proxy: str | None = None
+    tools: Tools, url: str, folder: Path, rules: "TubeSettings", cookies: Path | None, proxy: str | None = None
 ) -> list[str]:
     """yt-dlp's words for one video: at most `max_height` (H.264 and AAC first, which every browser plays), joined
-    into one MP4 by FFmpeg, its facts printed as JSON once it is in place; no config file of the PC's, no playlist.
-    `proxy`, as kept's own web requests go (Settings, Network): None for Windows' and the environment's (yt-dlp
-    looks them up itself), "" for none, else the proxy's address."""
+    into one MP4 by FFmpeg, its facts printed as JSON once it is in place; no config file of the PC's, no playlist:
+    a link to many videos stops at the first (D232). `proxy`, as kept's own web requests go (Settings, Network):
+    None for Windows' and the environment's (yt-dlp looks them up itself), "" for none, else the proxy's address."""
     height = rules.max_height
     words = [
         str(tools.ytdlp),
@@ -172,6 +240,8 @@ def command(
         "--encoding",
         "utf-8",  # its own output; it follows the Windows locale otherwise, whatever Python is told
         "--no-playlist",
+        "--break-match-filters",
+        "!playlist_index",
         "--no-progress",
         "--no-mtime",
         "--socket-timeout",
@@ -189,7 +259,7 @@ def command(
         "-o",
         str(folder / "video.%(ext)s"),
         "--print",
-        "after_move:%(.{id,title,channel,uploader,duration,width,height,upload_date,ext,filepath})j",
+        "after_move:%(.{id,title,channel,uploader,duration,width,height,upload_date,ext,extractor_key,filepath})j",
     ]
     if proxy is not None:
         words += ["--proxy", proxy]
@@ -197,7 +267,7 @@ def command(
         words += ["--cookies-from-browser", "firefox"]
     elif cookies is not None:
         words += ["--cookies", str(cookies)]
-    return [*words, "--", WATCH.format(id=video)]
+    return [*words, "--", url]
 
 
 Runner = Callable[[list[str], float], tuple[int, str, str]]  # (words, timeout) -> (exit code, stdout, stderr)
@@ -222,11 +292,11 @@ def _run(words: list[str], timeout: float) -> tuple[int, str, str]:
 
 
 def fetch(
-    tools: Tools, video: str, rules: "YouTubeSettings", run: Runner = _run, proxy: str | None = None
+    tools: Tools, url: str, rules: "TubeSettings", run: Runner = _run, proxy: str | None = None
 ) -> tuple[str, str, dict[str, Any] | None, Path | None]:
     """(status, detail, facts, the file) of one video: "ok" with its facts and the MP4 in a folder of its own (the
     caller moves it into the media store and removes the folder), "unavailable" or "error" with yt-dlp's reason."""
-    folder = Path(tempfile.mkdtemp(dir=config.temp_dir(), prefix=".youtube-"))
+    folder = Path(tempfile.mkdtemp(dir=config.temp_dir(), prefix=".tube-"))
     cookies = None
     if rules.cookies == "file" and rules.cookies_file:
         # a copy: yt-dlp writes its cookie jar back into the file it is given
@@ -237,7 +307,7 @@ def fetch(
             shutil.rmtree(folder, ignore_errors=True)
             return "error", f"the cookies file cannot be read: {e}", None, None
     try:
-        code, out, err = run(command(tools, video, folder, rules, cookies, proxy), RUN_SECONDS)
+        code, out, err = run(command(tools, url, folder, rules, cookies, proxy), RUN_SECONDS)
     except subprocess.TimeoutExpired:
         shutil.rmtree(folder, ignore_errors=True)
         return "error", f"yt-dlp took more than {RUN_SECONDS // 3600} hours", None, None
@@ -249,6 +319,8 @@ def fetch(
     if code == 0 and facts and path is not None and path.is_file():
         return "ok", "", {k: v for k, v in facts.items() if k != "filepath"}, path
     shutil.rmtree(folder, ignore_errors=True)
+    if code == MANY or "does not pass filter" in out + err:
+        return "unavailable", NOT_ONE, None, None
     why = _reason(err) or f"yt-dlp ended with {code} and no video"
     status = "unavailable" if any(g in why.lower() for g in GONE) else "error"
     return status, why, None, None
@@ -269,16 +341,16 @@ def _facts(out: str) -> dict[str, Any] | None:
 
 
 def _reason(err: str) -> str:
-    """yt-dlp's own words for a failure: its last ERROR line, without its prefixes."""
+    """yt-dlp's own words for a failure: its last ERROR line, without its prefixes ('[youtube] <id>: ')."""
     errors = [line for line in err.splitlines() if line.startswith("ERROR:")]
     if not errors:
         return ""
     words = errors[-1].removeprefix("ERROR:").strip()
-    return re.sub(r"^\[youtube\] [A-Za-z0-9_-]{11}: ", "", words)[:300]
+    return re.sub(r"^\[[\w:]+\] [^\s:]+: ", "", words)[:300]
 
 
 def refused(detail: str) -> bool:
-    """YouTube refusing this PC for now (it asks to sign in to prove this is not a bot, or too many requests)."""
+    """A site refusing this PC for now (it asks to sign in to prove this is not a bot, or too many requests)."""
     return any(r in detail.lower() for r in REFUSED)
 
 
@@ -287,7 +359,7 @@ def refused(detail: str) -> bool:
 
 def keep(
     db: sqlite3.Connection,
-    video: str,
+    video: Video,
     where: list[tuple[int, int, str]],
     status: str,
     detail: str,
@@ -308,11 +380,12 @@ def keep(
             shutil.rmtree(path.parent, ignore_errors=True)
     now = _now()
     raw = json.dumps(facts, ensure_ascii=False) if facts else None
+    role = ROLE if video.kind == CAPTURE else f"{TUBE}.video"
     for chat, message, link in where:
         db.execute(
             "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (chat, message, WATCH.format(id=video), CAPTURE, link, now, status, detail, raw),
+            (chat, message, video.url, video.kind, link, now, status, detail, raw),
         )
         if stored is None:
             continue
@@ -321,7 +394,7 @@ def keep(
             "sha256, updated_at) VALUES (?, ?, ?, ?, ?, 'video/mp4', 0, 'stored', ?, ?) "
             "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET status = 'stored', sha256 = excluded.sha256, "
             "size = excluded.size, error = NULL, updated_at = excluded.updated_at",
-            (chat, message, FILE_KEY + video, ROLE, stored.size, stored.sha256, now),
+            (chat, message, video.file, role, stored.size, stored.sha256, now),
         )
 
 
@@ -329,18 +402,19 @@ def keep(
 
 
 class VideoStep:
-    """Each YouTube video the switched-on chats link to and Telegram gave no file for, fetched once (D202)."""
+    """Each video the switched-on chats link to on a listed site, and Telegram gave no file for, fetched once (D202,
+    D232)."""
 
-    name, phase, unit, batch = "youtube", "downloading YouTube videos", "videos", 1
-    uses = ("net:youtube.com",)
+    name, phase, unit, batch = "tube", "downloading linked videos", "videos", 1
+    uses = ("net:tube",)
     power = "low"
-    doctor = "YouTube videos linked and not downloaded"
+    doctor = "Linked videos not downloaded yet"
     accepts, produces = (), ("file:video",)
 
     def __init__(
         self,
         tools: Tools,
-        rules: "YouTubeSettings",
+        rules: "TubeSettings",
         chat_id: int | None = None,
         run: Runner = _run,
         proxy: str | None = None,
@@ -354,17 +428,19 @@ class VideoStep:
     def pending(self, db: sqlite3.Connection) -> list["Work"]:
         from kept.steps.pipeline import Work
 
-        return [Work(f"yt|{video}", (video, where)) for video, where in wanted(db, self.chat_id).items()]
+        found = wanted(db, self.rules.sites, self.chat_id)
+        return [Work(f"tube|{video.url}", (video, where)) for video, where in found.items()]
 
     def process(self, db: sqlite3.Connection, batch: list["Work"]) -> list["Done"]:
         from kept.steps.pipeline import Done
 
         if self.errors >= IN_A_ROW:
-            raise RuntimeError(f"YouTube refused {IN_A_ROW} videos in a row: tried again on a later run")
+            raise RuntimeError(f"{IN_A_ROW} videos in a row could not be had, or a site refused this PC: tried again "
+                               "on a later run")  # fmt: skip
         found = []
         for work in batch:
             video, where = work.payload
-            status, detail, facts, path = fetch(self.tools, video, self.rules, self.run, self.proxy)
+            status, detail, facts, path = fetch(self.tools, video.url, self.rules, self.run, self.proxy)
             self.errors = self.errors + 1 if status == "error" else 0
             if status == "error" and refused(detail):
                 self.errors = IN_A_ROW  # this PC is refused for now: the next batch ends the step
@@ -389,29 +465,39 @@ def proxy_of(rules: Any) -> str | None:
     return None
 
 
+def site_name(kind: str, url: str, facts: dict[str, Any] | None = None) -> str:
+    """The site as the card names it: YouTube, else as yt-dlp does (Rutube), else its host."""
+    if kind == CAPTURE:
+        return "YouTube"
+    return (facts or {}).get("extractor_key") or _host(urlsplit(url).hostname)
+
+
 def card_part(capture: sqlite3.Row, card: Any = None) -> dict[str, Any] | None:
     """The video under its link (the `card-parts` service): the player, its title, channel and length; a video
     that will never be had says why. An error says nothing (it is asked again)."""
     from kept.core import render
 
-    video = capture["url"].rsplit("=", 1)[-1]
+    kind, url = capture["kind"], capture["url"]
     if capture["status"] == "unavailable":
         return {
-            "type": "capture:youtube-gone",
-            "url": capture["url"],
+            "type": "capture:tube-gone",
+            "url": url,
+            "site": site_name(kind, url),
             "why": capture["detail"],
             "day": render.local(capture["captured_at"], day=True),
         }
     if capture["status"] != "ok" or card is None:
         return None
-    url = card.media_url(FILE_KEY + video)
-    if not url or not url.startswith("/"):
+    file = FILE_KEY + url.rsplit("=", 1)[-1] if kind == CAPTURE else site_video(url).file
+    media = card.media_url(file)
+    if not media or not media.startswith("/"):
         return None
     facts = render.raw_json(capture["raw"]) or {}
     return {
-        "type": "capture:youtube",
-        "url": capture["url"],
-        "file": url,
+        "type": "capture:tube",
+        "url": url,
+        "site": site_name(kind, url, facts),
+        "file": media,
         "title": facts.get("title") or "",
         "channel": facts.get("channel") or facts.get("uploader") or "",
         "seconds": int(facts.get("duration") or 0),

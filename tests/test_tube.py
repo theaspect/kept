@@ -1,6 +1,6 @@
-"""YouTube videos the chats link to, downloaded with yt-dlp (D202, Q199-Q201): which videos and chats, yt-dlp's
-words, its answers sorted (kept, never to be had, asked again), kept once for every message linking the video, and
-drawn on the card. yt-dlp itself is never run: a fake stands in. Made-up chats and video ids."""
+"""Videos the chats link to, downloaded with yt-dlp (D202, D232, Q199-Q201, Q270): which videos, sites and chats,
+yt-dlp's words, its answers sorted (kept, never to be had, asked again), kept once for every message linking the
+video, and drawn on the card. yt-dlp itself is never run: a fake stands in. Made-up chats, video ids and links."""
 
 import json
 import sys
@@ -13,12 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import config
 from kept.core.message_data import CardContext
-from kept.extensions.youtube import module, youtube
+from kept.extensions.tube import module, tube
 from kept.sources.telegram import raw_messages
 from kept.store import archive, chat_settings
 
 STARRED, HIDDEN = -1005550101, -1005550102
 ONE, TWO = "aaaaaaaaa01", "bbbbbbbbb02"  # made-up video ids
+RU = f"https://rutube.ru/video/{'1' * 32}/"  # a made-up Rutube video
 
 
 def message(chat: int, number: int, text: str, preview_video: bool = False) -> dict:
@@ -36,8 +37,13 @@ def message(chat: int, number: int, text: str, preview_video: bool = False) -> d
     return found
 
 
-RULES = module.YouTubeSettings(enabled=True)
-TOOLS = youtube.Tools(Path("C:/kept/yt-dlp.exe"), Path("C:/kept/deno.exe"), Path("C:/kept/ffmpeg.exe"))
+RULES = module.TubeSettings(enabled=True)
+TOOLS = tube.Tools(Path("C:/kept/yt-dlp.exe"), Path("C:/kept/deno.exe"), Path("C:/kept/ffmpeg.exe"))
+
+
+def ids(found: dict) -> list[str]:
+    """YouTube's videos among those found, by id."""
+    return sorted(v.file.removeprefix(tube.FILE_KEY) for v in found if v.kind == tube.CAPTURE)
 
 
 class ArchiveTest(unittest.TestCase):
@@ -64,7 +70,7 @@ class ArchiveTest(unittest.TestCase):
         self.db.commit()
 
     def test_each_video_once_with_the_messages_linking_it(self):
-        found = youtube.wanted(self.db)
+        found = {v.file.removeprefix(tube.FILE_KEY): where for v, where in tube.wanted(self.db).items()}
         self.assertEqual(sorted(found), [ONE, TWO])
         self.assertEqual([(c, m >> 20) for c, m, _ in found[ONE]], [(STARRED, 1), (STARRED, 2)])
         self.assertEqual(found[ONE][0][2], f"https://www.youtube.com/watch?v={ONE}&t=5")  # the link as written
@@ -73,8 +79,8 @@ class ArchiveTest(unittest.TestCase):
     def test_each_chat_chooses(self):  # "c configurable, start with stars"
         self.switch(HIDDEN, "on")
         self.switch(STARRED, "off")
-        self.assertEqual({c for where in youtube.wanted(self.db).values() for c, _, _ in where}, {HIDDEN})
-        self.assertEqual(sorted(youtube.wanted(self.db, chat_id=HIDDEN)), [TWO])
+        self.assertEqual({c for where in tube.wanted(self.db).values() for c, _, _ in where}, {HIDDEN})
+        self.assertEqual(ids(tube.wanted(self.db, chat_id=HIDDEN)), [TWO])
 
     def test_a_video_telegram_gave_is_left_alone(self):
         raw_messages.record(self.db, message(STARRED, 3, f"https://youtu.be/{TWO}", preview_video=True), "history")
@@ -83,7 +89,63 @@ class ArchiveTest(unittest.TestCase):
             "updated_at) VALUES (?, ?, 'PV1', 'link_preview.type.video.video', 10, 'video/mp4', 9, 'stored', 'now')",
             (STARRED, 3 << 20),
         )
-        self.assertNotIn((STARRED, 3 << 20), [(c, m) for c, m, _ in youtube.wanted(self.db)[TWO]])
+        two = tube.youtube_video(TWO)
+        self.assertNotIn((STARRED, 3 << 20), [(c, m) for c, m, _ in tube.wanted(self.db)[two]])
+
+    def test_the_listed_sites_each_video_once_by_its_link(self):  # Q270: "b"
+        raw_messages.record(
+            self.db,
+            message(STARRED, 4, f"part one {RU} and www.rutube.ru/video/{'1' * 32}/?utm_source=x, the site "
+                    "https://rutube.ru/ and https://vimeo.com/123"),
+            "history",
+        )  # fmt: skip
+        raw_messages.record(self.db, message(STARRED, 5, f"again {RU}#t=5"), "history")
+        self.db.commit()
+        found = tube.wanted(self.db)
+        others = {v.url: where for v, where in found.items() if v.kind == tube.TUBE}
+        self.assertEqual(list(others), [RU])  # one video; the site's bare address and an unlisted site are not
+        self.assertEqual(
+            [(c, m >> 20, link) for c, m, link in others[RU]], [(STARRED, 4, RU), (STARRED, 5, RU + "#t=5")]
+        )
+        self.assertEqual(ids(found), [ONE, TWO])
+
+        only = tube.wanted(self.db, ("rutube.ru", "vimeo.com"))  # YouTube left out of the list: not asked
+        self.assertEqual(sorted(v.url for v in only), [RU, "https://vimeo.com/123"])
+        self.assertEqual(tube.wanted(self.db, ("youtube.com",)).keys(), found.keys() - {tube.site_video(RU)})
+
+    def test_another_sites_video_kept_and_drawn(self):
+        raw_messages.record(self.db, message(STARRED, 4, f"watch {RU}"), "history")
+        self.db.commit()
+
+        def run(words, timeout):
+            self.assertEqual(words[-1], RU)
+            path = self.video(Path(words[words.index("-o") + 1]).parent)
+            facts = {"id": "1" * 32, "title": "A made-up episode", "extractor_key": "Rutube", "duration": 61,
+                     "filepath": str(path)}  # fmt: skip
+            return 0, json.dumps(facts) + "\n", ""
+
+        step = tube.VideoStep(TOOLS, RULES, run=run)
+        step.keep(self.db, step.process(self.db, [w for w in step.pending(self.db) if w.payload[0].kind == tube.TUBE]))
+        video = tube.site_video(RU)
+        row = self.db.execute("SELECT role, status FROM message_files WHERE unique_id = ?", (video.file,)).fetchone()
+        self.assertEqual(tuple(row), ("tube.video", "stored"))
+        capture = self.db.execute("SELECT * FROM link_captures WHERE kind = 'tube'").fetchone()
+        self.assertEqual(capture["url"], RU)
+        part = tube.card_part(capture, CardContext([], lambda key: f"/media/{key}", {}, set()))
+        self.assertEqual((part["type"], part["site"], part["title"], part["file"]),
+                         ("capture:tube", "Rutube", "A made-up episode", f"/media/{video.file}"))  # fmt: skip
+        self.assertNotIn(video, tube.wanted(self.db))  # answered: never asked again
+
+    def test_a_link_to_many_videos_is_never_asked_again(self):  # a channel: yt-dlp stops at its first entry
+        raw_messages.record(self.db, message(STARRED, 4, "https://rutube.ru/channel/111/"), "history")
+        self.db.commit()
+        stopped = (101, "[download] Made-up video does not pass filter (!playlist_index), stopping\n", "")
+        step = tube.VideoStep(TOOLS, RULES, run=lambda words, timeout: stopped)
+        step.keep(self.db, step.process(self.db, [w for w in step.pending(self.db) if w.payload[0].kind == tube.TUBE]))
+        said = self.db.execute("SELECT status, detail FROM link_captures WHERE kind = 'tube'").fetchone()
+        self.assertEqual(tuple(said), ("unavailable", tube.NOT_ONE))
+        gone = tube.card_part(self.db.execute("SELECT * FROM link_captures WHERE kind = 'tube'").fetchone())
+        self.assertEqual((gone["type"], gone["site"]), ("capture:tube-gone", "rutube.ru"))
 
     def video(self, folder: Path) -> Path:
         path = folder / "video.mp4"
@@ -98,22 +160,24 @@ class ArchiveTest(unittest.TestCase):
                      "width": 1280, "filepath": str(path)}  # fmt: skip
             return 0, json.dumps(facts) + "\n", ""
 
-        step = youtube.VideoStep(TOOLS, RULES, run=run)
-        work = [w for w in step.pending(self.db) if w.payload[0] == ONE]
+        step = tube.VideoStep(TOOLS, RULES, run=run)
+        work = [w for w in step.pending(self.db) if w.payload[0] == tube.youtube_video(ONE)]
         step.keep(self.db, step.process(self.db, work))
         rows = self.db.execute(
-            "SELECT message_id >> 20, status, sha256 IS NOT NULL FROM message_files WHERE unique_id = ?",
-            (youtube.FILE_KEY + ONE,),
+            "SELECT message_id >> 20, role, status, sha256 IS NOT NULL FROM message_files WHERE unique_id = ?",
+            (tube.FILE_KEY + ONE,),
         ).fetchall()
-        self.assertEqual([tuple(r) for r in rows], [(1, "stored", 1), (2, "stored", 1)])
+        self.assertEqual(
+            [tuple(r) for r in rows], [(1, "youtube.video", "stored", 1), (2, "youtube.video", "stored", 1)]
+        )
         self.assertEqual(self.db.execute("SELECT count(*) FROM media").fetchone()[0], 1)  # stored once
-        self.assertNotIn(ONE, youtube.wanted(self.db))  # answered: never asked again
-        self.assertEqual(list(Path(self.tmp.name).rglob(".youtube-*")), [])  # yt-dlp's folder removed
+        self.assertEqual(ids(tube.wanted(self.db)), [TWO])  # answered: never asked again
+        self.assertEqual(list(Path(self.tmp.name).rglob(".tube-*")), [])  # yt-dlp's folder removed
 
         capture = self.db.execute("SELECT * FROM link_captures WHERE kind = 'youtube' LIMIT 1").fetchone()
-        part = youtube.card_part(capture, CardContext([], lambda key: f"/media/{key}", {}, set()))
-        self.assertEqual((part["type"], part["title"], part["seconds"], part["file"]),
-                         ("capture:youtube", "A made-up talk", 245, f"/media/youtube:{ONE}"))  # fmt: skip
+        part = tube.card_part(capture, CardContext([], lambda key: f"/media/{key}", {}, set()))
+        self.assertEqual((part["type"], part["site"], part["title"], part["seconds"], part["file"]),
+                         ("capture:tube", "YouTube", "A made-up talk", 245, f"/media/youtube:{ONE}"))  # fmt: skip
 
     def test_its_answers_sorted(self):
         answers = {
@@ -124,23 +188,23 @@ class ArchiveTest(unittest.TestCase):
             ),
             TWO: (1, "", "ERROR: unable to download video data: HTTP Error 503: Service Unavailable"),
         }
-        step = youtube.VideoStep(TOOLS, RULES, run=lambda words, timeout: answers[words[-1][-11:]])
+        step = tube.VideoStep(TOOLS, RULES, run=lambda words, timeout: answers[words[-1][-11:]])
         step.keep(self.db, step.process(self.db, step.pending(self.db)))
         said = dict(self.db.execute("SELECT url, status || ': ' || detail FROM link_captures").fetchall())
         self.assertEqual(
-            said[youtube.WATCH.format(id=ONE)], "unavailable: Private video. Sign in if you've been granted access"
+            said[tube.WATCH.format(id=ONE)], "unavailable: Private video. Sign in if you've been granted access"
         )
-        self.assertIn("error: unable to download", said[youtube.WATCH.format(id=TWO)])
-        self.assertEqual(youtube.wanted(self.db), {})  # neither asked again today
+        self.assertIn("error: unable to download", said[tube.WATCH.format(id=TWO)])
+        self.assertEqual(tube.wanted(self.db), {})  # neither asked again today
         self.db.execute("UPDATE link_captures SET captured_at = '2000-01-01T00:00:00+00:00'")
-        self.assertEqual(sorted(youtube.wanted(self.db)), [TWO])  # the error, a day later; never the private one
+        self.assertEqual(ids(tube.wanted(self.db)), [TWO])  # the error, a day later; never the private one
 
         capture = self.db.execute("SELECT * FROM link_captures WHERE status = 'unavailable' LIMIT 1").fetchone()
-        self.assertEqual(youtube.card_part(capture)["type"], "capture:youtube-gone")
+        self.assertEqual(tube.card_part(capture)["type"], "capture:tube-gone")
 
-    def test_youtube_refusing_this_pc_ends_the_run(self):
+    def test_a_site_refusing_this_pc_ends_the_run(self):
         not_a_bot = (1, "", "ERROR: [youtube] x: Sign in to confirm you're not a bot.")
-        step = youtube.VideoStep(TOOLS, RULES, run=lambda words, timeout: not_a_bot)
+        step = tube.VideoStep(TOOLS, RULES, run=lambda words, timeout: not_a_bot)
         work = step.pending(self.db)
         step.process(self.db, work[:1])
         with self.assertRaises(RuntimeError):
@@ -151,31 +215,44 @@ class WordsTest(unittest.TestCase):
     def test_every_way_a_video_is_linked(self):
         raw = json.dumps({"text": f"youtu.be/{ONE}?si=x youtube.com/watch?feature=share&v={TWO} "
                                   f"m.youtube.com/shorts/{ONE} youtube.com/live/{TWO} not youtube.com/@{ONE}xx"})  # fmt: skip
-        self.assertEqual(youtube.video_ids(raw), [ONE, TWO])
+        self.assertEqual(tube.video_ids(raw), [ONE, TWO])
+
+    def test_another_sites_link_as_asked(self):
+        self.assertEqual(tube.address(f"http://www.rutube.ru/video/{'1' * 32}/?utm_source=x&r=wd#t=5"), RU + "?r=wd")
+        self.assertEqual(tube.address(f"m.rutube.ru/video/{'1' * 32}/"), RU)
+        self.assertEqual(tube.site_video(RU), tube.site_video(RU + "?utm_source=x"))
+        self.assertEqual(tube.listed([" https://www.Rutube.ru/ ", "youtube.com", "rutube.ru", ""]),
+                         ("rutube.ru", "youtube.com"))  # fmt: skip
+
+    def test_yt_dlp_reasons_without_their_prefixes(self):
+        self.assertEqual(tube._reason("ERROR: [Rutube] 1111: Video is gone"), "Video is gone")
+        self.assertEqual(tube._reason(f"ERROR: [youtube] {ONE}: Private video"), "Private video")
 
     def test_yt_dlp_is_told_the_cap_the_tools_and_the_cookies(self):
-        folder = Path("C:/temp/.youtube-1")
-        words = youtube.command(TOOLS, ONE, folder, RULES, None)
+        folder = Path("C:/temp/.tube-1")
+        url = tube.WATCH.format(id=ONE)
+        words = tube.command(TOOLS, url, folder, RULES, None)
         self.assertIn("bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]", words[words.index("-f") + 1])
         self.assertEqual(words[words.index("--js-runtimes") + 1], f"deno:{TOOLS.deno}")
         self.assertEqual(words[words.index("--ffmpeg-location") + 1], str(TOOLS.ffmpeg))
+        self.assertEqual(words[words.index("--break-match-filters") + 1], "!playlist_index")  # one video, not many
         self.assertIn("--ignore-config", words)
         self.assertEqual(words[-2:], ["--", f"https://www.youtube.com/watch?v={ONE}"])
         self.assertNotIn("--cookies", words)
         self.assertNotIn("--proxy", words)  # the system's: yt-dlp looks it up itself
-        direct = youtube.command(TOOLS, ONE, folder, RULES, None, proxy="")
+        direct = tube.command(TOOLS, url, folder, RULES, None, proxy="")
         self.assertEqual(direct[direct.index("--proxy") + 1], "")  # Settings, Network: none
         from kept.core.settings import ProxySettings
 
-        self.assertEqual(youtube.proxy_of(ProxySettings(web="http", web_url="http://127.0.0.1:8118")),
+        self.assertEqual(tube.proxy_of(ProxySettings(web="http", web_url="http://127.0.0.1:8118")),
                          "http://127.0.0.1:8118")  # fmt: skip
-        self.assertEqual(youtube.proxy_of(ProxySettings()), "")  # direct by default (D203)
-        self.assertIsNone(youtube.proxy_of(ProxySettings(web="system")))  # yt-dlp looks it up itself
+        self.assertEqual(tube.proxy_of(ProxySettings()), "")  # direct by default (D203)
+        self.assertIsNone(tube.proxy_of(ProxySettings(web="system")))  # yt-dlp looks it up itself
         self.assertNotIn("--cookies-from-browser", words)
-        firefox = youtube.command(TOOLS, ONE, folder, module.YouTubeSettings(cookies="firefox"), None)
+        firefox = tube.command(TOOLS, url, folder, module.TubeSettings(cookies="firefox"), None)
         self.assertEqual(firefox[firefox.index("--cookies-from-browser") + 1], "firefox")
         jar = folder / "cookies.txt"
-        own = youtube.command(TOOLS, ONE, folder, module.YouTubeSettings(cookies="file"), jar)
+        own = tube.command(TOOLS, url, folder, module.TubeSettings(cookies="file"), jar)
         self.assertEqual(own[own.index("--cookies") + 1], str(jar))
 
     def test_the_cookies_file_is_read_from_a_copy(self):  # yt-dlp writes its cookie jar back into the file
@@ -192,8 +269,8 @@ class WordsTest(unittest.TestCase):
                     given[-1].write_text("changed by yt-dlp", encoding="utf-8")
                     return 1, "", "ERROR: no"
 
-                rules = module.YouTubeSettings(enabled=True, cookies="file", cookies_file=str(mine))
-                youtube.fetch(TOOLS, ONE, rules, run)
+                rules = module.TubeSettings(enabled=True, cookies="file", cookies_file=str(mine))
+                tube.fetch(TOOLS, tube.WATCH.format(id=ONE), rules, run)
                 self.assertNotEqual(given[0], mine)
                 self.assertEqual(mine.read_text(encoding="utf-8"), "# Netscape HTTP Cookie File\n")
             finally:
@@ -203,14 +280,14 @@ class WordsTest(unittest.TestCase):
         from kept.core import settings
 
         current = settings.load()
-        own = current.with_section("youtube", module.YouTubeSettings(enabled=True, proxy="http://127.0.0.1:8118"))
+        own = current.with_section("youtube", module.TubeSettings(enabled=True, proxy="http://127.0.0.1:8118"))
         self.assertEqual(module.through(own), "http://127.0.0.1:8118")
         self.assertEqual(module.through(current.with_section("youtube", RULES)), "")  # kept's: direct (D203)
         with mock.patch.object(module, "tools", return_value=TOOLS):
             self.assertEqual(module._steps(own)[0].proxy, "http://127.0.0.1:8118")
             self.assertIn("through http://127.0.0.1:8118", module.health(own)[0]["detail"])
 
-    def test_its_circle_says_why_it_does_not_run(self):  # "don't see youtube"
+    def test_its_circle_says_why_it_does_not_run(self):  # "don't see youtube"; "rename youtube bubble just to tube"
         from kept.core import settings
 
         current = settings.load()
@@ -222,13 +299,17 @@ class WordsTest(unittest.TestCase):
             self.assertEqual(module.stage_off(on), "")  # it runs: its circle is a running one
             self.assertEqual(module.stage_off(on, {"youtube": "off"}), "off in this chat's settings")
         stage = next(
-            s for s in module.MANIFEST.contributes["kept.stages"] if s.name == "downloading YouTube videos"
+            s for s in module.MANIFEST.contributes["kept.stages"] if s.name == "downloading linked videos"
         )  # D212: its own circle
-        self.assertEqual((stage.icon, stage.short, stage.off), ("▶", "YouTube", module.stage_off))
+        self.assertEqual((stage.icon, stage.short, stage.off), ("▶", "Tube", module.stage_off))
 
     def test_settings_parse_and_are_held_in_range(self):
         found = module.parse_settings({"enabled": True, "max_height": 99999, "cookies": "chrome"})
         self.assertEqual((found.enabled, found.max_height, found.cookies), (True, 2160, "none"))
+        self.assertEqual(found.sites, ("youtube.com", "rutube.ru"))  # at first
+        self.assertEqual(module.parse_settings({"sites": "https://www.Rutube.ru/, vimeo.com"}).sites,
+                         ("rutube.ru", "vimeo.com"))  # fmt: skip
+        self.assertEqual(module.parse_settings({"sites": []}).sites, ("youtube.com", "rutube.ru"))  # emptied
 
     def test_off_or_without_its_downloads_no_step(self):
         from kept.core import settings
@@ -240,7 +321,7 @@ class WordsTest(unittest.TestCase):
             self.assertEqual(module._steps(on), [])
             self.assertEqual(module.health(on)[0]["state"], "warn")
         with mock.patch.object(module, "tools", return_value=TOOLS):
-            self.assertEqual([s.name for s in module._steps(on)], ["youtube"])
+            self.assertEqual([s.name for s in module._steps(on)], ["tube"])
 
 
 if __name__ == "__main__":
