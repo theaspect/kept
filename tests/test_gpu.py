@@ -89,6 +89,16 @@ class LeaseTest(unittest.TestCase):
         vision.release()
         self.assertIsNotNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, int(1.2 * GB))))
 
+    def test_a_shared_servers_model_is_loaded_once_in_a_process(self):  # steps/llama.py: OCR and translation
+        qwen = "C:/models/Qwen3.5-4B-Q4_K_M.gguf"
+        vision = gpu.take(gpu.Need("ocr:vision-4b", "Qwen3.5-4B", 1, int(4.6 * GB), model=qwen))
+        self.assertIsNotNone(vision)
+        translate = gpu.take(
+            gpu.Need("translate:qwen-4b", "Qwen3.5-4B", 1, int(4.6 * GB), model=qwen), stop=self.stopped()
+        )
+        self.assertIsNotNone(translate)  # the same model in this process: no more memory
+        self.assertIsNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, int(1.2 * GB)), stop=self.stopped()))
+
     def test_a_model_keeps_the_card_for_its_turn_only_when_another_waits(self):  # D194: "only if models doesn't fit"
         from kept.core import settings
         from kept.core.settings import BackgroundSettings, Settings

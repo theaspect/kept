@@ -275,15 +275,12 @@ import base64  # noqa: E402
 import ctypes  # noqa: E402
 import hashlib  # noqa: E402
 import logging  # noqa: E402
-import secrets  # noqa: E402
-import socket  # noqa: E402
-import subprocess  # noqa: E402
 import tempfile  # noqa: E402
-import time  # noqa: E402
 import urllib.request  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from kept.core import config  # noqa: E402
+from kept.steps import llama  # noqa: E402
 
 log = logging.getLogger("kept.vision")
 
@@ -293,7 +290,7 @@ MODELS = {
     "vision-0.8b": ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
 }
 MAX_SIDE = 1792  # pixels of the longer side: about the 3,072 picture tokens allowed (never shrunk further)
-SERVER = config.LLAMA_DIR / "llama-server.exe"
+SERVER = llama.SERVER
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 
 
@@ -319,8 +316,9 @@ def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
 
 
 class VisionEngine:
-    """Text and a description of each picture from a vision model in llama-server (one process for the whole run,
-    127.0.0.1, a random port and key, thinking off, each answer forced into its shape). Started on first use."""
+    """Text and a description of each picture from a vision model in llama-server (steps/llama.py: one process per
+    model in kept's process, shared with any other step using that model, as translation does; thinking off, each
+    answer forced into its shape). Started on first use."""
 
     version = "2"  # 2: the text and the description asked for separately; the prompts' fingerprint is added
     languages: tuple[str, ...] = ()
@@ -341,68 +339,21 @@ class VisionEngine:
                     f"{needed.name} is missing: download {key} in Settings, Data and models (or "
                     f"`kept models download {key}`)"
                 )
-        self._server: subprocess.Popen[bytes] | None = None
-        self._base = self._key = ""
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
+        self.spec = llama.Spec(self.title, self.weights, self.projector, CONTEXT, IMAGE_TOKENS)
+        self.server_model = self.spec.model  # the card's lease: loaded once for every user in this process
+        self._server: llama.Server | None = None
         self.runs_on = "the GPU (llama.cpp places what fits)"
         self.prompts = prompts or {part: wording for part, (wording, _) in ASKS.items()}
         wording = "\n".join(self.prompts[part] for part in sorted(self.prompts))
         self.version = f"2:{hashlib.sha256(wording.encode()).hexdigest()[:8]}"  # new wording: pictures read again
 
-    def _start(self) -> None:
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-        self._key = secrets.token_urlsafe(16)
-        command = [
-            str(SERVER),
-            "-m",
-            str(self.weights),
-            "--mmproj",
-            str(self.projector),
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--api-key",
-            self._key,
-            "--no-webui",
-            "--offline",
-            "--jinja",
-            "-c",
-            str(CONTEXT),
-            "--image-max-tokens",
-            str(IMAGE_TOKENS),
-            "--chat-template-kwargs",
-            json.dumps({"enable_thinking": False}),
-        ]
-        self._server = subprocess.Popen(
-            command,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        self._base = f"http://127.0.0.1:{port}"
-        started = time.monotonic()
-        while time.monotonic() - started < 300:
-            if self._server.poll() is not None:
-                raise RuntimeError(f"{self.title}: llama-server stopped while loading the model")
-            try:
-                self._opener.open(
-                    urllib.request.Request(self._base + "/health", headers={"Authorization": f"Bearer {self._key}"}),
-                    timeout=2,
-                )
-                log.info("vision: %s loaded in %.0f s", self.title, time.monotonic() - started)
-                return
-            except OSError:
-                time.sleep(1)
-        raise RuntimeError(f"{self.title}: llama-server did not get ready in 5 minutes")
-
     def read_full(self, data: bytes) -> tuple[str, str, str, str]:
         """(text, language, description, why it is not whole: LOOP, LIMIT or "") of one picture."""
-        if self._server is None or self._server.poll() is not None:
-            self._start()
-        text, description, cut = read_picture(self._opener, self._base, self._key, to_bmp(data), self.prompts)
+        if self._server is None:
+            self._server = llama.acquire(self.spec)
+        server = self._server
+        server.ensure()
+        text, description, cut = read_picture(server.opener, server.base, server.key, to_bmp(data), self.prompts)
         language = "ru" if CYRILLIC.search(text) else ("en" if text else "")
         return text, language, description, cut
 
@@ -411,10 +362,7 @@ class VisionEngine:
         return text, language
 
     def close(self) -> None:
-        if self._server is not None and self._server.poll() is None:
-            self._server.terminate()
-            try:
-                self._server.wait(30)
-            except subprocess.TimeoutExpired:
-                self._server.kill()
+        """Done with the model for now: the shared server stops when no other step uses it."""
+        if self._server is not None:
+            llama.release(self._server)
         self._server = None

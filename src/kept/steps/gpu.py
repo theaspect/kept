@@ -57,6 +57,9 @@ class Need:
     device: int | None = None  # the Vulkan device index (vulkaninfo's order); None: no graphics card
     bytes: int = 0  # memory on that card
     rank: int = 0  # its step's rank (D176): a lower one goes first, before the shortest work
+    # the model of a shared server (steps/llama.py): another holder of it in the same process has it loaded already, so
+    # this one needs none of the card's memory more (text in pictures and translation on one Qwen)
+    model: str = ""
 
 
 # ---------------------------------------------------------------- the cards
@@ -156,7 +159,10 @@ def need_of(step: "Step") -> Need:
         if isinstance(p, Path) and p.exists()
     )
     copies = max(1, int(getattr(engine, "workers", 1) or 1))
-    return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank)
+    shared = getattr(engine, "server_model", "")
+    return Need(
+        key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank, shared if isinstance(shared, str) else ""
+    )
 
 
 # ---------------------------------------------------------------- the record
@@ -219,6 +225,8 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
     on_card = [e for e in holders if e["device"] == me["device"]]
     if not on_card:
         return None
+    if me.get("model") and any(e.get("model") == me["model"] and e["pid"] == me["pid"] for e in on_card):
+        return None  # its model is loaded in this process already: the shared server answers both
     room = budget(me["device"])
     if room is not None and sum(e["bytes"] for e in on_card) + me["bytes"] <= room:
         return None
@@ -306,6 +314,7 @@ def take(
         "device": need.device,
         "bytes": need.bytes,
         "rank": need.rank,
+        "model": need.model,
         "scope": scope,
         "state": "waits",
         "since": time.time(),

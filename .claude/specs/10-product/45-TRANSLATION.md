@@ -108,7 +108,8 @@ of the archive is tried on a copy first.
    filter like any service; three states, satisfied, unsatisfied (why: each unmet requirement as plain data) and
    failed (its error, kept until retried); and the chase: who would provide an unmet requirement and in which state,
    so the Doctor tells "nobody provides it" from "its provider waits for something else".
-2. **llama-server shared:** the process (start, health, stop, a key and a port of its own) taken out of the vision
+2. **llama-server shared** (built 2026-12-29: `steps/llama.py`, a `Spec` per model, a pool with its users counted; the
+   card's lease counts a model a process has loaded once, `Need.model`): the process (start, health, stop, a key and a port of its own) taken out of the vision
    engine, with an optional projector and its context size; a text chat beside the picture one. Text in pictures
    unchanged (its tests, and pictures read on the installed kept). One process per model for every step using it.
 3. **The Translation module** (`extensions/translate`): its settings, its circle, its step (the quick pass: suppliers'
