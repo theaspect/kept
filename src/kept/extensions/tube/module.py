@@ -274,6 +274,6 @@ MANIFEST = registry.register(
             "kept.doctor": (_cannot_run,),
         },
         # one video at a time, 30 s between two starts
-        services={"card-parts": {tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part}},
+        services={"card-parts": registry.Service({tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part})},
     )
 )

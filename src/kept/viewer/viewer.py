@@ -831,7 +831,7 @@ def seen_kinds() -> list[tuple[str, str]]:
     words = {m.name: w for m, w in registry.contributors(TEXT_WORDS)}
     found = [("text", "the message's own text")]
     for kind, service in dataflow.text_kinds():
-        module = next((m for m in registry.modules() if m.services.get("texts-of-message") is service), None)
+        module = next((m for m in registry.modules() if registry.published(m, "texts-of-message") is service), None)
         found.append((kind, words.get(module.name, "") if module else ""))
     return found
 
@@ -3269,7 +3269,9 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         q.words
         and not found["exhaustive"]
         and not hits.meaning_note  # meaning took part
-        and any(m.services.get("search-approximate", lambda db: False)(a.db) for m in dataflow.publishing("search"))
+        and any(
+            registry.published(m, "search-approximate", lambda db: False)(a.db) for m in dataflow.publishing("search")
+        )
     )
     shown = hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]
     rows_of = {

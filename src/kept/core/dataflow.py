@@ -2,6 +2,7 @@
 calls, and the factory of its runner steps. Types are families: `file:image`, `text:transcript`; a step waits for every
 step or outside producer whose results match what it accepts."""
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -15,13 +16,18 @@ STEPS = registry.declare(registry.Point("kept.steps", object))
 
 def flow_of(module: registry.Plugin) -> registry.Dataflow:
     """A module's dataflow; none declared, nothing taken or made."""
-    return next(iter(module.contributes.get(DATAFLOW.id, ())), registry.Dataflow())
+    return module.flow() if isinstance(module, registry.Plugin) else registry.Dataflow()
+
+
+@functools.cache
+def _filter(text: str) -> registry.Filter:
+    return registry.Filter(text)
 
 
 def matches(one: str, other: str) -> bool:
-    """Two types of one family: "text:" and "text:ocr" match, "file:video" and "file:" match, "text:" and "file:"
-    do not."""
-    return one.startswith(other) or other.startswith(one)
+    """Two types of one family, by the OSGi filter a requirement for `other` has (registry.family): "text:" and
+    "text:ocr" match, "file:video" and "file:" match, "text:" and "file:" do not."""
+    return _filter(registry.family(other)).matches({"type": one})
 
 
 def upstream(accepts: tuple[str, ...], producers: dict[str, tuple[str, ...]], own: str = "") -> tuple[str, ...]:
@@ -36,17 +42,21 @@ def text_kinds() -> list[tuple[str, Callable]]:
     is the type it produces ("text:ocr" -> "ocr"), a column of the word index (`seen:ocr`, D105)."""
     found = []
     for m in registry.modules():
-        if "texts-of-message" not in m.services:
+        texts_of = registry.published(m, "texts-of-message")
+        if texts_of is None:
             continue
         made = flow_of(m).produces
         kind = next((p.partition(":")[2] for p in made if p.startswith("text:") and p != "text:"), m.name)
-        found.append((kind, m.services["texts-of-message"]))
+        found.append((kind, texts_of))
     return found
 
 
 def publishing(service: str) -> list[registry.Plugin]:
-    """The modules that publish a service (its family matches: "search" finds "search:meaning")."""
-    return [m for m in registry.modules() if any(matches(s, service) for s in flow_of(m).publishes)]
+    """The modules that answer to a family name (their `kept.feature` capabilities: "search" finds
+    "search:meaning"), in the build's order, once each."""
+    wanted = registry.Requirement(registry.FEATURE, registry.family(service, "name"))
+    found = {p.name: p for p, _ in registry.REGISTRY.providers(wanted) if isinstance(p, registry.Plugin)}
+    return list(found.values())  # once each (a module answering to two names), in the build's order
 
 
 def steps(settings: Any, chat_id: int | None = None, label: str = "", accepting: str = "") -> list:

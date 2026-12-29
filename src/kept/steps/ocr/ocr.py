@@ -1043,10 +1043,10 @@ registry.register(
             "kept.steps": (_steps,),
         },
         services={
-            "documents": documents,
-            "texts-of-message": texts_of_message,
-            "texts-by-file": texts_by_file,
-            "texts-in-files": texts_of,
+            "documents": registry.Service(documents),
+            "texts-of-message": registry.Service(texts_of_message),
+            "texts-by-file": registry.Service(texts_by_file),
+            "texts-in-files": registry.Service(texts_of),
         },
     )
 )

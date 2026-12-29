@@ -1163,12 +1163,18 @@ registry.register(
             ),
         },
         services={
-            "search": lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
-                db, query, where_sql, args, limit, exhaustive
+            "search": registry.Service(
+                lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
+                    db, query, where_sql, args, limit, exhaustive
+                )
             ),
-            "search-approximate": lambda db: buckets(db) > 0,  # a first answer from the nearest buckets (Q213)
-            "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
-            "search-warm": lambda: warm(_settings_now()),
+            "search-approximate": registry.Service(
+                lambda db: buckets(db) > 0
+            ),  # a first answer from the nearest buckets (Q213)
+            "search-keep-loaded": registry.Service(
+                _keep_loaded
+            ),  # serve: its searches through a model kept loaded (D177)
+            "search-warm": registry.Service(lambda: warm(_settings_now())),
         },  # the search box focused
     )
 )

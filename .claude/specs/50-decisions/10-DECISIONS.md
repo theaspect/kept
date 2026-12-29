@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D238 — kept's modules on plugpoints' OSGi model: Services, the dataflow as capabilities (2026-12-29)
+
+Q286-Q287, plugpoints' D008. Every module's services are `registry.Service(...)` (61 of them, in 7 modules); code
+that read a module's `services` dict directly asks `registry.published(module, name)`. `registry.Plugin` is kept's
+subclass of plugpoints' Plugin: its Dataflow read as capabilities and requirements, so the registry answers with
+OSGi's machinery:
+- `produces` → `kept.data` capabilities (`type`); `accepts` → optional, multiple requirements by the type's family
+  as an OSGi filter (`registry.family("file:image")` = `(|(type=file:image*)(type=file:))`, what `matches` meant);
+- `publishes` → `kept.feature` capabilities (`name`), found by `dataflow.publishing` as providers;
+- `consumes` → optional `kept.resource` requirements: it always meant the resources a module's work takes (`gpu`,
+  `net:<host>`, the runner's limits), never services, and is documented so.
+Two tests stand for OSGi's resolver: the build has no unmet mandatory requirement and no circle; every service the
+code asks for by name (`registry.service`, `services`, `ask`) has a provider in `osgi.service`.
+*Why:* the matching, the "who provides" and the checks were kept's own code; plugpoints now has them, by OSGi's names.
+Rejected: changing every module's Dataflow to Capability and Requirement literals (the Dataflow is shorter to write
+and reads as kept's own vocabulary); reading `consumes` as services (it is not what any module wrote there).
+
 ## D237 — Translation: a module of its own, the quick pass on this PC, then Grok's (spec, 2026-12-29)
 
 Q276-Q281: every text not in a language of *Translation tabs* (X posts and likes, Telegram messages, link previews,

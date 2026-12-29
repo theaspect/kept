@@ -155,22 +155,24 @@ registry.register(
         },
         # liked posts' previews and their files (D138), posts' translations (D141), in the background
         services={
-            "capture-link": capture_link,
-            "texts-of-message": texts_of_message,
+            "capture-link": registry.Service(capture_link),
+            "texts-of-message": registry.Service(texts_of_message),
             # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
-            "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None},
+            "card-parts": registry.Service(
+                {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None}
+            ),
             # its own items, from its exports (D115): what the core asks of a message whose @source is "x"
-            "item-of-message": posts.item_of,
-            "card-body": posts.body,
-            "links-of-message": posts.links_of,
-            "index-text": posts.index_text,
-            "version-change": posts.version_change,
-            "state-numbers": posts.numbers,
-            "web-link": posts.web_link,
-            "message-link": posts.message_link,
-            "file-role": posts.file_role,
-            "files-of-message": posts.files_of,
-            "capture-parts": post_translations.capture_parts,
+            "item-of-message": registry.Service(posts.item_of),
+            "card-body": registry.Service(posts.body),
+            "links-of-message": registry.Service(posts.links_of),
+            "index-text": registry.Service(posts.index_text),
+            "version-change": registry.Service(posts.version_change),
+            "state-numbers": registry.Service(posts.numbers),
+            "web-link": registry.Service(posts.web_link),
+            "message-link": registry.Service(posts.message_link),
+            "file-role": registry.Service(posts.file_role),
+            "files-of-message": registry.Service(posts.files_of),
+            "capture-parts": registry.Service(post_translations.capture_parts),
         },
     )
 )

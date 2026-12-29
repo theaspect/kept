@@ -226,15 +226,15 @@ registry.register(
         },
         services={
             # its own items (D231): what the core asks of a message whose @source is "pictures"
-            "item-of-message": records.item_of,
-            "card-body": records.body,
-            "links-of-message": records.links_of,
-            "index-text": records.index_text,
-            "version-change": records.version_change,
-            "web-link": records.web_link,
-            "message-link": records.message_link,
-            "file-role": records.file_role,
-            "files-of-message": records.files_of,
+            "item-of-message": registry.Service(records.item_of),
+            "card-body": registry.Service(records.body),
+            "links-of-message": registry.Service(records.links_of),
+            "index-text": registry.Service(records.index_text),
+            "version-change": registry.Service(records.version_change),
+            "web-link": registry.Service(records.web_link),
+            "message-link": registry.Service(records.message_link),
+            "file-role": registry.Service(records.file_role),
+            "files-of-message": registry.Service(records.files_of),
         },
     )
 )

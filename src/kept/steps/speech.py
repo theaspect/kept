@@ -906,6 +906,10 @@ registry.register(
             "kept.doctor": (_cannot_run,),
             "kept.steps": (_steps,),
         },
-        services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message},
+        services={
+            "documents": registry.Service(documents),
+            "transcripts-of": registry.Service(texts_of),
+            "texts-of-message": registry.Service(texts_of_message),
+        },
     )
 )

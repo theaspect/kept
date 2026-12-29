@@ -9,14 +9,15 @@ registers for its length (`trial`). The types modules contribute (Stage, TrayIte
 module never imports the code that consumes them.
 """
 
+import functools
 import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import plugpoints
-from plugpoints import Plugin, Point, Unavailable  # noqa: F401  (kept's code says registry.Unavailable, .Point)
+from plugpoints import Capability, Filter, Point, Requirement, Service, Unavailable  # noqa: F401  (registry.Point...)
 
 if TYPE_CHECKING:  # importlib.resources is loaded where a folder is asked for
     from importlib.resources.abc import Traversable
@@ -40,8 +41,48 @@ class Dataflow:
 
     accepts: tuple[str, ...] = ()  # data types it works on
     produces: tuple[str, ...] = ()  # data types it makes (each result with its provenance, D090)
-    publishes: tuple[str, ...] = ()  # services others may call
-    consumes: tuple[str, ...] = ()  # services it calls on others
+    publishes: tuple[str, ...] = ()  # what others may ask of it by a family name ("search:meaning", "card-part:...")
+    consumes: tuple[str, ...] = ()  # the resources its work takes ("gpu", "net:<host>"): the runner's limits
+
+
+# What a module's Dataflow says, as plugpoints' (OSGi's) capabilities and requirements (plugpoints D008, kept D238)
+DATA = "kept.data"  # a type of data it makes: {"type": "text:ocr"}
+FEATURE = "kept.feature"  # a family name it answers to: {"name": "search:meaning"}
+RESOURCE = "kept.resource"  # a resource its work takes: {"name": "gpu"}
+
+
+@functools.cache
+def family(kind: str, key: str = "type") -> str:
+    """The OSGi filter for a name's family (D101) over the attribute `key`: 'file:image' matches itself and what is
+    under it ('file:image*'), and 'file:' (a maker of files of any kind); 'text:' matches every text."""
+    under = f"({key}={kind}*)"
+    above = [f"({key}={kind[: i + 1]})" for i, c in enumerate(kind[:-1]) if c == ":"]
+    return f"(|{under}{''.join(above)})" if above else under
+
+
+@dataclass(frozen=True)
+class Plugin(plugpoints.Plugin):
+    """A kept module: plugpoints' plug-in, its Dataflow (`kept.dataflow`) read as capabilities (what it makes, the
+    family names it answers to) and requirements (what it takes, the resources its work uses: optional, many)."""
+
+    def flow(self) -> Dataflow:
+        return next(iter(self.contributes.get("kept.dataflow", ())), Dataflow())
+
+    def capabilities(self) -> list[Capability]:
+        flow = self.flow()
+        return [
+            *super().capabilities(),
+            *(Capability(DATA, {"type": t}) for t in flow.produces),
+            *(Capability(FEATURE, {"name": n}) for n in flow.publishes),
+        ]
+
+    def requirements(self) -> list[Requirement]:
+        flow = self.flow()
+        return [
+            *super().requirements(),
+            *(Requirement(DATA, family(t), optional=True, multiple=True) for t in flow.accepts),
+            *(Requirement(RESOURCE, f"(name={n})", optional=True) for n in flow.consumes),
+        ]
 
 
 @dataclass(frozen=True)
@@ -161,8 +202,9 @@ def register(module: Plugin) -> Plugin:
 
 def modules() -> list[Plugin]:
     """Every installed module, in the build's order (kept.installed), whatever order they were imported in: one
-    registered from a package installed.py does not name is left out (D152), but a test's (`trial`)."""
-    return REGISTRY.plugins()
+    registered from a package installed.py does not name is left out (D152), but a test's (`trial`). Each is kept's
+    Plugin (every module and test makes one through `registry.Plugin`)."""
+    return cast(list[Plugin], REGISTRY.plugins())
 
 
 load = REGISTRY.load  # import the modules this build carries, once
@@ -170,10 +212,21 @@ load = REGISTRY.load  # import the modules this build carries, once
 # a module contributes by the point's id in its manifest's `contributes`: {"kept.tray": (TrayItem(...),)}
 declare = REGISTRY.declare
 contributions = REGISTRY.contributions  # what was contributed to a point, in its order
-contributors = REGISTRY.contributors  # the same as (module, contribution)
+
+
+def contributors(point: Point) -> list[tuple[Plugin, Any]]:
+    """(module, contribution) for every contribution to the point, in its order."""
+    return cast(list[tuple[Plugin, Any]], REGISTRY.contributors(point))
+
+
 trial = REGISTRY.trial  # made-up manifests for a test's length, counted as installed
-services = REGISTRY.services  # every function published under a service name, in the build's order
+services = REGISTRY.services  # every function published under a service name, the highest ranking first
 ask = REGISTRY.ask  # the one published function's answer, or `missing`
+
+
+def published(module: Plugin, name: str, default: Any = None) -> Any:
+    """What one module publishes under a service name (the value of its Service), or `default`."""
+    return next((s.value for n, s in module.published() if n == name), default)
 
 
 def service(name: str, source: str | None = None) -> Callable:

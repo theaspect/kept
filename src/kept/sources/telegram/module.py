@@ -144,32 +144,36 @@ registry.register(
             ),
         },
         services={
-            "files-in": files.files_in,
-            "files-of-message": files.files_of,
-            "file-role": files.describe_role,
-            "links-of-message": links.urls_of,
-            "origin-of-message": origins.origin_of,
-            "person-name": people.display_name,
-            "links-never-asked": links.never_asked,
-            "sync-and-capture": background.sync_and_capture,
-            "formats": lambda: {"tdlib": tdjson.version()},  # its database's format: TDLib's version
-            "link-preview": links.preview_of,  # Telegram's preview of any address (X asks it of FxEmbed's)
-            "mirror-check": lambda db, name, url="": pages.mirror_test(db, {"name": name, "url": url}),
-            "sign-in-state": pages.sign_in_state,  # the setup guide's Telegram step
-            "logging": _logging,
-            "item-of-message": card.item_of,
-            "card-body": card.body,
-            "card-preview": card.preview,
-            "version-change": card.version_change,
-            "state-numbers": card.numbers_of,
-            "web-link": card.web_link,
-            "message-link": card.message_link,
-            "instant-view-html": instant_view.page_html,
-            "capture-parts": captured.capture_parts,
-            "picture-preview": card.picture_preview,
-            "index-text": raw_messages.search_text,
-            "chat-link": card.chat_link,
-            "public-link": card.public_link,  # a public post's address (D200)
+            "files-in": registry.Service(files.files_in),
+            "files-of-message": registry.Service(files.files_of),
+            "file-role": registry.Service(files.describe_role),
+            "links-of-message": registry.Service(links.urls_of),
+            "origin-of-message": registry.Service(origins.origin_of),
+            "person-name": registry.Service(people.display_name),
+            "links-never-asked": registry.Service(links.never_asked),
+            "sync-and-capture": registry.Service(background.sync_and_capture),
+            "formats": registry.Service(lambda: {"tdlib": tdjson.version()}),  # its database's format: TDLib's version
+            "link-preview": registry.Service(
+                links.preview_of
+            ),  # Telegram's preview of any address (X asks it of FxEmbed's)
+            "mirror-check": registry.Service(
+                lambda db, name, url="": pages.mirror_test(db, {"name": name, "url": url})
+            ),
+            "sign-in-state": registry.Service(pages.sign_in_state),  # the setup guide's Telegram step
+            "logging": registry.Service(_logging),
+            "item-of-message": registry.Service(card.item_of),
+            "card-body": registry.Service(card.body),
+            "card-preview": registry.Service(card.preview),
+            "version-change": registry.Service(card.version_change),
+            "state-numbers": registry.Service(card.numbers_of),
+            "web-link": registry.Service(card.web_link),
+            "message-link": registry.Service(card.message_link),
+            "instant-view-html": registry.Service(instant_view.page_html),
+            "capture-parts": registry.Service(captured.capture_parts),
+            "picture-preview": registry.Service(card.picture_preview),
+            "index-text": registry.Service(raw_messages.search_text),
+            "chat-link": registry.Service(card.chat_link),
+            "public-link": registry.Service(card.public_link),  # a public post's address (D200)
         },  # where Telegram opens a chat (the home page's ↗, D173)
     )
 )

@@ -71,7 +71,7 @@ class RegistryTest(unittest.TestCase):
         made_up = registry.Plugin(
             name="made-up",
             title="Made up",
-            services={"texts-of-message": lambda *a: {}},
+            services={"texts-of-message": registry.Service(lambda *a: {})},
             contributes={
                 "kept.text-words": ("made-up words",),
                 "kept.dataflow": (registry.Dataflow(produces=("text:made_up",)),),
@@ -104,6 +104,47 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(dataflow.upstream(("text:",), producers), ("ocr", "whisper"))
         self.assertEqual(dataflow.upstream(("file:image", "file:video"), producers), ("downloads",))
         self.assertEqual(dataflow.upstream(("text:ocr",), producers, own="ocr"), ())  # never itself
+        self.assertEqual(registry.family("file:image"), "(|(type=file:image*)(type=file:))")  # as OSGi filters
+
+    def test_a_modules_dataflow_is_its_capabilities_and_requirements(self):  # plugpoints D008, kept D238
+        ocr = registry.REGISTRY.plugin("ocr")
+        made = registry.REGISTRY.providers(registry.Requirement(registry.DATA, registry.family("text:")))
+        self.assertIn("ocr", {p.name for p, _ in made})
+        self.assertIn(registry.Requirement(registry.RESOURCE, "(name=gpu)", optional=True), ocr.requirements())
+        takes = [r for r in ocr.requirements() if r.namespace == registry.DATA]
+        self.assertTrue(takes and all(r.optional and r.multiple for r in takes))
+        self.assertEqual([m.name for m in dataflow.publishing("search")], ["embeddings"])
+
+    def test_the_build_resolves(self):  # as OSGi's resolver would: no mandatory requirement unmet, no circle
+        self.assertEqual(registry.REGISTRY.unresolved(), [])
+        self.assertTrue(registry.REGISTRY.ordered())
+
+    def test_every_service_the_code_asks_for_is_published(self):  # "a service nobody publishes" (Q286)
+        import ast
+
+        asked: dict[str, set[str]] = {}
+        root = Path(registry.__file__).resolve().parents[1]
+        for path in root.rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                func = node.func if isinstance(node, ast.Call) else None
+                if not (
+                    isinstance(func, ast.Attribute)
+                    and func.attr in ("service", "services", "ask")
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "registry"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    continue
+                asked.setdefault(node.args[0].value, set()).add(path.relative_to(root).as_posix())
+        self.assertGreater(len(asked), 20)
+        unmet = {
+            name: sorted(where)
+            for name, where in asked.items()
+            if not registry.REGISTRY.providers(registry.Requirement("osgi.service", f"(objectClass={name})"))
+        }
+        self.assertEqual(unmet, {})
 
     def test_the_build_registers_its_modules_with_their_four_parts(self):
         found = {m.name: m for m in registry.modules()}
@@ -209,9 +250,13 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(items.links_of(message), ["https://example.com/a"])
         with self.assertRaises(registry.Unavailable):
             registry.service("made-up-service")
-        with registry.trial(registry.Plugin("fake-source", "Made up", services={"made-up-service": lambda: 1})):
+        with registry.trial(
+            registry.Plugin("fake-source", "Made up", services={"made-up-service": registry.Service(lambda: 1)})
+        ):
             self.assertEqual(registry.service("made-up-service")(), 1)
-            with registry.trial(registry.Plugin("fake-source", "Made up", services={"made-up-service": lambda: 2})):
+            with registry.trial(
+                registry.Plugin("fake-source", "Made up", services={"made-up-service": registry.Service(lambda: 2)})
+            ):
                 self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
 
     def test_a_module_takes_its_shapes_from_beside_the_registry(self):  # lean core item 16 (D155)
@@ -272,7 +317,9 @@ class RegistryTest(unittest.TestCase):
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
         stray = registry.register(
-            registry.Plugin("stray-module", "Made up, not in installed.py", services={"made-up-stray": lambda: 1})
+            registry.Plugin(
+                "stray-module", "Made up, not in installed.py", services={"made-up-stray": registry.Service(lambda: 1)}
+            )
         )
         try:
             self.assertEqual([m.name for m in registry.modules()], before)  # imported, yet it counts for nothing
@@ -540,13 +587,15 @@ class RegistryTest(unittest.TestCase):
             "fake-search",
             "A made-up search",
             contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:sound",)),)},
-            services={"search": lambda *a: [(7, 2), (7, 1)]},
+            services={"search": registry.Service(lambda *a: [(7, 2), (7, 1)])},
         )
         off = registry.Plugin(
             "off-search",
             "Off",
             contributes={"kept.dataflow": (registry.Dataflow(publishes=("search:smell",)),)},
-            services={"search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))},
+            services={
+                "search": registry.Service(lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here")))
+            },
         )
         with registry.trial(smart_hits, off):
             found = smart.find(db, smart.parse("words"))

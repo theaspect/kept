@@ -674,7 +674,8 @@ def find(
             (p.partition(":")[2] for p in dataflow.flow_of(module).publishes if p.startswith("search:")), module.name
         )
         try:
-            hits = module.services["search"](db, " ".join(q.words), where, every, meaning_limit or limit, exhaustive)
+            search = registry.published(module, "search")
+            hits = search(db, " ".join(q.words), where, every, meaning_limit or limit, exhaustive)
         except registry.Unavailable as e:
             notes.append(str(e))
             continue
