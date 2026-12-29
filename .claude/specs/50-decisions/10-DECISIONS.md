@@ -7,8 +7,8 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 Q276-Q281: every text not in a language of *Translation tabs* (X posts and likes, Telegram messages, link previews,
 Instant View articles) translated by producers ranked by strength: Qwen3.5-0.8B (1), Qwen3.5-4B (2, the default), X's
 Grok through FxEmbed (3, X posts only). The quick pass first, then Grok's, gradually; a producer skips a text a
-producer at least as strong has translated; both kept, shown as tabs ("Russian · this PC", "Russian · Grok"). One
-circle, "🌐 Translate", last in rank (D176). One llama-server per model, shared with text in pictures. A word index
+producer at least as strong has translated; both kept, shown as tabs ("Russian · this PC", "Russian · Grok"). Two
+circles, "🌐 Translate" (the graphics card) and "Grok" (FxEmbed), each saying why it waits (Q285), last in rank (D176). One llama-server per model, shared with text in pictures. A word index
 column `translation`. The plan in [45-TRANSLATION](../10-product/45-TRANSLATION.md).
 *Why:* FxEmbed had no translation for about 13,700 of the posts it answered, and nothing translated Telegram's texts;
 the models are on this PC already. Rejected: translating locally only (Grok's is better where it exists), FxEmbed

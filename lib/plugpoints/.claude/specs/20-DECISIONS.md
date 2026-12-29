@@ -3,6 +3,24 @@
 Newest on top. Each says what was decided and why, naming the rejected alternative. The first seven were taken while
 plugpoints was carved out of kept, and come from kept's log (its D218 and questions Q219 to Q227).
 
+## D008 — After OSGi as well: ranked services with properties, requirements and capabilities, versions (2026-12-29)
+
+The owner (kept's Q286, Q287): "давай точно скажем что вдохновляемся OSGi… сделаем максимально похожим", "всё,
+старый помечай депрекайтед и планируй удаление после полной миграции". Part 1 of [30-OSGI](30-OSGI.md), built:
+- **Services as OSGi's:** `Service(value, ranking=0, properties={})`, any number under one name per plug-in;
+  `references(name, filter)` gives `ServiceReference`s, the highest ranking first, then the build's order;
+  `services`, `service` and `ask` follow that order and take the same filter, in OSGi's LDAP syntax (RFC 1960).
+- **Requirements and capabilities:** `Capability(namespace, attributes)`, `Requirement(namespace, filter, optional,
+  multiple)` on a plug-in (`provides`, `requires`); every plug-in provides `osgi.identity` (its name, its version)
+  and an `osgi.service` capability per service; `providers(requirement)`, `unresolved()`, `ordered()`.
+- **A version** per plug-in (Semantic Versioning, `Version`), comparable in filters.
+- **Deprecated:** a bare value in `services` (not a `Service`): it still works as `Service(value)`, with a
+  DeprecationWarning naming the plug-in. Removed in the first release after kept, its one user, has moved every
+  service to `Service` (planned: 0.3.0).
+*Why:* the requirements and the ranking were being written again by the host (kept's dataflow, its producers'
+strength), and OSGi has the names and the semantics for them. Rejected: simpler filters (a dict of attributes),
+which would have been plugpoints' own dialect; removing the bare form at once (kept has dozens of services).
+
 ## D007 — Published on PyPI by trusted publishing, on a tag, after the owner's approval (2026-12-26)
 
 A pushed tag `v<version>` runs `publish.yml`: it checks the tag against the version in `pyproject.toml`, tests, builds,

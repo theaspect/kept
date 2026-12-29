@@ -1,6 +1,7 @@
 # plugpoints and OSGi: what is the same, what differs, what to take
 
-**Status: analysis (2026-12-29), for the owner's choices; nothing built from it yet.** The owner: "давай точно скажем
+**Status: analysis (2026-12-29). Part 1 chosen whole (kept's Q287, D008); Part 2's Declarative Services and Conditions
+planned in kept (Q288).** The owner: "давай точно скажем
 что вдохновляемся OSGi и если можно проанализируем разницу между нашим и осджиай и сделаем максимально похожим.
 затем проанализируем что из осджиай можно нам взять и применить".
 

@@ -46,11 +46,19 @@ language.
 - FxEmbed's translations of x.com links inside Telegram messages (D040, a preview tab with its pictures) stay as they
   are: a page's projection of their own, outside this module.
 
-## One circle (Q280: "a")
+## Two circles, one per kind of work (Q285: "a", replacing Q280's one)
 
-"🌐 Translate" on the run's strip, after Tube: texts left for the quick pass, then for Grok's; crossed out with why
-when it cannot run (off, the model not downloaded). Its rank stays last (D176): it waits for the messages, the files
-and text in pictures, and gives the graphics card up to them.
+A circle is one kind of work the user knows, with one resource behind it; a waiting circle says why, in words, and
+tells a resource from the user's order:
+- **"🌐 Translate"**: the translation on this PC. It uses the graphics card: "waits for the graphics card: text in
+  pictures goes first".
+- **"Grok"**: X's own translations, through FxEmbed. It uses neither the card nor Telegram: "waits its turn:
+  messages and files go first (your order, D176)", or FxEmbed's pace.
+
+Both are crossed out with why when they cannot run (off, the model not downloaded). Their rank stays last (D176).
+Resources have their place on the Jobs page (Limits), never a circle of their own. The same rule holds for every
+circle (the user: "сейчас пользователь будет введен в заблуждение почему перевод может блокировать и телеграм и
+жпу").
 
 ## The graphics card
 
@@ -80,16 +88,25 @@ Only Grok's pass: an X post's id and the language, to FxEmbed, as today. The qui
 Each phase ends tested (the whole suite), linted, committed, installed, and checked on the installed kept; an upgrade
 of the archive is tried on a copy first.
 
+0. **plugpoints after OSGi** (its D008, kept's Q286-Q287): ranked services with properties and LDAP filters,
+   requirements and capabilities, versions; the bare service form deprecated. Then kept's dataflow (`accepts`,
+   `produces`, `publishes`, `consumes`) as requirements and capabilities, its `text:` families as filters, "a service
+   nobody publishes" caught by a test; kept's services moved to `Service` module by module, and the bare form removed
+   from plugpoints once none is left.
 1. **Projections' store** (D236): tables `texts` (a text resource: its hash, its words, its language when known) and
    `projections` (resource kind and key, kind, language, producer, strength, version, status, detail, value, made
    at), schema 47; the point `kept.producers` (a producer: kind, name, strength, the resources it takes, version); the
    generic "what is left for this producer" (no projection at least as strong; errors a day old) and "keep this
    answer". Tests with made-up producers. Nothing visible yet.
+1b. **Satisfied or not, and why** (OSGi's Declarative Services and Conditions, Q288: "a"): a component (a step, a
+   module's feature) requires conditions ("the 4B model is downloaded", "Telegram is logged in", "the card is free",
+   "messages and files are done": the user's order); one state, satisfied or not with the reason, read by the circles,
+   the Doctor, the health lines and the steps' factories in place of each module's own `stage_off` and Doctor line.
 2. **llama-server shared:** the process (start, health, stop, a key and a port of its own) taken out of the vision
    engine, with an optional projector and its context size; a text chat beside the picture one. Text in pictures
    unchanged (its tests, and pictures read on the installed kept). One process per model for every step using it.
 3. **The Translation module** (`extensions/translate`): its settings, its circle, its step (the quick pass: suppliers'
-   texts, the producer chosen, chunks for a long article), its producers `qwen-4b` and `qwen-0.8b`, the word index's
+   texts, the producer chosen, chunks for a long article), its two circles (Q285), its producers `qwen-4b` and `qwen-0.8b`, the word index's
    `translation` column, the card's tabs for every source, `is:translated`, the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,
    written here.

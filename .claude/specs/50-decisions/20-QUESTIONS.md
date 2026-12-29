@@ -4,6 +4,13 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q288 | 2026-12-29 | OSGi's Declarative Services and Conditions: one state per component, satisfied or not with why ("the model is downloaded", "Telegram is logged in"), read by the circles, the Doctor and the health lines: a) planned right after the projections' store; b) later | "288 а" | 45-TRANSLATION's plan |
+| Q287 | 2026-12-29 | What of OSGi's Part 1 to build in plugpoints now: a) all (services with properties, ranking and LDAP filters, requirements and capabilities, a plug-in's version); b) the same with simpler filters | "287 всё, старый помечай депрекайтед и планируй удаление после полной миграции" | plugpoints D008 |
+| Q286 | 2026-12-29 | Move the generic part of kept's dataflow (what a plug-in gives and needs, families of names, who gives, in which order, what nobody gives, ranked services) into plugpoints? | "286 да, давай точно скажем что вдохновляемся OSGi и если можно проанализируем разницу между нашим и осджиай и сделаем максимально похожим. затем проанализируем что из осджиай можно нам взять и применить" | plugpoints 30-OSGI, D008 |
+| Q285 | 2026-12-29 | Translation's circles (revisits Q280): "по поводу на одном пузырьке у меня теперь сомнения… пользователь будет введен в заблуждение почему перевод может блокировать и телеграм и жпу". a) a circle per kind of work, one resource behind each, and a waiting circle says why in words (a resource, or the user's order); b) one circle; c) circles by resource | "285 а" | D237, 45-TRANSLATION |
+| Q284 | 2026-12-29 | Where projections are kept: a) archive.sqlite (backed up); b) derived.sqlite | "284 а" | D236 |
+| Q283 | 2026-12-29 | Resources and projections: a) the store and translation now, the other modules one at a time; b) all at once; c) none | "283 да, не забудь написать план" | D236, 45-TRANSLATION |
+| Q282 | 2026-12-29 | Translations keyed by the text's content or by the message? | answered by Q283 (projections of text resources) | D236 |
 | Q281 | 2026-12-29 | Telegram as a supplier now, or X only for now? | answered by Q277 "c": every source now | translation spec |
 | Q280 | 2026-12-29 | Translation's circle: a) one "🌐 Translate" circle for the quick pass and Grok's later one; b) Grok's pass without a circle | "280 a"; earlier: "let's extract translation as a service with the own bubble", "like we do with supplier consumer services" | translation spec |
 | Q279 | 2026-12-29 | The quick pass's model: Qwen3.5-0.8B (fast, weaker Russian) or 4B (better, slower)? | "279 allow both, default is 4b" | translation spec |
