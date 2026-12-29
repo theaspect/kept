@@ -35,7 +35,7 @@ build needs none either (`build_backend.py` is its own build backend).
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from plugpoints import Plugin, Point, Registry
+from plugpoints import Plugin, Point, Registry, Service
 
 
 # --- the consumer: the menu declares its point and the type of what goes in it
@@ -58,7 +58,7 @@ registry.register(
         "reports",
         "Reports",
         contributes={"app.menu": (MenuItem("Monthly report", lambda: print("report"), order=10),)},
-        services={"render-report": lambda month: f"report for {month}"},
+        services={"render-report": Service(lambda month: f"report for {month}")},
     )
 )
 
@@ -92,16 +92,58 @@ test can find contributions to ids nobody declared (`registry.undeclared()`).
 ### Plugin
 
 ```python
-Plugin(name, title, services={}, contributes={}, resources="")
+Plugin(name, title, services={}, contributes={}, resources="", version="0.0.0", provides=(), requires=())
 ```
 
 - `contributes`: a point's id -> a tuple of contributions.
-- `services`: a name -> what others call (a function, mostly): the many-providers, ask-by-name side, like OSGi's
-  service registry. `registry.services(name)` lists every provider, `service(name)` gives the first in the build's
-  order (or the named plug-in's: `service(name, "reports")`), and `ask(name, *args, missing=None)` calls it, or
-  answers `missing` when no plug-in publishes it.
+- `services`: a name -> a `Service`, or a tuple of them (below). A bare value (a function) still works as
+  `Service(value)` but is deprecated: registering it warns (DeprecationWarning), and it goes in 0.3.0.
 - `resources`: a folder of the plug-in's own files beside the code that registered it (`"web"`);
   `registry.resources(name)` finds it with `importlib.resources`, on disk or inside a zip.
+- `version`: Semantic Versioning, as OSGi's Bundle-Version; `provides`, `requires`: its capabilities and
+  requirements (below).
+
+### Services, as OSGi's
+
+```python
+Service(value, ranking=0, properties={})
+```
+
+What others call (a function, mostly), its ranking and its properties. Several plug-ins may publish under one name,
+and one plug-in several (a tuple). A lookup gives them **the highest ranking first**, then in the build's order, as
+OSGi does; a filter over their properties narrows it:
+
+```python
+registry.services("translator", "(&(language=ru)(local=true))")  # every matching value, best first
+registry.service("translator")  # the best one; Unavailable when none
+registry.ask("translator", text, missing=None, filter="(language=ru)")
+registry.references("translator")  # ServiceReference(plugin, name, service), with attributes() for filters
+```
+
+A filter sees a service's properties, `objectClass` (its name), `service.ranking` and `plugin` (its plug-in's name).
+
+### Filters, as OSGi's
+
+`Filter("(&(language=ru)(strength>=2))")`: RFC 1960's LDAP syntax, as OSGi uses it. `(a=v)`, `(a~=v)` (case and
+spaces ignored), `(a>=v)`, `(a<=v)`, `(a=*)` (present), `(a=x*y)` (substrings), `(&...)`, `(|...)`, `(!...)`;
+`\(`, `\)`, `\*`, `\\` escape. Names ignore case. A value is read as the attribute's type: a number, a `Version`,
+a boolean (`true`), text; a list matches when one of its items does. A filter that does not parse raises ValueError.
+
+### Requirements and capabilities, as OSGi's module layer
+
+```python
+Capability(namespace, attributes={})  # Provide-Capability
+Requirement(namespace, filter="", optional=False, multiple=False)  # Require-Capability
+```
+
+A plug-in provides capabilities and states requirements: `Capability("app.data", {"type": "text:ocr"})`,
+`Requirement("app.data", "(type=text:*)")`. Every plug-in also provides its identity (namespace `osgi.identity`: its
+name and `version`) and one `osgi.service` capability per service (`objectClass` and its properties), so a requirement
+can ask for a plug-in at a version range or for a service. `providers(requirement)` says who meets it,
+`unresolved()` which mandatory ones nothing meets (as OSGi's resolver would refuse them), `ordered()` the plug-ins
+with providers first. `Version.parse("1.2.3")` compares as OSGi's versions. The registry reads a plug-in's
+`capabilities()` and `requirements()`: a subclass of `Plugin` may add some of its own, derived from its other fields
+(a host's own declaration of what a plug-in takes and makes, for one).
 
 `Plugin` is a frozen dataclass: subclass it to add fields of your own while you move them to points.
 
@@ -124,7 +166,11 @@ Registry(composition)
 | `contributions(point)` | what was contributed to the point, in its order |
 | `contributors(point)` | the same as `(plugin, contribution)` pairs |
 | `one(point)` | the first contribution; `Unavailable` when there is none |
-| `services(name)` / `service(name, plugin=None)` / `ask(...)` | the services, as above |
+| `references(name, filter=None)` | the services published under the name, best first, as `ServiceReference`s |
+| `services(name, filter=None)` / `service(name, plugin=None, filter=None)` / `ask(...)` | their values, as above |
+| `providers(requirement)` | `(plugin, capability)` for each capability meeting it |
+| `unresolved()` | `(plugin name, requirement)` for each mandatory requirement nothing meets |
+| `ordered()` | the plug-ins, each after those providing what it requires; ValueError for a circle |
 | `resources(name)` | a plug-in's own files |
 | `declare(point)` / `points()` | records a point as its consumer declares it / the declared ones |
 | `undeclared()` | `(plugin, id)` for each contribution to an id nobody declared: a typo, never read |

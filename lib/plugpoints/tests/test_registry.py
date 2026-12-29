@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from plugpoints import Plugin, Point, Registry, Unavailable
+from plugpoints import Plugin, Point, Registry, Service, Unavailable
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class PlugpointsTest(unittest.TestCase):
 
     def test_a_plugin_from_a_package_outside_the_build_counts_for_nothing(self):
         registry = made()
-        registry.register(Plugin("stray", "Stray", services={"s": lambda: 1}), "elsewhere")
+        registry.register(Plugin("stray", "Stray", services={"s": Service(lambda: 1)}), "elsewhere")
         self.assertEqual(registry.plugins(), [])
         with self.assertRaises(Unavailable):
             registry.service("s")
@@ -67,8 +67,8 @@ class PlugpointsTest(unittest.TestCase):
 
     def test_services_first_in_order_or_the_named_plugins(self):
         registry = made()
-        registry.register(Plugin("a", "A", services={"greet": lambda who: f"a greets {who}"}), "first")
-        registry.register(Plugin("b", "B", services={"greet": lambda who: f"b greets {who}"}), "second")
+        registry.register(Plugin("a", "A", services={"greet": Service(lambda who: f"a greets {who}")}), "first")
+        registry.register(Plugin("b", "B", services={"greet": Service(lambda who: f"b greets {who}")}), "second")
         self.assertEqual(registry.ask("greet", "someone"), "a greets someone")
         self.assertEqual(registry.service("greet", "b")("someone"), "b greets someone")
         self.assertEqual(len(registry.services("greet")), 2)
