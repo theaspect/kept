@@ -954,7 +954,7 @@ def message_part(
     speech_texts: list[tuple[str, str]] | None = None,
     tag_keys: list[str] | None = None,
     also: list[tuple[int, int]] | None = None,
-    translations: list[dict[str, str]] | None = None,
+    translations: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """One message, as the list draws it: {"t": "message", "attrs": the card element's (class, id, its day, its
     block's place, a download's tip), "card": its view model}. With `history` (all its versions), the body becomes version tabs, the newest selected.
@@ -992,7 +992,9 @@ def message_part(
     translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
     if translations is None:  # this PC's translations, any source's (D237); a page asks for all its cards' at once
         translations = page_translations(a, {0: message}).get(0, [])
-    translated += translations
+    translated += [t for t in translations if "preview" not in t]
+    # a preview translated here: a tab beside the preview, after the link's other renderings (never opened first)
+    variants = [*variants, *((t["name"], items.preview(t["preview"], media_url) or {}, t["tip"]) for t in translations if "preview" in t)]  # fmt: skip
     notes = [n for n in notes if n.get("type") != "capture:translation"]
 
     def shaped(
@@ -1306,7 +1308,7 @@ def cards(
     editable: bool = True,
     timeline: bool = False,
     also_in: dict[tuple[int, int], list[tuple[int, int]]] | None = None,
-    translations_in: dict[tuple[int, int], list[dict[str, str]]] | None = None,
+    translations_in: dict[tuple[int, int], list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Messages in order, as the list's parts (D100 slice 7): consecutive album members grouped; manual blocks at
     their anchors, with placeholders at their members' own places; automatic groups (`groups`) joined; a gap note
@@ -2845,17 +2847,17 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
-def page_translations(a: Archive, messages: dict[Any, dict[str, Any]]) -> dict[Any, list[dict[str, str]]]:
+def page_translations(a: Archive, messages: dict[Any, dict[str, Any]]) -> dict[Any, list[dict[str, Any]]]:
     """Each message's translations as tabs, by the key it is given under ((chat, message) on a page), from every
     module that makes them (`translations-of-messages`): a page's cards in a query each."""
-    found: dict[Any, list[dict[str, str]]] = {}
+    found: dict[Any, list[dict[str, Any]]] = {}
     for of_page in registry.services("translations-of-messages"):
         for m, tabs in of_page(a.db, messages).items():
             found.setdefault(m, []).extend(tabs)
     return found
 
 
-def rows_translations(a: Archive, rows: Sequence[MessageRow]) -> dict[Any, list[dict[str, str]]]:
+def rows_translations(a: Archive, rows: Sequence[MessageRow]) -> dict[Any, list[dict[str, Any]]]:
     """(chat, message) -> its translations as tabs, for a page of several chats at once (the timeline, the search)."""
     return page_translations(a, {(r["chat_id"], r["message_id"]): render.raw_json(r["raw"]) for r in rows})
 

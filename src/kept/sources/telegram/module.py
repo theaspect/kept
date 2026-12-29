@@ -18,6 +18,7 @@ from kept.sources.telegram import (
     people,
     raw_messages,
     tdjson,
+    translatable,
 )
 from kept.steps.modules import Limit, Module
 
@@ -97,6 +98,8 @@ registry.register(
                         "index-text",
                         "chat-link",
                         "public-link",
+                        "translatable",
+                        "previews-of-messages",
                     ),
                 ),
             ),
@@ -174,6 +177,9 @@ registry.register(
             "index-text": registry.Service(raw_messages.search_text),
             "chat-link": registry.Service(card.chat_link),
             "public-link": registry.Service(card.public_link),  # a public post's address (D200)
+            # its link previews' titles and descriptions, to translate and as translated tabs (45-TRANSLATION, 3b)
+            "translatable": registry.Service(translatable.previews, properties={"supplies": "link previews"}),
+            "previews-of-messages": registry.Service(translatable.previews_of_messages),
         },  # where Telegram opens a chat (the home page's ↗, D173)
     )
 )

@@ -322,43 +322,69 @@ def _labels() -> dict[str, str]:
 
 
 def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str, Any]]) -> dict[Any, list[dict]]:
-    """Each message's translations on this PC as tabs beside its text (the `translations-of-messages` service, for a
-    page of cards in one query): its key ((chat, message) on a page) -> one tab per language and producer, the
-    strongest first ("🇷🇺 Russian · this PC")."""
+    """Each message's translations on this PC as tabs (the `translations-of-messages` service, for a page of cards in
+    one query): its key ((chat, message) on a page) -> one tab per language and producer, the strongest first
+    ("🇷🇺 Russian · this PC"): beside its text ({name, text, tip}), and beside its link preview ({name, preview, said,
+    tip}: the preview its source shows first, with its texts translated, through `previews-of-messages`)."""
     keys = {m: projections.text_key(text) for m, message in messages.items() if (text := text_of(message))}
-    if not keys:
+    shown: dict[Any, tuple] = {}
+    for of_page in registry.services("previews-of-messages"):
+        shown.update(of_page(db, messages))
+    parts = {m: {projections.text_key(t): t for t in texts} for m, (texts, _) in shown.items()}
+    wanted = set(keys.values()) | {k for found in parts.values() for k in found}
+    if not wanted:
         return {}
-    made = projections.made_of(db, TEXT, sorted(set(keys.values())), KIND)
+    made = projections.made_of(db, TEXT, sorted(wanted), KIND)
     labels, names, found = _labels(), {p.name: p.title for p in PRODUCERS}, {}
-    for m, key in keys.items():
-        tabs = [
-            {
-                "name": f"{label} · this PC",
-                "text": t["value"] or "",
-                "tip": f"translated by {names[t['producer']]} · {render.local(t['made_at'], day=True)}",
-            }
+
+    def tip(t: dict[str, Any]) -> str:
+        return f"translated by {names[t['producer']]} · {render.local(t['made_at'], day=True)}"
+
+    for m in keys.keys() | shown.keys():
+        tabs: list[dict[str, Any]] = [
+            {"name": f"{label} · this PC", "text": t["value"] or "", "tip": tip(t)}
             for language, label in labels.items()
-            for t in made.get(key, [])
+            for t in made.get(keys.get(m, ""), [])
             if t["language"] == language and t["producer"] in names
         ]
+        for language, label in labels.items():
+            for name in names:  # the strongest first (PRODUCERS: the 4B, then the 0.8B)
+                said = {
+                    text: t
+                    for key, text in parts.get(m, {}).items()
+                    for t in made.get(key, [])
+                    if t["language"] == language and t["producer"] == name and t["value"]
+                }
+                if said:
+                    values = {text: t["value"] for text, t in said.items()}
+                    tabs.append(
+                        {
+                            "name": f"{label} · this PC",
+                            "preview": shown[m][1](values),
+                            "said": list(values.values()),
+                            "tip": tip(next(iter(said.values()))),
+                        }
+                    )
         if tabs:
             found[m] = tabs
     return found
 
 
-def translations_of(db: sqlite3.Connection, message: dict[str, Any]) -> list[dict[str, str]]:
+def translations_of(db: sqlite3.Connection, message: dict[str, Any]) -> list[dict[str, Any]]:
     """One message's tabs (translations_by_message)."""
     return translations_by_message(db, {0: message}).get(0, [])
 
 
 def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
-    """Its translations for the word index (the `texts-of-message` service: the column `translation`)."""
+    """Its translations for the word index (the `texts-of-message` service: the column `translation`): its text's,
+    and its preview's title and description."""
     row = db.execute(
         "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
     ).fetchone()
     if row is None:
         return []
-    return [t["text"] for t in translations_of(db, json.loads(row[0])) if t["text"]]
+    tabs = translations_of(db, json.loads(row[0]))
+    return [t["text"] for t in tabs if t.get("text")] + [x for t in tabs for x in t.get("said", [])]
 
 
 def holds_texts(db: sqlite3.Connection) -> bool:

@@ -10,8 +10,9 @@ translated once. Nothing leaves this PC.
 
 Each message's text, from Telegram and from your X posts and likes, into each language of **Settings > Links >
 Translation tabs** (Russian at first), when it has three words or more beside its links, hashtags and names, and is
-not in that language already (for Russian: it does not read as Russian). Link previews and Instant View articles come
-next.
+not in that language already (for Russian: it does not read as Russian). And each link preview's title and
+description, of the preview a text message's card shows first: its translation is a tab beside the preview (a
+link FxEmbed translated already is left alone). Instant View articles come next.
 
 ## Who translates
 
@@ -38,9 +39,11 @@ The model is downloaded in **Settings > Data and models** (the vision model of t
 
 ## How it works
 
-- `translate.py`: which texts (`messages`, the supply; `worth`), what is left (`wanted`, by the projections' rule),
+- `translate.py`: which texts (`messages`, the supply, and every other module's `translatable`: Telegram's link
+  previews; `worth`), what is left (`wanted`, by the projections' rule),
   the engine (the shared llama-server, a request per chunk of about 1,500 characters), the step (`TranslateStep`), the
-  tabs (`translations_by_message`, a page of cards at once) and the word index's column `translation` (`texts_of_message`).
+  tabs (`translations_by_message`, a page of cards at once: beside the text, and beside the preview through its
+  source's `previews-of-messages`) and the word index's column `translation` (`texts_of_message`).
 - `module.py`: its settings, its conditions and component (why its circle is crossed out, the Doctor's line), its
   producers `qwen-4b` (strength 2) and `qwen-0.8b` (strength 1), its circle.
 - Each translation is a projection of the text (`store/projections.py`, D236): `(text, translation, ru)` by the model,

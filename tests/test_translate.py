@@ -2,6 +2,7 @@
 translation left alone, long texts in chunks, the translation kept as a projection, shown as a tab and found by the
 search; off or without its model, no step and its circle says why. Made-up messages; no model runs: a fake server."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -12,13 +13,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import components, config, settings
 from kept.extensions.translate import module, translate
-from kept.sources.telegram import raw_messages
+from kept.sources.telegram import raw_messages, translatable
 from kept.store import archive, projections
 from kept.store.projections import OK, TEXT
 
 CHAT, OTHER = -1001111111111, -1002222222222
 ENGLISH = "A made-up post about riding bikes along the river every morning"
 RUSSIAN = "Выдуманный пост о поездках на велосипеде вдоль реки каждое утро"
+TITLE = "A made-up guide to mending a garden fence on a weekend"
+DESCRIPTION = "Five made-up steps, a few tools and about ten minutes of your time"
 
 
 def message(chat: int, number: int, text: str) -> dict:
@@ -87,6 +90,48 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in tabs], ["🇷🇺 Russian · this PC"])
         self.assertEqual(translate.texts_of_message(self.db, CHAT, 1 << 20), [f"[ru] {ENGLISH}"])
         self.assertEqual(self.step().pending(self.db), [])  # done: never again
+
+    def capture(self, number: int, kind: str, preview: dict) -> None:
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
+            "VALUES (?, ?, 'https://example.com/a', ?, 'https://example.com/a', '2026-01-02T09:30:15Z', 'ok', ?)",
+            (CHAT, number << 20, kind, json.dumps(preview)),
+        )
+
+    def test_a_previews_title_and_description_are_translated_and_shown_as_its_tab(self):
+        """Step 3b: the preview the card shows first (Telegram's own, else a captured one), its title and description
+        two texts; a caption's preview and a link FxEmbed translated are left out."""
+        own = {"@type": "linkPreview", "url": "https://example.com/a", "site_name": "Example", "title": TITLE,
+               "description": {"@type": "formattedText", "text": DESCRIPTION, "entities": []}}  # fmt: skip
+        with_own = message(CHAT, 10, "https://example.com/a")
+        with_own["content"]["link_preview"] = own
+        caption = message(CHAT, 11, "a picture")
+        caption["content"] = {"@type": "messagePhoto", "caption": with_own["content"]["text"]}
+        fxembed = message(CHAT, 13, "https://example.com/a")
+        fxembed["content"]["link_preview"] = {**own, "title": "Another made-up title for a page about boats"}
+        for m in (with_own, caption, message(CHAT, 12, "https://example.com/a"), fxembed):
+            raw_messages.record(self.db, m, "history")
+        mirror = {**own, "title": "A mirror's made-up title of the same page", "description": None}
+        self.capture(11, "link_preview", {**own, "title": "A caption's made-up preview title here"})
+        self.capture(12, "mirror_preview", mirror)
+        self.capture(13, "translation", own)
+        self.db.commit()
+
+        supplied = sorted((m >> 20, text) for _, m, text in translatable.previews(self.db, ["ru"]))
+        self.assertEqual(supplied, [(10, TITLE), (10, DESCRIPTION), (12, mirror["title"])])
+
+        engine = FakeEngine()
+        step = self.step(engine)
+        step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        self.assertIn((DESCRIPTION, "ru"), engine.asked)
+        tabs = translate.translations_of(self.db, json.loads(json.dumps(with_own)))
+        preview = next(t["preview"] for t in tabs if "preview" in t)
+        self.assertEqual(preview["title"], f"[ru] {TITLE}")
+        self.assertEqual(preview["description"]["text"], f"[ru] {DESCRIPTION}")
+        self.assertEqual(preview["site_name"], "Example")  # the rest as it was
+        mirrored = translate.translations_of(self.db, message(CHAT, 12, "https://example.com/a"))
+        self.assertEqual([t["preview"]["title"] for t in mirrored], [f"[ru] {mirror['title']}"])
+        self.assertIn(f"[ru] {DESCRIPTION}", translate.texts_of_message(self.db, CHAT, 10 << 20))  # found by search
 
     def test_a_stronger_translation_is_left_alone(self):
         stronger = projections.Producer(translate.KIND, "grok", 3, "1")

@@ -115,7 +115,10 @@ of the archive is tried on a copy first.
    engine, with an optional projector and its context size; a text chat beside the picture one. Text in pictures
    unchanged (its tests, and pictures read on the installed kept). One process per model for every step using it.
 3. **The Translation module** (`extensions/translate`; built 2026-12-29 for the messages' texts, Telegram and X, as
-   3a; link previews and articles are 3b): its settings, its circle, its step (the quick pass: suppliers'
+   3a; link previews built 2026-12-30 as 3b: the preview a text message's card shows first, its title and description
+   two texts, supplied by Telegram's `sources/telegram/translatable.py` (`translatable`, `previews-of-messages`), a tab
+   "🇷🇺 Russian · this PC" beside the preview, in the word index too: 9,630 texts on the user's archive, 1.9 million
+   characters, found in 4.5 s; Instant View articles are 3c): its settings, its circle, its step (the quick pass: suppliers'
    texts, the producer chosen, chunks for a long article), its two circles (Q285), its producers `qwen-4b` and `qwen-0.8b`, the word index's
    `translation` column, the card's tabs for every source, `is:translated`, the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,
