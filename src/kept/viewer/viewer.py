@@ -991,7 +991,7 @@ def message_part(
     )
     translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
     if translations is None:  # this PC's translations, any source's (D237); a page asks for all its cards' at once
-        translations = page_translations(a, {message_id: message}).get(message_id, [])
+        translations = page_translations(a, {0: message}).get(0, [])
     translated += translations
     notes = [n for n in notes if n.get("type") != "capture:translation"]
 
@@ -1306,6 +1306,7 @@ def cards(
     editable: bool = True,
     timeline: bool = False,
     also_in: dict[tuple[int, int], list[tuple[int, int]]] | None = None,
+    translations_in: dict[tuple[int, int], list[dict[str, str]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Messages in order, as the list's parts (D100 slice 7): consecutive album members grouped; manual blocks at
     their anchors, with placeholders at their members' own places; automatic groups (`groups`) joined; a gap note
@@ -1391,7 +1392,11 @@ def cards(
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
     also = also_in if also_in is not None else copies_elsewhere(a, list(by_id.values()))  # elsewhere too (D235)
-    translated = page_translations(a, {m: render.raw_json(r["raw"]) for m, r in by_id.items()})  # D237
+    translated = (  # this PC's translations as tabs (D237), for the page at once
+        translations_in
+        if translations_in is not None
+        else page_translations(a, {(chat_id, m): render.raw_json(r["raw"]) for m, r in by_id.items()})
+    )
     hidden_parts: set[int] = set()
     if elsewhere:
         albums: dict[int, list[int]] = {}
@@ -1450,7 +1455,7 @@ def cards(
             speech_texts=heard.get(mid),
             tag_keys=tagged.get(mid, []),
             also=also.get((chat_id, mid)),
-            translations=translated.get(mid, []),
+            translations=translated.get((chat_id, mid), []),
         )
 
     def plain(
@@ -2825,14 +2830,19 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
-def page_translations(a: Archive, messages: dict[int, dict[str, Any]]) -> dict[int, list[dict[str, str]]]:
-    """message id -> its translations as tabs, from every module that makes them (`translations-of-messages`): a
-    page's cards in a query each."""
-    found: dict[int, list[dict[str, str]]] = {}
+def page_translations(a: Archive, messages: dict[Any, dict[str, Any]]) -> dict[Any, list[dict[str, str]]]:
+    """Each message's translations as tabs, by the key it is given under ((chat, message) on a page), from every
+    module that makes them (`translations-of-messages`): a page's cards in a query each."""
+    found: dict[Any, list[dict[str, str]]] = {}
     for of_page in registry.services("translations-of-messages"):
         for m, tabs in of_page(a.db, messages).items():
             found.setdefault(m, []).extend(tabs)
     return found
+
+
+def rows_translations(a: Archive, rows: Sequence[MessageRow]) -> dict[Any, list[dict[str, str]]]:
+    """(chat, message) -> its translations as tabs, for a page of several chats at once (the timeline, the search)."""
+    return page_translations(a, {(r["chat_id"], r["message_id"]): render.raw_json(r["raw"]) for r in rows})
 
 
 def copies_elsewhere(a: Archive, rows: Sequence[MessageRow]) -> dict[tuple[int, int], list[tuple[int, int]]]:
@@ -2965,6 +2975,7 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
     out: list[dict[str, Any]] = []
     also = copies_elsewhere(a, rows)  # the same posts in other chats, for the whole page at once (D235)
+    translated = rows_translations(a, rows)
     start = 0
     for i in range(1, len(rows) + 1):  # runs of one chat: its own groups, under a label naming it
         if i < len(rows) and rows[i]["chat_id"] == rows[start]["chat_id"]:
@@ -2989,6 +3000,7 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
             editable=False,
             timeline=True,
             also_in=also,
+            translations_in=translated,
         )
         start = i
     mode = "after" if after is not None else ("jump" if before is not None else "newest")
@@ -3299,6 +3311,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         for key in shown
     }
     also = copies_elsewhere(a, [r for r in rows_of.values() if r])  # for the whole page at once (D235)
+    translated = rows_translations(a, [r for r in rows_of.values() if r])
     for chat_id, message_id in shown:
         row = rows_of[(chat_id, message_id)]
         snip = hits.snippets.get((chat_id, message_id)) or ""
@@ -3319,7 +3332,16 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
                     for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]", snip))
                     if part
                 ],
-                "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True, also_in=also)
+                "parts": cards(
+                    a,
+                    chat_id,
+                    [row],
+                    blocks.empty(),
+                    editable=False,
+                    timeline=True,
+                    also_in=also,
+                    translations_in=translated,
+                )
                 if row
                 else [],
             }

@@ -1,114 +1,114 @@
 {
  "home page": {
   "first": {
-   "kilosteps": 1888,
-   "statements": 190,
-   "bytes": 43111,
-   "ms": 75.6
+   "kilosteps": 1320,
+   "statements": 192,
+   "bytes": 44812,
+   "ms": 84.4
   },
   "again": {
-   "kilosteps": 577,
-   "statements": 185,
-   "bytes": 43111,
-   "ms": 20.5
+   "kilosteps": 8,
+   "statements": 187,
+   "bytes": 44812,
+   "ms": 13.2
   }
  },
  "all chats": {
   "first": {
-   "kilosteps": 192,
-   "statements": 6,
-   "bytes": 37478,
-   "ms": 6.8
+   "kilosteps": 3,
+   "statements": 8,
+   "bytes": 39807,
+   "ms": 5.1
   },
   "again": {
-   "kilosteps": 192,
-   "statements": 6,
-   "bytes": 37478,
-   "ms": 6.2
+   "kilosteps": 3,
+   "statements": 8,
+   "bytes": 39807,
+   "ms": 4.6
   }
  },
  "status numbers": {
   "first": {
-   "kilosteps": 383,
+   "kilosteps": 4,
    "statements": 51,
    "bytes": 28785,
-   "ms": 11.8
+   "ms": 4.4
   },
   "again": {
-   "kilosteps": 383,
+   "kilosteps": 4,
    "statements": 51,
    "bytes": 28785,
-   "ms": 11.5
+   "ms": 3.2
   }
  },
  "timeline: newest page": {
   "first": {
-   "kilosteps": 2064,
-   "statements": 2643,
+   "kilosteps": 2160,
+   "statements": 2734,
    "bytes": 72744,
-   "ms": 1130.8
+   "ms": 1421.7
   },
   "again": {
-   "kilosteps": 12,
-   "statements": 1049,
+   "kilosteps": 13,
+   "statements": 1056,
    "bytes": 72744,
-   "ms": 210.0
+   "ms": 274.4
   }
  },
  "timeline: a page further back": {
   "first": {
-   "kilosteps": 2126,
-   "statements": 1042,
+   "kilosteps": 2227,
+   "statements": 1051,
    "bytes": 67963,
-   "ms": 652.4
+   "ms": 915.0
   },
   "again": {
-   "kilosteps": 8,
-   "statements": 960,
+   "kilosteps": 9,
+   "statements": 967,
    "bytes": 67963,
-   "ms": 262.5
+   "ms": 350.9
   }
  },
  "chat 1 (20,000 messages): its page (HTML)": {
   "first": {
-   "kilosteps": 2341,
-   "statements": 2559,
-   "bytes": 1437515,
-   "ms": 301.1
+   "kilosteps": 2062,
+   "statements": 2561,
+   "bytes": 1439448,
+   "ms": 356.1
   },
   "again": {
-   "kilosteps": 815,
+   "kilosteps": 436,
    "statements": 2538,
-   "bytes": 1437515,
-   "ms": 182.1
+   "bytes": 1439448,
+   "ms": 172.2
   }
  },
  "chat 1 (20,000 messages): newest page": {
   "first": {
-   "kilosteps": 64,
-   "statements": 72,
+   "kilosteps": 65,
+   "statements": 78,
    "bytes": 58494,
-   "ms": 61.6
+   "ms": 43.9
   },
   "again": {
-   "kilosteps": 64,
-   "statements": 72,
+   "kilosteps": 65,
+   "statements": 78,
    "bytes": 58494,
-   "ms": 46.9
+   "ms": 51.2
   }
  },
  "chat 1 (20,000 messages): a page in the middle": {
   "first": {
-   "kilosteps": 65,
-   "statements": 161,
+   "kilosteps": 66,
+   "statements": 167,
    "bytes": 63049,
-   "ms": 44.8
+   "ms": 54.0
   },
   "again": {
-   "kilosteps": 65,
-   "statements": 161,
+   "kilosteps": 66,
+   "statements": 167,
    "bytes": 63049,
-   "ms": 88.2
+   "ms": 54.9
   }
  },
  "chat 1 (20,000 messages): date rail": {
@@ -116,41 +116,41 @@
    "kilosteps": 410,
    "statements": 3,
    "bytes": 8585,
-   "ms": 29.8
+   "ms": 37.0
   },
   "again": {
    "kilosteps": 410,
    "statements": 3,
    "bytes": 8585,
-   "ms": 36.0
+   "ms": 37.1
   }
  },
  "chat 1 (20,000 messages): tag counts, made": {
   "first": {
-   "kilosteps": 1526,
-   "statements": 21,
-   "bytes": 281353,
-   "ms": 111.6
+   "kilosteps": 1626,
+   "statements": 23,
+   "bytes": 281439,
+   "ms": 153.8
   },
   "again": {
-   "kilosteps": 1526,
-   "statements": 21,
-   "bytes": 281353,
-   "ms": 228.2
+   "kilosteps": 1626,
+   "statements": 23,
+   "bytes": 281439,
+   "ms": 177.5
   }
  },
  "chat 1 (20,000 messages): each message's tags, made": {
   "first": {
-   "kilosteps": 1366,
-   "statements": 20,
+   "kilosteps": 1466,
+   "statements": 22,
    "bytes": 474303,
-   "ms": 135.9
+   "ms": 99.7
   },
   "again": {
-   "kilosteps": 1366,
-   "statements": 20,
+   "kilosteps": 1466,
+   "statements": 22,
    "bytes": 474303,
-   "ms": 118.8
+   "ms": 106.4
   }
  },
  "chat 1 (20,000 messages): duplicates scan, made": {
@@ -158,55 +158,55 @@
    "kilosteps": 236,
    "statements": 2,
    "bytes": 5699186,
-   "ms": 143.7
+   "ms": 140.1
   },
   "again": {
    "kilosteps": 236,
    "statements": 2,
    "bytes": 5699186,
-   "ms": 138.6
+   "ms": 148.7
   }
  },
  "chat 2 (10,000 messages): its page (HTML)": {
   "first": {
-   "kilosteps": 1336,
-   "statements": 83,
-   "bytes": 16524,
-   "ms": 101.2
+   "kilosteps": 1007,
+   "statements": 85,
+   "bytes": 18457,
+   "ms": 101.5
   },
   "again": {
-   "kilosteps": 588,
+   "kilosteps": 209,
    "statements": 62,
-   "bytes": 16524,
-   "ms": 40.7
+   "bytes": 18457,
+   "ms": 31.0
   }
  },
  "chat 2 (10,000 messages): newest page": {
   "first": {
-   "kilosteps": 35,
-   "statements": 40,
+   "kilosteps": 36,
+   "statements": 46,
    "bytes": 59703,
-   "ms": 28.0
+   "ms": 33.5
   },
   "again": {
-   "kilosteps": 35,
-   "statements": 40,
+   "kilosteps": 36,
+   "statements": 46,
    "bytes": 59703,
-   "ms": 24.1
+   "ms": 37.2
   }
  },
  "chat 2 (10,000 messages): a page in the middle": {
   "first": {
-   "kilosteps": 35,
-   "statements": 43,
+   "kilosteps": 36,
+   "statements": 49,
    "bytes": 63584,
-   "ms": 33.2
+   "ms": 35.6
   },
   "again": {
-   "kilosteps": 35,
-   "statements": 43,
+   "kilosteps": 36,
+   "statements": 49,
    "bytes": 63584,
-   "ms": 34.5
+   "ms": 33.1
   }
  },
  "chat 2 (10,000 messages): date rail": {
@@ -214,41 +214,41 @@
    "kilosteps": 205,
    "statements": 3,
    "bytes": 3843,
-   "ms": 11.9
+   "ms": 15.1
   },
   "again": {
    "kilosteps": 205,
    "statements": 3,
    "bytes": 3843,
-   "ms": 13.0
+   "ms": 19.3
   }
  },
  "chat 2 (10,000 messages): tag counts, made": {
   "first": {
-   "kilosteps": 748,
-   "statements": 21,
-   "bytes": 1488,
-   "ms": 50.5
+   "kilosteps": 798,
+   "statements": 23,
+   "bytes": 1574,
+   "ms": 44.1
   },
   "again": {
-   "kilosteps": 748,
-   "statements": 21,
-   "bytes": 1488,
-   "ms": 39.2
+   "kilosteps": 798,
+   "statements": 23,
+   "bytes": 1574,
+   "ms": 61.5
   }
  },
  "chat 2 (10,000 messages): each message's tags, made": {
   "first": {
-   "kilosteps": 698,
-   "statements": 20,
+   "kilosteps": 748,
+   "statements": 22,
    "bytes": 346818,
-   "ms": 49.9
+   "ms": 44.3
   },
   "again": {
-   "kilosteps": 698,
-   "statements": 20,
+   "kilosteps": 748,
+   "statements": 22,
    "bytes": 346818,
-   "ms": 47.7
+   "ms": 45.8
   }
  },
  "chat 2 (10,000 messages): duplicates scan, made": {
@@ -256,55 +256,55 @@
    "kilosteps": 118,
    "statements": 2,
    "bytes": 2654602,
-   "ms": 75.4
+   "ms": 52.0
   },
   "again": {
    "kilosteps": 118,
    "statements": 2,
    "bytes": 2654602,
-   "ms": 37.5
+   "ms": 68.2
   }
  },
  "search: a word (and by meaning)": {
   "first": {
-   "kilosteps": 627,
-   "statements": 42161,
-   "bytes": 83421,
-   "ms": 915.4
+   "kilosteps": 460,
+   "statements": 29938,
+   "bytes": 83464,
+   "ms": 1151.2
   },
   "again": {
-   "kilosteps": 627,
-   "statements": 42161,
-   "bytes": 83421,
-   "ms": 1143.4
+   "kilosteps": 460,
+   "statements": 29938,
+   "bytes": 83464,
+   "ms": 1158.7
   }
  },
  "search: a filter": {
   "first": {
    "kilosteps": 639,
-   "statements": 1,
-   "bytes": 295,
-   "ms": 24.9
+   "statements": 2,
+   "bytes": 338,
+   "ms": 28.1
   },
   "again": {
    "kilosteps": 639,
-   "statements": 1,
-   "bytes": 295,
-   "ms": 27.9
+   "statements": 2,
+   "bytes": 338,
+   "ms": 19.8
   }
  },
  "search: words, newest first": {
   "first": {
-   "kilosteps": 710,
-   "statements": 31578,
-   "bytes": 88656,
-   "ms": 1380.4
+   "kilosteps": 550,
+   "statements": 19371,
+   "bytes": 88699,
+   "ms": 1149.8
   },
   "again": {
-   "kilosteps": 710,
-   "statements": 31578,
-   "bytes": 88656,
-   "ms": 1136.9
+   "kilosteps": 550,
+   "statements": 19371,
+   "bytes": 88699,
+   "ms": 1082.9
   }
  }
 }

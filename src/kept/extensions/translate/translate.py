@@ -320,10 +320,10 @@ def _labels() -> dict[str, str]:
     return {t.language: t.label for t in settings.load().links.translations}
 
 
-def translations_by_message(db: sqlite3.Connection, messages: dict[int, dict[str, Any]]) -> dict[int, list[dict]]:
+def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str, Any]]) -> dict[Any, list[dict]]:
     """Each message's translations on this PC as tabs beside its text (the `translations-of-messages` service, for a
-    page of cards in one query): message id -> one tab per language and producer, the strongest first ("🇷🇺 Russian
-    · this PC")."""
+    page of cards in one query): its key ((chat, message) on a page) -> one tab per language and producer, the
+    strongest first ("🇷🇺 Russian · this PC")."""
     keys = {m: projections.text_key(text) for m, message in messages.items() if (text := text_of(message))}
     if not keys:
         return {}
