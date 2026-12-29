@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D237 — Translation: a module of its own, the quick pass on this PC, then Grok's (spec, 2026-12-29)
+
+Q276-Q281: every text not in a language of *Translation tabs* (X posts and likes, Telegram messages, link previews,
+Instant View articles) translated by producers ranked by strength: Qwen3.5-0.8B (1), Qwen3.5-4B (2, the default), X's
+Grok through FxEmbed (3, X posts only). The quick pass first, then Grok's, gradually; a producer skips a text a
+producer at least as strong has translated; both kept, shown as tabs ("Russian · this PC", "Russian · Grok"). One
+circle, "🌐 Translate", last in rank (D176). One llama-server per model, shared with text in pictures. A word index
+column `translation`. The plan in [45-TRANSLATION](../10-product/45-TRANSLATION.md).
+*Why:* FxEmbed had no translation for about 13,700 of the posts it answered, and nothing translated Telegram's texts;
+the models are on this PC already. Rejected: translating locally only (Grok's is better where it exists), FxEmbed
+only (most posts get none), a second copy of the 4B model for translation (it does not fit beside the first).
+
+## D236 — Resources and their projections (2026-12-29)
+
+The user: "что-то типа ресурса или записи и проекций" (Q283: "a", Q284: "a"). An item, a file, a page, a text are
+resources; what a producer makes of one is a projection (kind, language, producer, strength, version, status,
+value), kept per resource, so a text met in five chats is translated once. A producer skips a resource that has a
+projection of its kind at least as strong. The store is in archive.sqlite (backed up: projections cost hours of the
+graphics card). Built step by step: the store and translation first, then text in pictures, speech, vectors, link
+captures last ([30-DATA-MODEL](../20-technical/30-DATA-MODEL.md), the draft's documents and annotations named as
+projections). No change to plugpoints: it holds points and plug-ins only; resources and projections are kept's.
+*Why:* each enrichment kept its own table, key and rule for when to make it again (media_text, media_speech,
+vector_docs, link_captures), and a text inside a preview or an article had no identity to attach a translation to.
+Rejected: translation keyed by message (an article translated again in every message that links it); moving every
+module at once (Q283 b).
+
 ## D235 — A card says where else its post is kept: "also in" (2026-12-29)
 
 Q274: "a" (everywhere). Copies within a chat are joined (D028); across chats a card's head now says "⇄ also in

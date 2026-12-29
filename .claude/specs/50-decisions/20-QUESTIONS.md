@@ -4,6 +4,12 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q281 | 2026-12-29 | Telegram as a supplier now, or X only for now? | answered by Q277 "c": every source now | translation spec |
+| Q280 | 2026-12-29 | Translation's circle: a) one "🌐 Translate" circle for the quick pass and Grok's later one; b) Grok's pass without a circle | "280 a"; earlier: "let's extract translation as a service with the own bubble", "like we do with supplier consumer services" | translation spec |
+| Q279 | 2026-12-29 | The quick pass's model: Qwen3.5-0.8B (fast, weaker Russian) or 4B (better, slower)? | "279 allow both, default is 4b" | translation spec |
+| Q278 | 2026-12-29 | When Grok's translation arrives after the quick one: a) it replaces it, the quick one an earlier version; b) two tabs | "278 b" | translation spec |
+| Q277 | 2026-12-29 | What is translated: a) X posts; b) also Telegram messages not in Russian; c) b and link previews, Instant View articles | "277 c" | translation spec |
+| Q276 | 2026-12-29 | FxEmbed gave no translation for about 13,700 non-Russian X posts (Grok has none); translate with the local Qwen model: a) to fill the gaps, FxEmbed first; b) for everything; c) as it is | "276a, yes we could do a fast quick translation and then gradually run a grok own translation" | translation spec: the quick local pass first, Grok's after |
 | Q275 | 2026-12-29 | Left over after the two-copies rule: 6.2 GB of work folders stopped runs left in rebuildable/temp, the copy before Q198's restore (1.5 GB), the copy before the export's import (1.9 GB). Delete them, and have kept remove such folders a day old at its start? | "да все три" | removed; D234: temp cleaned at serve's start |
 | Q274 | 2026-12-29 | A card's "also in: <chat> #N" when another chat holds the same post (the same original post, or the same picture under the same words): a) everywhere; b) between chats named in a chat's settings; c) for imported messages only | "274 a" | D235 |
 | Q273 | 2026-12-29 | "есть ли у нас старые резервные копии кепта которые можно удалить?": about 18 GB (leftover work folders in rebuildable/temp, 115 build zips, the copy before Q198's restore, three copies before upgrades). Which to delete? | "давай пропишем что храним не более двух последних версий" | D234: the last two copies before upgrades, the last two build zips |

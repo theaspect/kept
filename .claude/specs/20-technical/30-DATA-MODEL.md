@@ -79,6 +79,36 @@ UTF-16 units; WhatsApp's `*bold*` and mail's HTML are parsed.
 | full-text index | FTS5 over documents (and trigram, stemming later) |
 | `annotations` | something said about an item, document, file, URL or person: `kind` (tag, summary, caption, entity, topic, language, relation), `value`, `origin` (`user`, `rule`, `source`, `model:<name>@<version>`), `confidence`, `status` (suggested, accepted, rejected), `at`. The user's own tags are annotations with origin `user` (the overlay's log); hashtags, X hashtags, Toggl tags and mail labels have origin `source`; a model's suggestions stay `suggested` until accepted |
 
+## Resources and their projections (D236, Q283-Q284)
+
+The user (2026-12-29): "что есть сообщение запись у этой записи есть разные проекции которые разные сапплаеры
+энричат", "что-то типа ресурса или записи и проекций". The documents and annotations above are two kinds of one
+thing, now named and built once:
+
+- **A resource** is what has an identity and a content: an **item** (its versions are its history), a **file** (its
+  SHA-256), a **page** (its canonical URL), a **text** (the hash of its words: an item's text, a picture's text, an
+  article). Resources hold each other: an item holds files and links, a file shows a text, a page has an article.
+- **A projection** is what a producer made of a resource: `(resource, kind, language) → value`, by `producer` at its
+  `version`, with a `status` (ok, unavailable: the producer has none and is not asked again, error: asked again a day
+  later) and when. A file's `ocr` text, a file's `speech`, a page's `preview`, a text's `translation` into Russian, a
+  text's `embedding`. A projection's text is itself a text resource, so projections chain: a picture, its text, that
+  text's translation, its vector. This is the runner's dataflow (40-RUNNER): a producer accepts one kind of resource
+  and makes one kind of projection.
+- **Strength:** the producers of one kind are ranked. A producer leaves a resource alone when it already has a
+  projection of that kind and language, `ok`, from a producer at least as strong (the user: "нет необходимости делать
+  перевод локальным если есть более мощная проекция… если более мощная есть более простую можно пропустить"). A
+  stronger producer still comes after a weaker one, and both are kept. A stronger one's `unavailable` or `error` does
+  not count: the weaker one goes on.
+- **Once per resource, not per item:** a projection belongs to its resource, so the same post in five chats, or one
+  article linked from ten messages, is translated once; an item's projections are those of the resources it holds.
+- **Where:** `archive.sqlite` (backed up; Q284: "a"). A projection can be made again, but at hours of the graphics
+  card each, so losing them costs more than a backup holds. Rebuildable indexes over them (the word index, vectors'
+  search structures) stay in `derived.sqlite`.
+- **Built step by step (Q283: "a"):** the projections' store, the producers' point and the generic "what is left,
+  make it, keep it" first, with translation as its first user (10-product/45-TRANSLATION); then text in pictures and
+  descriptions, speech, vectors, one module at a time, each moved with an upgrade tried on a copy of the archive;
+  `link_captures` (previews, articles, mirrors) last, as it is the most tied in.
+
 ## Relations: items linked across sources (Zettelkasten)
 
 The user (2026-12-15): "relations are a good idea: we could link together items from different sources, like in a
