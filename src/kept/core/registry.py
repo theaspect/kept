@@ -55,8 +55,8 @@ RESOURCE = "kept.resource"  # a resource its work takes: {"name": "gpu"}
 def family(kind: str, key: str = "type") -> str:
     """The OSGi filter for a name's family (D101) over the attribute `key`: 'file:image' matches itself and what is
     under it ('file:image*'), and 'file:' (a maker of files of any kind); 'text:' matches every text."""
-    under = f"({key}={kind}*)"
-    above = [f"({key}={kind[: i + 1]})" for i, c in enumerate(kind[:-1]) if c == ":"]
+    under = f"({key}={Filter.escape(kind)}*)"
+    above = [f"({key}={Filter.escape(kind[: i + 1])})" for i, c in enumerate(kind[:-1]) if c == ":"]
     return f"(|{under}{''.join(above)})" if above else under
 
 

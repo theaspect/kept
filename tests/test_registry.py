@@ -118,6 +118,7 @@ class RegistryTest(unittest.TestCase):
     def test_the_build_resolves(self):  # as OSGi's resolver would: no mandatory requirement unmet, no circle
         self.assertEqual(registry.REGISTRY.unresolved(), [])
         self.assertTrue(registry.REGISTRY.ordered())
+        self.assertEqual(registry.REGISTRY.ambiguous(), [])  # no point taking one has two (plugpoints D009)
 
     def test_every_service_the_code_asks_for_is_published(self):  # "a service nobody publishes" (Q286)
         import ast

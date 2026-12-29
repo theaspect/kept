@@ -8,9 +8,10 @@ from typing import Any
 
 from kept.core import registry
 
-# its points: each module's dataflow (one Dataflow), and its steps' factory, (settings, chat_id, label) -> the runner
-# steps that can run here
-DATAFLOW = registry.declare(registry.Point("kept.dataflow", registry.Dataflow, many=False))
+# its points: each module's dataflow (one Dataflow, read per module by `flow_of`, so a point of many: plugpoints'
+# `many=False` means one for the whole build, and its `ambiguous()` found seven), and its steps' factory, (settings,
+# chat_id, label) -> the runner steps that can run here
+DATAFLOW = registry.declare(registry.Point("kept.dataflow", registry.Dataflow))
 STEPS = registry.declare(registry.Point("kept.steps", object))
 
 
