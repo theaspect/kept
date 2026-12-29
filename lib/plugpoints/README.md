@@ -177,7 +177,7 @@ Registry(composition)
 | `declare(point)` / `points()` | records a point as its consumer declares it / the declared ones |
 | `undeclared()` | `(plugin, id)` for each contribution to an id nobody declared: a typo, never read |
 | `ambiguous()` | `(point id, plug-ins)` for each declared point taking one that has several: all but the first never read |
-| `trial(*plugins)` | a context manager: made-up plug-ins counted as in the build for a test's length |
+| `trial(*plugins)` | a context manager: made-up plug-ins counted as in the build for a test's length; one named like a plug-in of the build stands in for it, which is back after |
 | `forget(name)` | takes a plug-in out |
 | `generation` | counts every change, for caches of your own |
 

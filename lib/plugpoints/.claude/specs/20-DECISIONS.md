@@ -3,6 +3,14 @@
 Newest on top. Each says what was decided and why, naming the rejected alternative. The first seven were taken while
 plugpoints was carved out of kept, and come from kept's log (its D218 and questions Q219 to Q227).
 
+## D010 — A trial gives back the plug-in it stood in for (2026-12-29)
+
+A test's `trial(Plugin("x", ...))` named like kept's X module replaced it for the test's length, then `forget`
+took the name out for good: every test after it found no X module (35 of them failed in kept's suite). A trial now
+keeps what stood under each name (the plug-in, its package, whether it was a trial) and puts it back after.
+*Why:* a made-up plug-in named like a real one is an easy slip, and its harm reached far from it. Rejected: refusing
+a trial named like a plug-in of the build (standing in for one is a fair thing for a test to do).
+
 ## D009 — Filter helpers and the ambiguity check, after iPOPO and Envisage (2026-12-29)
 
 From [30-OSGI](30-OSGI.md)'s reading of iPOPO and Envisage (the owner: "делай помощников и проверку поставщиков"):

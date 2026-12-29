@@ -453,7 +453,10 @@ class Registry:
 
     @contextmanager
     def trial(self, *plugins: Plugin) -> Generator[Plugin | tuple[Plugin, ...]]:
-        """Register made-up plug-ins for a test's length, counted as in the build; then they are gone again."""
+        """Register made-up plug-ins for a test's length, counted as in the build; then they are gone again, and a
+        plug-in one of them stood in for by its name is back as it was (a trial named like a real plug-in once took
+        that plug-in out of the build for every test after it)."""
+        before = {p.name: (self._plugins.get(p.name), self._from.get(p.name), p.name in self._trials) for p in plugins}
         for plugin in plugins:
             self._plugins[plugin.name] = plugin
             self._from[plugin.name] = "a test"
@@ -462,8 +465,14 @@ class Registry:
         try:
             yield plugins[0] if len(plugins) == 1 else plugins
         finally:
-            for plugin in plugins:
-                self.forget(plugin.name)
+            for name, (plugin, package, trial) in before.items():
+                self.forget(name)
+                if plugin is not None:
+                    self._plugins[name] = plugin
+                    self._from[name] = package or ""
+                    if trial:
+                        self._trials.add(name)
+            self._changed()
 
     # ---------------------------------------------------------------- points
     def declare(self, point: Point) -> Point:

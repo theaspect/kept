@@ -88,6 +88,15 @@ class PlugpointsTest(unittest.TestCase):
         self.assertEqual(registry.contributions(ITEMS), [])  # gone again, the cached lookup with it
         self.assertGreater(registry.generation, before)
 
+    def test_a_trial_named_like_a_real_plugin_gives_it_back(self):  # it once took the real one out for good
+        registry = made()
+        real = registry.register(Plugin("a", "A", contributes={"test.items": (Item("real"),)}), "first")
+        with registry.trial(Plugin("a", "Stand-in", contributes={"test.items": (Item("stand-in"),)})):
+            self.assertEqual([i.label for i in registry.contributions(ITEMS)], ["stand-in"])
+        self.assertEqual([i.label for i in registry.contributions(ITEMS)], ["real"])
+        self.assertIs(registry.plugin("a"), real)
+        self.assertEqual(registry.package_of("a"), "first")
+
     def test_a_contribution_to_an_undeclared_point_is_found(self):
         registry = made()
         registry.register(
