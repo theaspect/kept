@@ -199,6 +199,14 @@ with registry.trial(Plugin("fake", "Fake", contributes={"app.menu": (MenuItem("T
   importing the host's packages.
 - **Eclipse**: points and extensions are the same idea; the schema of a point is a Python type, and contributions
   are Python values rather than XML.
+- **Envisage** (Enthought) is Eclipse's plug-in model in Python too: extension points as list traits, contributions
+  by plug-in order, and a service registry with properties queried by Python expressions. plugpoints needs no
+  Traits, checks a contribution's type when it is read and names the plug-in that gave a wrong one, and ranks
+  services rather than keeping registration order.
+- **iPOPO / Pelix** is OSGi in Python: bundles with a lifecycle, a dynamic service registry with LDAP filters and
+  ranking, and a component model after Declarative Services (`@Requires`, `@Validate`). plugpoints is the static
+  part of that world (a build fixed at start, no threads, no install or removal while running), and compares a
+  filter's value as the property's type, not its `repr`.
 - **OSGi**, which Eclipse runs on, is its other source: services published under a name and looked up by it. What
   plugpoints shares with OSGi, where it differs (one process, a static build: no class loaders, nothing installed
   while running) and what it may take next are in [.claude/specs/30-OSGI.md](.claude/specs/30-OSGI.md).

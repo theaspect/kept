@@ -11,6 +11,19 @@ points and their contributions; OSGi gives the services, and the requirements an
 Where plugpoints differs, it is because it lives in one Python process whose plug-ins are the host's own packages,
 imported once: no class loaders, no bundles installed or removed while it runs.
 
+## Eclipse and OSGi: two layers, not one
+
+OSGi is a specification (Core: modules with their requirements and capabilities, their lifecycle, the service
+registry; Compendium: Declarative Services, Configuration Admin, Event Admin and more), with several
+implementations: Equinox, Apache Felix, Knopflerfish, Concierge. Eclipse (the IDE and its rich client platform) runs
+on Equinox since Eclipse 3.0 (2004), so each Eclipse plug-in is an OSGi bundle. But Eclipse keeps a mechanism OSGi
+never standardised: its **extension registry**, older than its move to OSGi. There the *consumer* declares an
+extension point and plug-ins contribute *data* to it (plugin.xml), known before the plug-in runs (it is activated
+lazily, when one of its extensions is used); OSGi's services are *live objects* the *provider* registers, found by
+name, properties, filter and ranking. Eclipse uses both side by side (Eclipse 4 leans on services, Declarative
+Services and injection). plugpoints takes the same two: points and contributions from Eclipse, services,
+requirements and capabilities from OSGi.
+
 ## Part 1: the same ideas, and where plugpoints differs
 
 | OSGi | plugpoints today | The difference | To make it alike |
@@ -37,6 +50,58 @@ plug-in in the composition is there from the first lookup to the end); the frame
 | **The extender pattern** (`osgi.extender`): one bundle reads other bundles' resources (Declarative Services reads their XML) | a module that acts on others' files | kept's web components and card parts, read from each module's `web` folder, are an extender; naming it helps the docs | docs |
 | **Remote Services** (100, 122): a service exported by one framework and imported by another, with the same properties | services across processes and machines | kept's planned hub and workers (its 50-DEPLOYMENT: a NAS and a separate AI machine): a "translator" or "picture reader" service offered by another PC, ranked like the local one | later, kept |
 | **Log Service** (101) | a logger per bundle | Python's `logging` does it: nothing | nothing |
+
+## Other Python platforms: Envisage and iPOPO (read 2026-12-29)
+
+**Envisage** (Enthought; github.com/enthought/envisage, its `src/envisage/*.py` and docs.enthought.com/envisage):
+Eclipse's plug-in model on Traits. Extension points are `List` traits with an id; plug-ins contribute with
+`List(contributes_to=id)`; contributions are concatenated in plug-in order, and checked against the point's type
+when read. Its service registry takes a protocol, an object or a factory, and properties; `get_services(protocol,
+query)` evaluates a Python expression over them, and `ServiceOffer` creates a service lazily. No ranking (the
+registration order, which its docs say not to rely on), no requirements between plug-ins.
+
+**iPOPO / Pelix** (github.com/tcalmant/ipopo, branch v3, its refcards and sources): OSGi in Python. Bundles are
+modules with OSGi's lifecycle and activators; the service registry has properties, `service.ranking` (sorted by
+`(-ranking, service.id)`), LDAP filters, events, factories and prototype scope. Its component model follows
+Declarative Services: `@Requires(field, specification, aggregate, optional, spec_filter)`, `@RequiresBest`,
+`@RequiresMap`, `@RequiresCondition(field, condition_id)` (a requirement on a `Condition` service filtered by
+`osgi.condition.id`; the framework registers the condition `"true"` before any bundle starts), `@Validate` and
+`@Invalidate`. A component is INVALID, VALID, VALIDATING, ERRONEOUS (its `@Validate` raised: kept with the error
+until retried) or KILLED. `get_instance_details` answers why one is not valid, as plain data: its unsatisfied
+requirements (field, specification, filter, optional, aggregate) and its error (type, message);
+`get_instances_providing(spec)` lists who would provide a specification, and in which state ("a provider which is
+ERRONEOUS is not the same problem as no provider").
+
+**Taken already (D008):**
+- A filter compares a value as the property's type: Pelix compares any non-text property to the filter's text by its
+  `repr`, so `(flag=true)` misses `True` and `(x=1)` misses `1.0`.
+- A list matches by any of its items for every operator: Pelix does it for equality only, so an ordering on a list
+  is wrong without a word.
+- Attribute names ignore case, as OSGi says (Pelix's do not); `~=` ignores case and spaces (Pelix's only case).
+- The highest ranking first, then the build's order, tested both ways (Pelix's docs state the opposite of its code).
+- A contribution of the wrong type names the plug-in that gave it (Envisage's error surfaces in the consumer).
+
+**To take, with the host's "satisfied or not, and why" (kept's Q288):**
+1. **Conditions as services:** "logged in", "the model is downloaded" registered as a `Condition` service with
+   `osgi.condition.id`; a component requires one as any service, by a filter, so one rule decides both. The
+   condition `"true"` always exists.
+2. **The "why" as plain data:** each unsatisfied requirement (its namespace, filter, optional, multiple), and the
+   error (type, message) of one that failed; then **the chase**: for each unmet requirement, who would provide it and
+   in which state, so "nobody provides it" is told apart from "its provider is itself unsatisfied or failed".
+3. **A third state beside satisfied and unsatisfied: failed** (iPOPO's ERRONEOUS), with its error, kept until
+   retried; a circle shows it apart from "waiting".
+4. **A filter's helpers:** `Filter.escape(value)` for a value put into a filter (kept builds filters from type
+   names), and an `&` of several filters, skipping empty ones.
+
+**Not taken** (a static build in one process): installing, updating or removing bundles while running; service
+factories, prototype scope and usage counts; service listeners; iPOPO's rebinding, broadcast proxies, temporal
+waits and component locks; Configuration and Event Admin and the shell; Envisage's Traits, its `eval` queries and
+its vetoable start and stop events.
+
+**Pitfalls to keep clear of:** a lazily made service started by the code meant to stop it (Envisage #452); a
+service's dependencies resolved when its offer is built, which breaks with start order (#453); two providers of a
+point taking one, with no warning (#407: `one()` takes the first in the build's order; a check may say so);
+`@Validate` taken for "check my preconditions" (iPOPO #103: conditions are the way).
 
 ## Choices for the owner
 
