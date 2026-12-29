@@ -84,6 +84,9 @@ class SpeedTest(unittest.TestCase):
 
         db = archive.connect()  # upgraded if need be, and its statistics gathered as serve does (D167)
         archive.optimize(db)
+        # the word index in one segment: SQLite's reads inside it (most of a search's statements) follow how it was
+        # built, filled message by message or copied whole (D240): 19,371 statements alone, 35,387 in CI's full run
+        db.execute("INSERT INTO message_search (message_search) VALUES ('optimize')")
         db.commit()
         db.close()
         import benchmark
