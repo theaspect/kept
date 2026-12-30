@@ -41,6 +41,7 @@ class Producer:
     version: str
     takes: tuple[str, ...] = (TEXT,)
     title: str = ""  # for people: "Qwen3.5-4B on this PC"
+    tab: str = ""  # a tab of its projections, after the language: "this PC" ("🇷🇺 Russian · this PC"), "Grok"
 
 
 def service(producer: Producer) -> registry.Service:
@@ -157,14 +158,22 @@ def made_of(db: sqlite3.Connection, resource: str, keys: list[str], kind: str) -
     found: dict[str, list[dict[str, Any]]] = {}
     for start in range(0, len(keys), 500):
         part = keys[start : start + 500]
-        for key, language, p, s, v, value, at in db.execute(
-            "SELECT resource_key, language, producer, strength, version, value, made_at FROM projections WHERE "
+        for key, language, p, s, v, value, detail, at in db.execute(
+            "SELECT resource_key, language, producer, strength, version, value, detail, made_at FROM projections WHERE "
             f"resource_kind = ? AND kind = ? AND status = 'ok' AND resource_key IN ({', '.join('?' * len(part))}) "
             "ORDER BY strength DESC, producer",
             (resource, kind, *part),
         ):
             found.setdefault(key, []).append(
-                {"language": language, "producer": p, "strength": s, "version": v, "value": value, "made_at": at}
+                {
+                    "language": language,
+                    "producer": p,
+                    "strength": s,
+                    "version": v,
+                    "value": value,
+                    "detail": detail,
+                    "made_at": at,
+                }  # fmt: skip
             )
     return found
 

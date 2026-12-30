@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D246 — X's own translations (Grok) are a producer of translations, kept as projections (2026-12-30)
+
+45-TRANSLATION step 4: the X module publishes the producer `grok` (strength 3, the strongest), and its step
+`x-translations` (and a liked post's preview, asked with `?lang=`) keeps each FxEmbed answer as a projection of the
+post's text (the text its card shows): a translation with from what and by whom (the tab's tip), or none
+(`unavailable`, never asked again), an error asked again a day later. The Translation module draws every producer's
+tab ("🇷🇺 Russian · Grok", "🇷🇺 Russian · this PC", the strongest first) and indexes them in `translation`; X's
+`captions` column and its own tabs (`capture-parts`) no longer carry translations, and the quick pass's exclusion of
+Grok's posts is the projections' rule (a stronger producer's translation). Schema 48 makes the 1.3.0 captures
+projections (their dates kept; an error dropped, asked again) and leaves the captures as FxEmbed's record; the word
+index of the posts translated is made again once (INDEX_TEXT 3). FxEmbed's translations of x.com links inside Telegram
+messages (D040) stay as they are (45-TRANSLATION).
+*Why:* one place for a text's translations, whoever made them: the same post liked twice is asked once, this PC's
+models skip what Grok translated, and one tab and one column serve both. Rejected: keeping Grok's captures beside the
+projections, read by two codes (the exclusion in the quick pass, two kinds of tab).
+
 ## D245 — Work the user asks for goes first on the graphics card (2026-12-30)
 
 Q292 "a": a step marked `asked` (today an article's Translate button, `kept translate article`) takes its lease

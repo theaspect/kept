@@ -27,7 +27,7 @@ from kept.store import changes, originals, places, projections
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 47  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 48  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -697,13 +697,15 @@ def _ensure_facts_index(db: sqlite3.Connection) -> None:
 
 
 # what a message's words in the index are (derived.sqlite's user_version): 1, with a reply's quote; 2, with a rich
-# message's blocks (D199)
-INDEX_TEXT = 2
+# message's blocks (D199); 3, an X post's Grok translation in `translation`, no longer in `captions` (D246)
+INDEX_TEXT = 3
 
 # each version's messages to index again: those whose words it added
 _INDEX_TEXT_GREW = {
     1: "json_extract(raw, '$.reply_to.quote.text.text') IS NOT NULL",
     2: "json_extract(raw, '$.content.@type') = 'messageRichMessage'",
+    3: "EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = latest_versions.chat_id AND c.message_id = "
+    "latest_versions.message_id AND c.kind = 'x_translation' AND c.status = 'ok')",
 }
 
 

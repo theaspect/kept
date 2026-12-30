@@ -125,9 +125,9 @@ of the archive is tried on a copy first.
    `translation` column, the card's tabs for every source, `is:translated` (built 2026-12-30: D244), the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,
    written here.
-4. **Grok as a producer:** the X module publishes `grok` (strength 3, X posts) in place of its own step
-   (`x-translations`, D141); its 5,162 translations and 20,810 "none" answers become projections (an archive upgrade
-   tried on a copy), never asked again; its tabs drawn by the common code.
+4. **Grok as a producer** (built 2026-12-30, D246): the X module publishes `grok` (strength 3, X posts), its step
+   (`x-translations`, D141) keeping projections; its 5,162 translations and 20,810 "none" answers become projections
+   (schema 48, tried on a copy), never asked again; its tabs drawn by the common code.
 5. **After it, one at a time** (Q283: "a"): text in pictures and descriptions, speech, vectors onto projections; link
    captures last.
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):

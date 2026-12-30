@@ -59,7 +59,7 @@ _WORD = re.compile(r"[^\W\d_]{2,}")
 
 def producer(size: str) -> Producer:
     name, title, strength, _ = MODELS[size]
-    return Producer(KIND, name, strength, VERSION, (TEXT,), title)
+    return Producer(KIND, name, strength, VERSION, (TEXT,), title, "this PC")
 
 
 PRODUCERS = tuple(producer(size) for size in MODELS)
@@ -126,18 +126,14 @@ def messages(db: sqlite3.Connection, languages: Iterable[str] = ()) -> Iterator[
     """This module's supply (`translatable`): every message's text, any source's, that may be worth translating into
     one of `languages`. A first look at the facts' own text (no links, hashtags or names: three words, and not read as
     Russian when Russian is the only language) leaves out most messages before their stored JSON is read: 78 s for
-    the user's 418,000 messages without it (2026-12-29). A post X's Grok translated already is left out until Grok is
-    a producer of its own (45-TRANSLATION, step 4)."""
+    the user's 418,000 messages without it (2026-12-29). A post X's Grok translated is left out by the projections'
+    rule (Grok the stronger, D246)."""
     russian_only = list(languages) == ["ru"]
-    grok = {
-        (r[0], r[1])
-        for r in db.execute("SELECT DISTINCT chat_id, message_id FROM link_captures WHERE kind = 'x_translation' AND status = 'ok'")
-    }  # fmt: skip
     by_chat: dict[int, list[int]] = {}
     for chat, message, own in db.execute(
         "SELECT chat_id, message_id, own_text FROM message_facts WHERE length(own_text) >= 12"
     ):
-        if (chat, message) in grok or own.count(" ") < 2 or (russian_only and russian_at_a_glance(own)):
+        if own.count(" ") < 2 or (russian_only and russian_at_a_glance(own)):
             continue
         by_chat.setdefault(chat, []).append(message)
     for chat, numbers in by_chat.items():
@@ -367,18 +363,20 @@ def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str
     if not wanted:
         return {}
     made = projections.made_of(db, TEXT, sorted(wanted), KIND)
-    labels, names, found = _labels(), {p.name: p.title for p in PRODUCERS}, {}
+    labels, found = _labels(), {}
+    every = projections.producers(KIND)  # this PC's models and the others' (Grok: D246), the strongest first
+    names, tabs_of = {p.name for p in every}, {p.name: p.tab or p.title for p in every}
     tip = _tip
 
     for m in keys.keys() | shown.keys():
         tabs: list[dict[str, Any]] = [
-            {"name": f"{label} · this PC", "text": t["value"] or "", "tip": tip(t)}
+            {"name": f"{label} · {tabs_of[t['producer']]}", "text": t["value"] or "", "tip": tip(t)}
             for language, label in labels.items()
             for t in made.get(keys.get(m, ""), [])
             if t["language"] == language and t["producer"] in names
         ]
         for language, label in labels.items():
-            for name in names:  # the strongest first (PRODUCERS: the 4B, then the 0.8B)
+            for name in (p.name for p in every):  # the strongest first
                 said = {
                     text: t
                     for key, text in parts.get(m, {}).items()
@@ -389,7 +387,7 @@ def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str
                     values = {text: t["value"] for text, t in said.items()}
                     tabs.append(
                         {
-                            "name": f"{label} · this PC",
+                            "name": f"{label} · {tabs_of[name]}",
                             "preview": shown[m][1](values),
                             "said": list(values.values()),
                             "tip": tip(next(iter(said.values()))),
@@ -401,8 +399,13 @@ def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str
 
 
 def _tip(t: dict[str, Any]) -> str:
-    names = {p.name: p.title for p in PRODUCERS}
-    return f"translated by {names[t['producer']]} · {render.local(t['made_at'], day=True)}"
+    """A tab's tip: from what and by whom (a producer that says it: Grok's "from English by X (Grok), through
+    FxEmbed"), when."""
+    when = render.local(t["made_at"], day=True)
+    if t.get("detail"):
+        return f"translated {t['detail']} · {when}"
+    names = {p.name: p.title for p in projections.producers(KIND)}
+    return f"translated by {names.get(t['producer'], t['producer'])} · {when}"
 
 
 def translations_of_texts(db: sqlite3.Connection, texts: list[str]) -> list[dict[str, Any]]:
@@ -413,7 +416,7 @@ def translations_of_texts(db: sqlite3.Connection, texts: list[str]) -> list[dict
     made = projections.made_of(db, TEXT, sorted(keys), KIND) if keys else {}
     tabs = []
     for language, label in _labels().items():
-        for p in PRODUCERS:  # the strongest first: the 4B, then the 0.8B
+        for p in projections.producers(KIND):  # the strongest first
             said = {
                 keys[key]: t
                 for key, found in made.items()
@@ -423,7 +426,7 @@ def translations_of_texts(db: sqlite3.Connection, texts: list[str]) -> list[dict
             if said:
                 tabs.append(
                     {
-                        "name": f"{label} · this PC",
+                        "name": f"{label} · {p.tab or p.title}",
                         "said": {text: t["value"] for text, t in said.items()},
                         "worth": sum(worth(text, language) for text in texts),
                         "tip": _tip(next(iter(said.values()))),
@@ -463,9 +466,9 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
 
 
 def holds_texts(db: sqlite3.Connection) -> bool:
-    """Whether any translation made here is kept (the `holds-message-texts` service: none, the word index's column is
-    added empty)."""
-    names = [p.name for p in PRODUCERS]
+    """Whether any translation is kept (the `holds-message-texts` service: none, the word index's column is added
+    empty)."""
+    names = [p.name for p in projections.producers(KIND)]
     return (
         db.execute(
             f"SELECT 1 FROM projections WHERE kind = ? AND producer IN ({', '.join('?' * len(names))}) LIMIT 1",

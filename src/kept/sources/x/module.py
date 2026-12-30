@@ -12,6 +12,7 @@ from kept.core.settings import LinkSettings
 from kept.core.throttle import Client, Throttle
 from kept.sources.x import imports_page, post_translations, posts, previews
 from kept.steps.modules import Limit, Module, web_check
+from kept.store import projections
 
 LIMITS = {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}
 CAPTION_SOURCES = ("fxembed", "x")  # its transcript sources, in the order the user put them (Q65)
@@ -104,11 +105,11 @@ def captions_part(capture: sqlite3.Row, card: CardContext | None = None) -> dict
 
 
 def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
-    """The captions of the linked posts' videos (a service: the word index's `captions`), each track once; an X
-    post's translations (D141)."""
+    """The captions of the linked posts' videos (a service: the word index's `captions`), each track once (an X
+    post's translations are the Translation module's column, D246)."""
     import json
 
-    found: list[str] = post_translations.texts_of(db, chat_id, message_id)
+    found: list[str] = []
     for (raw,) in db.execute(
         "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
         "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL",
@@ -149,7 +150,7 @@ registry.register(
             "kept.dataflow": (
                 registry.Dataflow(
                     accepts=("link:",),
-                    produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
+                    produces=("capture:thread", "capture:captions", "text:captions"),
                     consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
                 ),
             ),
@@ -175,7 +176,8 @@ registry.register(
             "message-link": registry.Service(posts.message_link),
             "file-role": registry.Service(posts.file_role),
             "files-of-message": registry.Service(posts.files_of),
-            "capture-parts": registry.Service(post_translations.capture_parts),
+            # X's own translations (Grok, through FxEmbed): the strongest producer of translations (D246)
+            projections.SERVICE: (projections.service(post_translations.PRODUCER),),
         },
     )
 )

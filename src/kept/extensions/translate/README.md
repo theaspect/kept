@@ -23,7 +23,8 @@ unless **Settings > Translation > Articles** says all: then after every message 
 - **Qwen3.5-4B** on this PC (the default), or **Qwen3.5-0.8B** (faster, weaker): **Settings > Translation > Model**.
   It is the model that reads your pictures, in the same llama-server process, so it takes the graphics card's memory
   once.
-- **X's own translation (Grok)**, through FxEmbed, for X posts: its circle is "Grok".
+- **X's own translation (Grok)**, through FxEmbed, for X posts: its circle is "Grok". The X module publishes it as
+  a producer of translations (`grok`, the strongest, D246): its answers are kept here like this PC's.
 
 A text with a translation at least as good is left alone: Qwen-0.8B skips what Qwen-4B translated, and both skip a post
 Grok translated. A better translation coming later is kept beside the first: both tabs show.

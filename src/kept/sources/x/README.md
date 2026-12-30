@@ -100,6 +100,9 @@ a post by its translation too.
   or only a link, are left out.
 - FxEmbed learns which posts are translated, as it learns which are previewed. Remove the languages from
   *Translation tabs* to ask nothing.
+- Each answer is kept as a translation of the post's text by `grok`, the strongest translator (the Translation
+  module's projections, D246): its tab ("🇷🇺 Russian · Grok") and the search's `translation` are the Translation
+  module's, beside this PC's own; a text Grok translated is not translated on this PC.
 
 ## Liked posts, previewed (D138)
 
