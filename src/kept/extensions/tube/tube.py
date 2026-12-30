@@ -94,6 +94,13 @@ def youtube_video(video_id: str) -> Video:
     return Video(WATCH.format(id=video_id), CAPTURE, FILE_KEY + video_id)
 
 
+def page_of_link(link: str) -> str | None:
+    """The `page-of-link` service: a YouTube link's canonical page (youtu.be/X, /shorts/X, watch?v=X: one video),
+    by which a message's link finds the video's answer (D252); None for any other link."""
+    found = ID.search(link)
+    return youtube_video(found.group(1)).url if found else None
+
+
 def site_video(link: str) -> Video:
     """Another site's video: by its address (`address`), its file by the address's hash."""
     url = address(link)
@@ -400,7 +407,19 @@ def keep(
         if path is not None:
             shutil.rmtree(path.parent, ignore_errors=True)
     now = _now()
-    raw = json.dumps(facts, ensure_ascii=False) if facts else None
+    raw = None  # the video's facts are its page's (D252): the log keeps each message's attempt
+    if status in ("ok", "unavailable"):
+        from kept.store import captures, projections
+
+        projections.keep(
+            db,
+            captures.TUBE_VIDEO,
+            projections.PAGE,
+            captures.page_of(video.url),
+            status,
+            json.dumps(facts, ensure_ascii=False) if facts else None,
+            detail or "",
+        )
     role = ROLE if video.kind == CAPTURE else f"{TUBE}.video"
     for chat, message, link in where:
         db.execute(

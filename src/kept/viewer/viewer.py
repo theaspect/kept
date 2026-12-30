@@ -332,6 +332,7 @@ class Archive(Reader):
         self._kinds: dict[int, str] | None = None
         self._looks: dict[int, sqlite3.Row] | None = None
         self._originals: dict[str, dict[str, Any]] | None = None
+        self._stored: dict[str, str | None] = {}  # a file's id -> its address, for stored_file
         self._runs: list[tuple[int, set[int] | None, str, str]] | None = (
             None  # the runs with a log (run_log)  # every chat's title, kind, colour and photo, when preloaded
         )
@@ -513,6 +514,16 @@ class Archive(Reader):
             (chat_id, *message_ids),
         )
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
+
+    def stored_file(self, unique_id: str) -> str | None:
+        """A stored file's address by its id, whichever message downloaded it (D252: a page's file shows on every card
+        linking the page); read once a request."""
+        if unique_id not in self._stored:
+            row = self.db.execute(
+                "SELECT sha256 FROM message_files WHERE unique_id = ? AND status = 'stored' LIMIT 1", (unique_id,)
+            ).fetchone()
+            self._stored[unique_id] = f"/media/{row[0]}" if row else None
+        return self._stored[unique_id]
 
     def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
         """(message id, unique id) -> message_data.FAILED or GONE and the error, for files that failed or are
@@ -1010,7 +1021,8 @@ def message_part(
     message_id = row["message_id"]
 
     def media_url(unique_id: str) -> str | None:
-        return urls.get((message_id, unique_id))
+        # its own file, else one a page shows that another message downloaded: found by its id (D252)
+        return urls.get((message_id, unique_id)) or a.stored_file(unique_id)
 
     texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
 

@@ -15,7 +15,7 @@ from kept.core import config, space
 from kept.core.message_data import CardContext
 from kept.extensions.tube import module, tube
 from kept.sources.telegram import raw_messages
-from kept.store import archive, chat_settings
+from kept.store import archive, captures, chat_settings
 
 STARRED, HIDDEN = -1005550101, -1005550102
 ONE, TWO = "aaaaaaaaa01", "bbbbbbbbb02"  # made-up video ids
@@ -129,7 +129,9 @@ class ArchiveTest(unittest.TestCase):
         video = tube.site_video(RU)
         row = self.db.execute("SELECT role, status FROM message_files WHERE unique_id = ?", (video.file,)).fetchone()
         self.assertEqual(tuple(row), ("tube.video", "stored"))
-        capture = self.db.execute("SELECT * FROM link_captures WHERE kind = 'tube'").fetchone()
+        capture = captures.answers(self.db, self.db.execute("SELECT * FROM link_captures WHERE kind = 'tube'"))[
+            0
+        ]  # its answer from the page (D252)
         self.assertEqual(capture["url"], RU)
         part = tube.card_part(capture, CardContext([], lambda key: f"/media/{key}", {}, set()))
         self.assertEqual((part["type"], part["site"], part["title"], part["file"]),
@@ -174,10 +176,25 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(ids(tube.wanted(self.db)), [TWO])  # answered: never asked again
         self.assertEqual(list(Path(self.tmp.name).rglob(".tube-*")), [])  # yt-dlp's folder removed
 
-        capture = self.db.execute("SELECT * FROM link_captures WHERE kind = 'youtube' LIMIT 1").fetchone()
+        capture = captures.answers(
+            self.db, self.db.execute("SELECT * FROM link_captures WHERE kind = 'youtube' LIMIT 1")
+        )[0]  # its answer from the page (D252)
         part = tube.card_part(capture, CardContext([], lambda key: f"/media/{key}", {}, set()))
         self.assertEqual((part["type"], part["site"], part["title"], part["seconds"], part["file"]),
                          ("capture:tube", "YouTube", "A made-up talk", 245, f"/media/youtube:{ONE}"))  # fmt: skip
+
+        # linked again later, as written before: the video's page shows it, its file found by its id (D252)
+        from kept.viewer import viewer
+
+        raw_messages.record(self.db, message(STARRED, 9, f"see https://youtu.be/{ONE} again"), "history")
+        self.db.commit()
+        a = viewer.Archive(archive.path())
+        try:
+            later = [c for c in a.captures(STARRED, [9 << 20])[9 << 20] if c["kind"] == "youtube"]
+            self.assertEqual([json.loads(c["raw"])["title"] for c in later], ["A made-up talk"])
+            self.assertTrue(a.stored_file(tube.FILE_KEY + ONE).startswith("/media/"))
+        finally:
+            a.close()
 
     def test_its_answers_sorted(self):
         answers = {

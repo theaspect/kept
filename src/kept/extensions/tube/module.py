@@ -289,6 +289,7 @@ MANIFEST = registry.register(
         # one video at a time, 30 s between two starts
         services={
             "card-parts": registry.Service({tube.CAPTURE: tube.card_part, tube.TUBE: tube.card_part}),
+            "page-of-link": registry.Service(tube.page_of_link),  # a YouTube link's canonical page (D252)
             components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
         },
     )

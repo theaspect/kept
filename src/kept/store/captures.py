@@ -69,6 +69,7 @@ TELEGRAM_ARTICLE = projections.Producer(
 )
 FXEMBED_THREAD = projections.Producer("thread", "fxembed", 2, "1", (PAGE,), "FxEmbed's thread", "thread")
 X_CAPTIONS = projections.Producer("captions", "x", 2, "1", (PAGE,), "a video's captions", "captions")
+TUBE_VIDEO = projections.Producer("video", "yt-dlp", 2, "1", (PAGE,), "the video, downloaded", "video")
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,9 @@ class PageKind:
     projection: str
     by_source: bool
     producer: Callable[[Capture], projections.Producer]
+    # whether a message's links find it by the row's source_url, when that is not its page: a video's page is its
+    # canonical address, the link as written in the message its source_url (None: as its page)
+    found_by_source: bool | None = None
 
 
 def _mirror(row: Capture) -> projections.Producer:
@@ -99,6 +103,10 @@ PAGE_KINDS: dict[str, PageKind] = {
     "thread_post": PageKind("preview", False, _mirror),
     # a linked post's video captions (FxEmbed's or X's own: the log's detail says which), logged by its source's address
     "captions": PageKind("captions", True, lambda row: X_CAPTIONS),
+    # a linked video downloaded: its facts, its file found by its id (D252); YouTube's by its canonical address (a
+    # module's `page-of-link` gives a message's link its page), another site's by the link as written
+    "youtube": PageKind("video", False, lambda row: TUBE_VIDEO),
+    "tube": PageKind("video", False, lambda row: TUBE_VIDEO, found_by_source=True),
 }
 POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")
 
@@ -120,6 +128,26 @@ def _page(row: Capture) -> str:
     if row["kind"] == "thread_post":
         return _post_page(row["url"])
     return page_of(row["source_url"] if PAGE_KINDS[row["kind"]].by_source else row["url"])
+
+
+def _canonical(urls: list[str]) -> list[str]:
+    """Links and the canonical pages modules give them (`page-of-link`: youtu.be/X -> its watch address)."""
+    from kept.core import registry
+
+    found = list(urls)
+    for page_of_link in registry.services("page-of-link"):
+        found += [page for u in urls if (page := page_of_link(u))]
+    return found
+
+
+def _found_by_source(kind: str) -> bool:
+    how = PAGE_KINDS[kind]
+    return how.by_source if how.found_by_source is None else how.found_by_source
+
+
+def _found_at(row: Capture) -> str:
+    """The page of a message's link by which this row is found (`for_messages`)."""
+    return page_of(row["source_url"] if _found_by_source(row["kind"]) else row["url"])
 
 
 def _answer_wanted(row: Capture) -> bool:
@@ -159,12 +187,13 @@ def for_messages(
     """The page rows of the messages' links that they never captured themselves (`links`: message id -> its links),
     from the newest attempt of any message: the page is the same, its answer too (D252). As the message's own."""
     had = {(c["message_id"], c["kind"], _page(c)) for c in rows if c["kind"] in PAGE_KINDS}
+    links = {m: _canonical(urls) for m, urls in links.items()}  # a link's canonical pages too (a YouTube video's)
     pages = sorted({page_of(u) for found in links.values() for u in found})
     if not pages:
         return []
     newest: dict[tuple[str, str], dict[str, Any]] = {}
     for by_source in (False, True):
-        kinds = [k for k, how in PAGE_KINDS.items() if how.by_source == by_source and k != "thread_post"]
+        kinds = [k for k in PAGE_KINDS if _found_by_source(k) == by_source and k != "thread_post"]
         column = "source_url" if by_source else "url"
         for start in range(0, len(pages), 400):
             part = pages[start : start + 400]
@@ -174,11 +203,14 @@ def for_messages(
                 (*kinds, *part),
             ):
                 newest[(c["kind"], _page(c))] = dict(c)
+    at: dict[str, list[tuple[str, str, dict[str, Any]]]] = {}  # a link's page -> the rows found by it, once
+    for (kind, key), c in newest.items():
+        at.setdefault(_found_at(c), []).append((kind, key, c))
     found = []
     for message_id, urls in links.items():
         for page in {page_of(u) for u in urls}:
-            for (kind, key), c in newest.items():
-                if key == page and (message_id, kind, page) not in had:
+            for kind, key, c in at.get(page, []):
+                if (message_id, kind, key) not in had:
                     found.append({**c, "chat_id": chat_id, "message_id": message_id})
     found += _threads(db, chat_id, links, rows + found, had)
     return found
