@@ -314,6 +314,26 @@ class FxEmbedTranslationsTest(MirrorsTest):
         self.assertEqual([json.loads(c["raw"])["title"] for c in found if c["kind"] == "translation"], [said["title"]])
 
 
+class XPostsTest(PagesTest):
+    """FxEmbed's record of a liked X post is the post's page `x-post` (5c.9)."""
+
+    def test_records_kept_in_the_log_become_the_posts_page(self):
+        from kept.transitional import archive_0059_x_post_projections as upgrade
+
+        post = "https://x.com/i/web/status/1"
+        said = {"post": {"text": "A made-up liked post", "author": {"screen_name": "someone"}}}
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) VALUES "
+            "(?, ?, 'https://api.fxtwitter.com/2/status/1', 'x_post', ?, '2026-01-02T00:00:00Z', 'ok', ?)",
+            (CHAT, 1 << 20, post, json.dumps(said)),
+        )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        self.assertEqual([json.loads(k["value"]) for k in projections.made(self.db, "page", post, "x-post")], [said])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
+
+
 def captured_card(caps: list[dict]):
     from kept.core.message_data import CardContext
 

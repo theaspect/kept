@@ -2,6 +2,14 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## X posts' pages joined by their id (2026-12-30, found moving link captures onto pages, D252)
+
+An X post is a page (45-TRANSLATION 5c), but under two keys: its thread and mirror previews by `x.com/<name>/status/<id>`
+(the link as written, a thread's posts by their author), FxEmbed's record of a liked post by `x.com/i/web/status/<id>`
+(5c.9). One key per post (`x.com/i/status/<id>`, the name dropped: a post keeps its id when its author renames) would
+put every answer about a post on one page: an upgrade re-keying the pages of schemas 53, 55 and 59, and
+`captures.page_of` (or a `page-of-link` of the X module, as Tube's for YouTube) mapping every X address to it.
+
 ## Disk limits beyond the floor (2026-12-30, Q294: "later you can implement remaining 3, record 2-4 for now in proposals")
 
 The floor of free space is built (D247). Three limits proposed with it, postponed:

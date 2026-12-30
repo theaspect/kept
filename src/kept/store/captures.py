@@ -71,6 +71,7 @@ TELEGRAM_ARTICLE = projections.Producer(
 FXEMBED_THREAD = projections.Producer("thread", "fxembed", 2, "1", (PAGE,), "FxEmbed's thread", "thread")
 X_CAPTIONS = projections.Producer("captions", "x", 2, "1", (PAGE,), "a video's captions", "captions")
 TUBE_VIDEO = projections.Producer("video", "yt-dlp", 2, "1", (PAGE,), "the video, downloaded", "video")
+FXEMBED_POST = projections.Producer("x-post", "fxembed", 2, "1", (PAGE,), "FxEmbed's record of the post", "post")
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,8 @@ PAGE_KINDS: dict[str, PageKind] = {
     "youtube": PageKind("video", False, lambda row: TUBE_VIDEO),
     # FxEmbed's translation of the post linked, a language each: the post's page (its address the row's source_url)
     "translation": PageKind("translation", True, _fxembed_translation),
+    # FxEmbed's record of an X post you liked (its text, author, files): the post's page (x.com/i/web/status/<id>)
+    "x_post": PageKind("x-post", True, lambda row: FXEMBED_POST),
     "tube": PageKind("video", False, lambda row: TUBE_VIDEO, found_by_source=True),
 }
 POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")

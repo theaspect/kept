@@ -190,21 +190,19 @@ def keep_answer(
         ).fetchone()[0]
         if before + 1 >= TRIES:
             status, detail = "unavailable", f"skipped after {TRIES} tries: {detail}"
+    page = f"https://x.com/i/web/status/{x_id}"
     db.execute(
         "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            chat,
-            message,
-            API.format(id=x_id),
-            CAPTURE,
-            f"https://x.com/i/web/status/{x_id}",
-            _now(),
-            status,
-            detail or "",
-            json.dumps({"post": preview_of(post)}, ensure_ascii=False) if post else None,
-        ),
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+        (chat, message, API.format(id=x_id), CAPTURE, page, _now(), status, detail or ""),
     )
+    if status in ("ok", "unavailable"):  # FxEmbed's record is the post's page's (D252): the log keeps the attempt
+        from kept.store import captures, projections
+
+        said = json.dumps({"post": preview_of(post)}, ensure_ascii=False) if post else None
+        projections.keep(
+            db, captures.FXEMBED_POST, projections.PAGE, captures.page_of(page), status, said, detail or ""
+        )
     if post is None:
         return
     files = files_of(post)
