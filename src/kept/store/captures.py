@@ -10,7 +10,8 @@ A message linking a page it never captured itself gets the page's rows too (`for
 
 import json
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -62,10 +63,29 @@ def retry_skipped(
 
 
 Capture = Mapping[str, Any]  # a capture as the cards read it: a log row as a dict, a page kind's answer in `raw`
+TELEGRAM_PREVIEW = projections.Producer("preview", "telegram", 2, "1", (PAGE,), "Telegram's preview", "Telegram")
 
-# the kinds whose answers are the page's projections (D252), and who makes each: one kind a commit (45-TRANSLATION 5c)
-PAGE_KINDS: dict[str, projections.Producer] = {
-    "link_preview": projections.Producer("preview", "telegram", 2, "1", (PAGE,), "Telegram's preview", "Telegram"),
+
+@dataclass(frozen=True)
+class PageKind:
+    """How a kind of capture is a page's projection (D252): its projection's kind, whether the page is the row's
+    `source_url` (a mirror's preview of the post linked) or its `url`, and who made it."""
+
+    projection: str
+    by_source: bool
+    producer: Callable[[Capture], projections.Producer]
+
+
+def _mirror(row: Capture) -> projections.Producer:
+    """A mirror's preview of the page (FixupX's of an x.com post): a producer per mirror site, under Telegram's."""
+    host = (urlsplit(row["url"]).hostname or "mirror").lower().removeprefix("www.")
+    return projections.Producer("preview", f"mirror:{host}", 1, "1", (PAGE,), f"{host}'s preview", host)
+
+
+# the kinds whose answers are the page's projections (D252): one kind a commit (45-TRANSLATION 5c)
+PAGE_KINDS: dict[str, PageKind] = {
+    "link_preview": PageKind("preview", False, lambda row: TELEGRAM_PREVIEW),
+    "mirror_preview": PageKind("preview", True, _mirror),
 }
 
 
@@ -74,29 +94,38 @@ def page_of(url: str) -> str:
     return clean_url(url)
 
 
+def _page(row: Capture) -> str:
+    return page_of(row["source_url"] if PAGE_KINDS[row["kind"]].by_source else row["url"])
+
+
+def _answer_wanted(row: Capture) -> bool:
+    return row["kind"] in PAGE_KINDS and row.get("raw") is None and row["status"] == "ok"
+
+
 def answers(db: sqlite3.Connection, rows: Any) -> list[dict[str, Any]]:
     """Log rows as dicts, each answer of a page kind given back from the page's projection (its `raw` empty in the
     log); the others as they are."""
     found = [dict(r) for r in rows]
-    wanted: dict[str, set[str]] = {}
+    wanted: dict[tuple[str, str], set[str]] = {}  # (projection kind, producer) -> pages
     for c in found:
-        if c["kind"] in PAGE_KINDS and c.get("raw") is None and c["status"] == "ok":
-            wanted.setdefault(c["kind"], set()).add(page_of(c["url"]))
-    said: dict[tuple[str, str], str] = {}
-    for kind, pages in wanted.items():
-        made = PAGE_KINDS[kind]
+        if _answer_wanted(c):
+            made = PAGE_KINDS[c["kind"]].producer(c)
+            wanted.setdefault((made.kind, made.name), set()).add(_page(c))
+    said: dict[tuple[str, str, str], str] = {}
+    for (kind, name), pages in wanted.items():
         keys = sorted(pages)
         for start in range(0, len(keys), 500):
             part = keys[start : start + 500]
             for key, value in db.execute(
                 "SELECT resource_key, value FROM projections WHERE resource_kind = 'page' AND kind = ? AND producer = ? "
                 f"AND status = 'ok' AND resource_key IN ({','.join('?' * len(part))})",
-                (made.kind, made.name, *part),
+                (kind, name, *part),
             ):
-                said[(kind, key)] = value
+                said[(kind, name, key)] = value
     for c in found:
-        if c["kind"] in PAGE_KINDS and c.get("raw") is None and c["status"] == "ok":
-            c["raw"] = said.get((c["kind"], page_of(c["url"])))
+        if _answer_wanted(c):
+            made = PAGE_KINDS[c["kind"]].producer(c)
+            c["raw"] = said.get((made.kind, made.name, _page(c)))
     return found
 
 
@@ -105,37 +134,38 @@ def for_messages(
 ) -> list[dict[str, Any]]:
     """The page rows of the messages' links that they never captured themselves (`links`: message id -> its links),
     from the newest attempt of any message: the page is the same, its answer too (D252). As the message's own."""
-    had = {(c["message_id"], c["kind"], page_of(c["url"])) for c in rows}
+    had = {(c["message_id"], c["kind"], _page(c)) for c in rows if c["kind"] in PAGE_KINDS}
     pages = sorted({page_of(u) for found in links.values() for u in found})
-    if not pages or not PAGE_KINDS:
+    if not pages:
         return []
     newest: dict[tuple[str, str], dict[str, Any]] = {}
-    kinds = list(PAGE_KINDS)
-    for start in range(0, len(pages), 400):
-        part = pages[start : start + 400]
-        for c in db.execute(
-            f"SELECT * FROM link_captures WHERE kind IN ({','.join('?' * len(kinds))}) AND url IN "
-            f"({','.join('?' * len(part))}) ORDER BY id",
-            (*kinds, *part),
-        ):
-            newest[(c["kind"], page_of(c["url"]))] = dict(c)
+    for by_source in (False, True):
+        kinds = [k for k, how in PAGE_KINDS.items() if how.by_source == by_source]
+        column = "source_url" if by_source else "url"
+        for start in range(0, len(pages), 400):
+            part = pages[start : start + 400]
+            for c in db.execute(
+                f"SELECT * FROM link_captures WHERE kind IN ({','.join('?' * len(kinds))}) AND {column} IN "
+                f"({','.join('?' * len(part))}) ORDER BY id",
+                (*kinds, *part),
+            ):
+                newest[(c["kind"], _page(c))] = dict(c)
     found = []
     for message_id, urls in links.items():
         for page in {page_of(u) for u in urls}:
-            for kind in kinds:
-                c = newest.get((kind, page))
-                if c is not None and (message_id, kind, page) not in had:
+            for (kind, key), c in newest.items():
+                if key == page and (message_id, kind, page) not in had:
                     found.append({**c, "chat_id": chat_id, "message_id": message_id})
     return found
 
 
-def _answered(db: sqlite3.Connection, kind: str, url: str) -> bool:
-    made = PAGE_KINDS[kind]
+def _answered(db: sqlite3.Connection, row: Capture) -> bool:
+    made = PAGE_KINDS[row["kind"]].producer(row)
     return (
         db.execute(
             "SELECT 1 FROM projections WHERE resource_kind = 'page' AND resource_key = ? AND kind = ? AND producer = ? "
             "AND status = 'ok'",
-            (page_of(url), made.kind, made.name),
+            (_page(row), made.kind, made.name),
         ).fetchone()
         is not None
     )
@@ -173,13 +203,14 @@ def record(
         ).fetchone()[0]
         if days + 1 >= TRIES:
             status, detail = "unavailable", skipped_after(detail)
-    if kind in PAGE_KINDS and status in ("ok", "unavailable") and (status == "ok" or not _answered(db, kind, url)):
+    row = {"url": url, "kind": kind, "source_url": source_url, "detail": detail}
+    if kind in PAGE_KINDS and status in ("ok", "unavailable") and (status == "ok" or not _answered(db, row)):
         # the page's answer (D252), the log keeping the attempt; a later "none" leaves an answer kept earlier
         projections.keep(
             db,
-            PAGE_KINDS[kind],
+            PAGE_KINDS[kind].producer(row),
             PAGE,
-            page_of(url),
+            _page(row),
             status,
             json.dumps(raw, ensure_ascii=False) if raw is not None else None,
             detail or "",

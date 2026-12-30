@@ -297,7 +297,10 @@ class LinksTest(unittest.TestCase):
             ],
         )
         self.assertIn("mirror_preview.type.video.video", self.roles())
-        raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'mirror_preview'").fetchone()[0])
+        from kept.store import captures
+
+        logged = self.db.execute("SELECT * FROM link_captures WHERE kind = 'mirror_preview'")
+        raw = json.loads(captures.answers(self.db, logged)[0]["raw"])  # the page's answer (D252)
         self.assertEqual(raw["url"], mirror)
 
     def test_configured_rules_replace_the_default(self):

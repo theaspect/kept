@@ -35,13 +35,15 @@ def needs_translation(db: sqlite3.Connection, message: dict[str, Any], url: str,
     texts = [
         items.body(message, lambda unique_id: None).get("preview") or {}
     ]  # Telegram's previews, as the card has them
-    texts += [
-        items.preview(json.loads(r[0]), lambda unique_id: None) or {}
-        for r in db.execute(
-            "SELECT raw FROM link_captures WHERE source_url = ? AND kind = 'mirror_preview' AND status = 'ok' AND "
-            "raw IS NOT NULL",
-            (url,),
-        )
+    from kept.store import captures
+
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE source_url = ? AND kind = 'mirror_preview' AND status = 'ok'", (url,)
+    )
+    texts += [  # a mirror's answer from the page (D252)
+        items.preview(json.loads(c["raw"]), lambda unique_id: None) or {}
+        for c in captures.answers(db, rows)
+        if c["raw"]
     ]
     words = " ".join(f"{p.get('title') or ''} {(p.get('description') or {}).get('text') or ''}" for p in texts)
     return not reads_as_russian(words)

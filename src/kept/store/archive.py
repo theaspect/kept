@@ -27,7 +27,7 @@ from kept.store import changes, originals, places, projections
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 52  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 53  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -382,6 +382,7 @@ CREATE INDEX message_events_by_message ON message_events (chat_id, message_id);
 CREATE INDEX link_captures_by_url ON link_captures (url, kind, status);
 
 CREATE INDEX link_captures_by_message ON link_captures (chat_id, message_id);
+CREATE INDEX link_captures_by_source ON link_captures (source_url, kind);
 
 CREATE INDEX forward_origins_by_origin ON forward_origins (origin_chat_id, origin_message_id, id);
 

@@ -95,5 +95,55 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(shown, [PREVIEW["title"]])
 
 
+class MirrorsTest(PagesTest):
+    """A mirror's preview of a post (FixupX's of an x.com post) is the post's page `preview` by that mirror (5c.3)."""
+
+    POST = "https://x.com/someone/status/1"
+    MIRROR = "https://fixupx.com/someone/status/1"
+    SAID = {"@type": "linkPreview", "url": MIRROR, "site_name": "FixupX", "title": "Someone's made-up post"}
+
+    def setUp(self):
+        super().setUp()
+        for number in (3, 4):
+            raw_messages.record(self.db, message(number, f"see {self.POST}"), "history")
+        self.db.commit()
+
+    def test_a_mirrors_preview_is_the_posts_page_and_every_card_shows_it(self):
+        captures.record(self.db, message(3, ""), self.MIRROR, "mirror_preview", self.POST, "ok", "FixupX", self.SAID)
+        self.db.commit()
+        kept = self.db.execute(
+            "SELECT resource_key, producer, strength FROM projections WHERE kind = 'preview'"
+        ).fetchall()
+        self.assertEqual([tuple(r) for r in kept], [(self.POST, "mirror:fixupx.com", 1)])
+        a = viewer.Archive(archive.path())
+        try:
+            found = a.captures(CHAT, [3 << 20, 4 << 20])
+        finally:
+            a.close()
+        for number in (3, 4):
+            shown = [
+                (c["detail"], json.loads(c["raw"])["title"])
+                for c in found[number << 20]
+                if c["kind"] == "mirror_preview"
+            ]
+            self.assertEqual(shown, [("FixupX", self.SAID["title"])], number)
+
+    def test_mirrors_kept_in_the_log_become_the_pages(self):
+        from kept.transitional import archive_0053_mirror_projections as upgrade
+
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
+            "VALUES (?, ?, ?, 'mirror_preview', ?, '2026-01-02T00:00:00Z', 'ok', 'FixupX', ?)",
+            (CHAT, 3 << 20, self.MIRROR, self.POST, json.dumps(self.SAID)),
+        )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        kept = projections.made(self.db, "page", self.POST, "preview")
+        self.assertEqual([(k["producer"], json.loads(k["value"])["title"]) for k in kept],
+                         [("mirror:fixupx.com", self.SAID["title"])])  # fmt: skip
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
