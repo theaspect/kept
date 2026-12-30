@@ -134,6 +134,23 @@ of the archive is tried on a copy first.
    D090's does. Built 2026-12-30 (D249, schema 49): readings and descriptions are projections of their files, in
    archive.sqlite. Speech built the same day (D250, schema 50): transcripts are projections of their files. The
    vectors stay a rebuildable index in derived.sqlite (Q295, D251). Link captures last, still to come.
+5c. **Link captures onto projections** (Q297: "a and b let's do all for consistency"; D252), one kind a commit, each
+   upgrade tried on a copy, after the foundation:
+   1. The foundation: a page is a resource (`page`, its cleaned URL: core/urls.clean_url); a message's pages are its
+      links; a card finds a page's files by their file id, whichever message downloaded them; a projection's earlier
+      answers are kept apart (`projection_history`), so an article looked at again keeps every version (Q133).
+   2. Telegram's link previews: the page's `preview` by `telegram`.
+   3. Mirrors' previews: the page's `preview` by the mirror (fixupx, ...), beside Telegram's as tabs.
+   4. Instant View: the page's `article` by `telegram`, its versions in the history.
+   5. Threads and their posts: the page's `thread` (its posts inside it).
+   6. Captions: the page's `captions`.
+   7. Linked videos (YouTube, Tube): the page's `video`, its file found by the page.
+   8. FxEmbed's translations of x.com links: the page's `translation`.
+   9. X's items (`x_post`): the item's `x-post` (the record FxEmbed gave of a liked post).
+   10. Telegram's voice transcripts: the voice file's `speech` by `telegram`, stronger than Whisper, which skips what
+       Telegram transcribed by the projections' rule instead of its own.
+   11. Linked Telegram messages and stories: the item's `linked-message`, `story`.
+   12. Grok's old answers (`x_translation`), read by nothing since step 4: removed (the archive backed up first).
 5b. **Backup levels** (Q296: "a", after step 5, before 6; the user's idea): by what losing it costs, a folder each:
    **crucial** (the archive: messages, versions, tags and notes; the secret store; settings; Telegram's login, ~2 GB),
    **irreplaceable media** (the stored files, ~7 GB and the files), **costly to redo** (projections: translations,

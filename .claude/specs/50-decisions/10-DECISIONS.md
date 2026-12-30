@@ -2,6 +2,27 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D252 — Link captures onto projections: the answers become the page's (or item's) projections, the log stays (2026-12-30)
+
+Q297 ("a and b let's do all for consistency"): every kind of link capture moves, one a commit (45-TRANSLATION step
+5c). How:
+- **A page is a resource** (`page`, its cleaned URL: core/urls.clean_url, the address Telegram is asked about); a
+  message's pages are its links. Telegram's preview, a mirror's, an Instant View article, a thread, captions, a video,
+  FxEmbed's translation are the page's projections by their producers; X's items, linked messages and stories their
+  item's; Telegram's voice transcript the voice file's `speech`.
+- **`link_captures` stays the log of attempts** (who asked, for which message, when, ok, unavailable or error), as the
+  status line's counts, the retries by day (TRIES), the changes' triggers and the Doctor read it; its answer (`raw`)
+  moves to the projection.
+- **Every card linking a page shows its answer:** captures are asked once per URL already (`captures.settled`), but
+  the answer sat on the first message's row, so a second message linking the same page showed none.
+- **A page's files are found by their file id**, whichever message downloaded them (Telegram's ids are unique across
+  chats; the media store is by content): no table of a page's files.
+- **A projection's earlier answers are kept apart** (`projection_history`): an article looked at again keeps every
+  version (Q133); a translation made again keeps the first.
+*Why:* one store for what was learned about a resource, once per resource, whichever message or chat it came through.
+Rejected: the log itself made per page (its per-message counts and triggers are what the status line and the chats'
+change counters read), and a page's files kept apart (a second copy of what message_files says).
+
 ## D251 — The search index's vectors stay a rebuildable index in derived.sqlite, their bookkeeping beside them (2026-12-30)
 
 Q295 "a": the vectors (472,678 on the user's archive, a vec1 index, most of derived.sqlite's 2.8 GB) and what says

@@ -154,9 +154,18 @@ def keep(
     detail: str = "",
     language: str = "",
 ) -> None:
-    """One answer of a producer for a resource, replacing its earlier one. The caller commits."""
+    """One answer of a producer for a resource, replacing its earlier one; an earlier answer it replaces with another
+    value is kept in `projection_history` (D252: an article looked at again keeps every version). The caller
+    commits."""
     if status not in (OK, UNAVAILABLE, ERROR):
         raise ValueError(f"a projection's status is ok, unavailable or error, not {status!r}")
+    db.execute(  # an ok answer replaced by another, or by none: kept
+        "INSERT INTO projection_history (resource_kind, resource_key, kind, language, producer, version, value, "
+        "made_at, replaced_at) SELECT resource_kind, resource_key, kind, language, producer, version, value, "
+        "made_at, ? FROM projections WHERE resource_kind = ? AND resource_key = ? AND kind = ? AND language = ? "
+        "AND producer = ? AND status = 'ok' AND (? != 'ok' OR value IS NOT ?)",
+        (_now(), resource, key, producer.kind, language, producer.name, status, value),
+    )
     db.execute(
         "INSERT INTO projections (resource_kind, resource_key, kind, language, producer, strength, version, status, "
         "detail, value, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (resource_kind, resource_key, "
@@ -205,7 +214,37 @@ def made(db: sqlite3.Connection, resource: str, key: str, kind: str, language: s
     ]
 
 
-SCHEMA = """
+def history(db: sqlite3.Connection, resource: str, key: str, kind: str) -> list[dict[str, Any]]:
+    """A resource's earlier answers of a kind (`projection_history`), the oldest first: {producer, version, value,
+    made_at, replaced_at, id}."""
+    return [
+        {"id": i, "producer": p, "version": v, "value": value, "made_at": at, "replaced_at": gone}
+        for i, p, v, value, at, gone in db.execute(
+            "SELECT id, producer, version, value, made_at, replaced_at FROM projection_history WHERE resource_kind = ? "
+            "AND resource_key = ? AND kind = ? ORDER BY made_at, id",
+            (resource, key, kind),
+        )
+    ]
+
+
+HISTORY = """
+CREATE TABLE IF NOT EXISTS projection_history (  -- a projection's earlier answers, replaced by another (D252)
+        id              INTEGER PRIMARY KEY,
+        resource_kind   TEXT NOT NULL,
+        resource_key    TEXT NOT NULL,
+        kind            TEXT NOT NULL,
+        language        TEXT NOT NULL DEFAULT '',
+        producer        TEXT NOT NULL,
+        version         TEXT NOT NULL,
+        value           TEXT,
+        made_at         TEXT NOT NULL,
+        replaced_at     TEXT NOT NULL
+    );
+CREATE INDEX IF NOT EXISTS projection_history_of ON projection_history (resource_kind, resource_key, kind);
+"""
+
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS texts (             -- a text as a resource (D236): its words once, by their hash
         text_hash   TEXT PRIMARY KEY,          -- projections.text_key: the SHA-256 of its words (NFC, trimmed)
         text        TEXT NOT NULL,
@@ -229,3 +268,5 @@ CREATE TABLE IF NOT EXISTS projections (       -- what a producer made of a reso
         UNIQUE (resource_kind, resource_key, kind, language, producer)
     );
 """
+    + HISTORY
+)

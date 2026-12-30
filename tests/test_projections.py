@@ -85,6 +85,15 @@ class ProjectionsTest(unittest.TestCase):
         rows = self.db.execute("SELECT version, status FROM projections WHERE resource_key = ?", (self.one,)).fetchall()
         self.assertEqual([tuple(r) for r in rows], [("2", "ok")])  # its answer replaced, one row a producer
 
+    def test_an_answer_replaced_by_another_is_kept_in_the_history(self):  # D252: every article version stays
+        page = "https://example.com/a"
+        projections.keep(self.db, BIG, "page", page, OK, "the first answer")
+        projections.keep(self.db, BIG, "page", page, OK, "the first answer")  # the same again: nothing to keep
+        projections.keep(self.db, BIG, "page", page, OK, "the second answer")
+        projections.keep(self.db, BIG, "page", page, UNAVAILABLE)  # none now: the answer before it was kept already
+        earlier = [h["value"] for h in projections.history(self.db, "page", page, "summary")]
+        self.assertEqual(earlier, ["the first answer", "the second answer"])
+
     def test_languages_and_kinds_stay_apart(self):
         projections.keep(self.db, BIG, TEXT, self.one, OK, "перевод", language="ru")
         self.assertEqual(projections.left(self.db, BIG, TEXT, [self.one], "de"), [self.one])
