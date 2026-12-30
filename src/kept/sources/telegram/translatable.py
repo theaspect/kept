@@ -57,7 +57,7 @@ def _captures(db: sqlite3.Connection, where: str = "", args: tuple = ()) -> dict
 
     found: dict[tuple[int, int], list[dict[str, Any]]] = {}
     rows = db.execute(
-        "SELECT id, chat_id, message_id, url, kind, status, raw FROM link_captures WHERE status = 'ok' "
+        "SELECT * FROM link_captures WHERE status = 'ok' "  # whole rows: a page kind's page may be its source_url
         f"AND kind IN ('link_preview', 'mirror_preview', 'translation'){where}",
         args,
     )

@@ -130,6 +130,23 @@ class TranslateTest(unittest.TestCase):
             (CHAT, number << 20, kind, json.dumps(preview)),
         ).lastrowid
 
+    def test_a_mirrors_preview_kept_by_its_page_is_supplied(self):
+        """The search failed with KeyError 'source_url' (2026-12-30): a mirror's answer is its post's page (D252),
+        found by the row's source_url, which the supply did not read."""
+        from kept.store import captures
+
+        raw_messages.record(self.db, message(CHAT, 14, "https://x.com/someone/status/1"), "history")
+        mirror = {"@type": "linkPreview", "url": "https://fixupx.com/someone/status/1", "title": TITLE}
+        captures.record(
+            self.db, message(CHAT, 14, ""), mirror["url"], "mirror_preview", "https://x.com/someone/status/1",
+            "ok", "FixupX", mirror,
+        )  # fmt: skip
+        self.db.commit()
+        supplied = [text for _, m, text in translatable.previews(self.db, ["ru"]) if m == 14 << 20]
+        self.assertEqual(supplied, [TITLE])
+        shown = translatable.previews_of_messages(self.db, {0: message(CHAT, 14, "https://x.com/someone/status/1")})
+        self.assertEqual(shown[0][0], [TITLE])
+
     def test_a_previews_title_and_description_are_translated_and_shown_as_its_tab(self):
         """Step 3b: the preview the card shows first (Telegram's own, else a captured one), its title and description
         two texts; a caption's preview and a link FxEmbed translated are left out."""
