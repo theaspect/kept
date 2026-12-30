@@ -15,7 +15,7 @@ from kept.core.settings import ThrottleSettings
 from kept.core.throttle import Throttle
 from kept.sources.telegram import raw_messages
 from kept.sources.x import module, xcaptions
-from kept.store import archive
+from kept.store import archive, captures
 
 MASTER = "https://video.twimg.com/amplify_video/1111/pl/MasterKey.m3u8?tag=29"
 TRACK = "https://video.twimg.com/amplify_video/1111/pl/s0/SubsKey.m3u8"
@@ -112,7 +112,8 @@ class XCaptionsTest(unittest.TestCase):
         self.assertEqual(found[0], 1)  # the captions joined the search
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle, answer())
         self.assertEqual(len(self.asked), 3)  # once per post, ever
-        raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'captions'").fetchone()[0])
+        logged = self.db.execute("SELECT * FROM link_captures WHERE kind = 'captions'")
+        raw = json.loads(captures.answers(self.db, logged)[0]["raw"])  # the post page's captions (D252)
         part = module.captions_part({"raw": json.dumps(raw)})
         self.assertEqual(part["tracks"][0]["label"], "en (auto-generated)")  # "💬 Captions · en (auto-generated)"
         self.assertIn("A made-up first line", part["tracks"][0]["text"])
@@ -145,7 +146,8 @@ class XCaptionsTest(unittest.TestCase):
             order=("fxembed", "x"),
         )
         self.assertEqual(self.asked, [SEGMENT])  # only the text: no master, no track playlist
-        detail, raw = self.db.execute("SELECT detail, raw FROM link_captures WHERE kind = 'captions'").fetchone()
+        found = captures.answers(self.db, self.db.execute("SELECT * FROM link_captures WHERE kind = 'captions'"))[0]
+        detail, raw = found["detail"], found["raw"]  # its answer from the post's page (D252)
         self.assertEqual(detail, "captions (via FxEmbed)")
         self.assertIn("A made-up first line", raw)
 

@@ -114,12 +114,14 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
     post's translations are the Translation module's column, D246)."""
     import json
 
+    from kept.store import captures
+
     found: list[str] = []
-    for (raw,) in db.execute(
-        "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-        "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL",
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE chat_id = ? AND message_id = ? AND kind = 'captions' AND status = 'ok'",
         (chat_id, message_id),
-    ):
+    )
+    for raw in (c["raw"] for c in captures.answers(db, rows) if c["raw"]):  # the post page's captions (D252)
         for video in json.loads(raw).get("videos") or []:
             found += [t["text"] for t in video.get("tracks") or [] if (t.get("text") or "").strip()]
     return found

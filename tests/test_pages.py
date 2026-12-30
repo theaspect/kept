@@ -276,6 +276,27 @@ class ThreadsTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
 
 
+class CaptionsTest(PagesTest):
+    """A linked post's video captions are its page's `captions` (5c.6)."""
+
+    def test_captions_kept_in_the_log_become_the_posts_page(self):
+        from kept.transitional import archive_0056_caption_projections as upgrade
+
+        said = {"videos": [{"tracks": [{"label": "English", "text": "A made-up line of captions"}]}]}
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
+            "VALUES (?, ?, 'https://api.fxtwitter.com/2/status/1', 'captions', ?, '2026-01-02T00:00:00Z', 'ok', ?)",
+            (CHAT, 1 << 20, PAGE, json.dumps(said)),
+        )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        kept = projections.made(self.db, "page", PAGE, "captions")
+        self.assertEqual([json.loads(k["value"]) for k in kept], [said])
+        shown = [c["raw"] for c in self.cards_captures()[2 << 20] if c["kind"] == "captions"]  # the other message too
+        self.assertEqual([json.loads(r) for r in shown], [said])
+
+
 def captured_card(caps: list[dict]):
     from kept.core.message_data import CardContext
 

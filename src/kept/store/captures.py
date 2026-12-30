@@ -68,6 +68,7 @@ TELEGRAM_ARTICLE = projections.Producer(
     "article", "telegram", 2, "1", (PAGE,), "Telegram's Instant View", "Instant View"
 )
 FXEMBED_THREAD = projections.Producer("thread", "fxembed", 2, "1", (PAGE,), "FxEmbed's thread", "thread")
+X_CAPTIONS = projections.Producer("captions", "x", 2, "1", (PAGE,), "a video's captions", "captions")
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,8 @@ PAGE_KINDS: dict[str, PageKind] = {
     "thread": PageKind("thread", True, lambda row: FXEMBED_THREAD),
     # a thread's other post, as FixupX shows it through Telegram: that post's page, as a separate link to it is
     "thread_post": PageKind("preview", False, _mirror),
+    # a linked post's video captions (FxEmbed's or X's own: the log's detail says which), logged by its source's address
+    "captions": PageKind("captions", True, lambda row: X_CAPTIONS),
 }
 POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")
 
