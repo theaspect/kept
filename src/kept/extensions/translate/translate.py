@@ -18,7 +18,7 @@ import logging
 import re
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -35,6 +35,9 @@ log = logging.getLogger("kept.translate")
 
 KIND = "translation"
 SUPPLIER = "translatable"  # a source's texts: (db, languages) -> [(chat, message, text)], maybe worth translating
+# its properties: "asked" (supplied only when Settings say all: articles, Q291), "searchable" (False: not in the word
+# index, so its translation is not either)
+Supply = tuple[Callable[..., Iterable[tuple[int, int, str]]], Mapping[str, Any]]
 CHUNK = 1500  # characters one request translates at most
 ANSWER_TOKENS = 2048  # a chunk's translation at most
 REFRESH_SECONDS = 3600.0  # the texts left are looked for again this often (15 s on the user's archive)
@@ -157,23 +160,40 @@ class Wanted:
     text: str
     language: str
     subjects: list[tuple[int, int]] = field(default_factory=list)
+    last: bool = False  # only an asked-for supply's (articles): a pass of its own after every other text (Q291)
+    searchable: bool = True  # a supply's in the word index (a message's text, its preview): reindexed when kept
 
 
-def wanted(db: sqlite3.Connection, made_by: Producer, languages: Iterable[str]) -> list[Wanted]:
-    """Each text the suppliers give, worth translating, that this producer has left to translate (D236's rule), into
-    each language."""
-    texts: dict[str, tuple[str, list[tuple[int, int]]]] = {}
+def supplies(articles: bool = False) -> list[Supply]:
+    """Every supplier's texts (`translatable`) and its properties; the ones given only when asked for (articles) when
+    `articles` (Settings > Translation > Articles: all)."""
+    return [
+        (r.value, r.service.properties)
+        for r in registry.REGISTRY.references(SUPPLIER)
+        if articles or not r.service.properties.get("asked")
+    ]
+
+
+def wanted(
+    db: sqlite3.Connection, made_by: Producer, languages: Iterable[str], given: list[Supply] | None = None
+) -> list[Wanted]:
+    """Each text the suppliers give (`given`, else every supplier but the asked-for ones), worth translating, that this
+    producer has left to translate (D236's rule), into each language. A text also given by a supply not asked for is
+    not in the last pass."""
+    texts: dict[str, Wanted] = {}
     languages = list(languages)
-    for supply in registry.services(SUPPLIER):
+    for supply, properties in supplies() if given is None else given:
+        last, searchable = bool(properties.get("asked")), properties.get("searchable", True) is not False
         for chat, message, text in supply(db, languages):
-            key = projections.text_key(text)
-            texts.setdefault(key, (text, []))[1].append((chat, message))
+            w = texts.setdefault(projections.text_key(text), Wanted("", text, "", [], last, searchable))
+            w.subjects.append((chat, message))
+            w.last, w.searchable = w.last and last, w.searchable or searchable
     found = []
     for language in languages:
-        worth_it = [k for k, (text, _) in texts.items() if worth(text, language)]
+        worth_it = [k for k, w in texts.items() if worth(w.text, language)]
         for key in projections.left(db, made_by, TEXT, worth_it, language):
-            text, subjects = texts[key]
-            found.append(Wanted(key, text, language, subjects))
+            w = texts[key]
+            found.append(Wanted(key, w.text, language, w.subjects, w.last, w.searchable))
     return found
 
 
@@ -254,19 +274,30 @@ class TranslateStep:
     # it goes first); the module's Dataflow says `text:translation`, the word index's column
     accepts, produces = (), ()
 
-    def __init__(self, engine: Engine, languages: tuple["Translation", ...], chat_id: int | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        languages: tuple["Translation", ...],
+        chat_id: int | None = None,
+        given: list[Supply] | None = None,
+    ) -> None:
         self.engine, self.languages, self.chat_id = engine, languages, chat_id
+        self.given = supplies() if given is None else given  # what it translates: the suppliers' texts, or one article
         self._found: list[Wanted] | None = None
         self._at = 0.0
 
     def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
         return lambda work: work.payload.subjects[0][0]
 
+    def pass_of(self, work: "Work") -> int:
+        """The articles after every message and preview, whichever chat (Q291: "a" when Settings say all)."""
+        return int(work.payload.last)
+
     def pending(self, db: sqlite3.Connection) -> list["Work"]:
         from kept.steps.pipeline import Work
 
         if self._found is None or time.monotonic() - self._at > REFRESH_SECONDS:
-            self._found = wanted(db, self.engine.producer, [t.language for t in self.languages])
+            self._found = wanted(db, self.engine.producer, [t.language for t in self.languages], self.given)
             self._at = time.monotonic()
         found = self._found
         if self.chat_id is not None:
@@ -303,7 +334,7 @@ class TranslateStep:
             w, status, value, detail = d.result
             projections.remember_text(db, w.text)
             projections.keep(db, self.engine.producer, TEXT, w.key, status, value, detail, language=w.language)
-            if status == OK:
+            if status == OK and w.searchable:
                 for chat, message in w.subjects:  # its translation joins the word index (`seen:translation`)
                     versions.reindex(db, chat, message)
         db.commit()
@@ -336,9 +367,7 @@ def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str
         return {}
     made = projections.made_of(db, TEXT, sorted(wanted), KIND)
     labels, names, found = _labels(), {p.name: p.title for p in PRODUCERS}, {}
-
-    def tip(t: dict[str, Any]) -> str:
-        return f"translated by {names[t['producer']]} · {render.local(t['made_at'], day=True)}"
+    tip = _tip
 
     for m in keys.keys() | shown.keys():
         tabs: list[dict[str, Any]] = [
@@ -368,6 +397,51 @@ def translations_by_message(db: sqlite3.Connection, messages: dict[Any, dict[str
         if tabs:
             found[m] = tabs
     return found
+
+
+def _tip(t: dict[str, Any]) -> str:
+    names = {p.name: p.title for p in PRODUCERS}
+    return f"translated by {names[t['producer']]} · {render.local(t['made_at'], day=True)}"
+
+
+def translations_of_texts(db: sqlite3.Connection, texts: list[str]) -> list[dict[str, Any]]:
+    """`translations-of-texts`: the translations on this PC of a page's texts (an article's, 45-TRANSLATION step 3c),
+    a tab per language and producer, the strongest first: {name, said: {text: translation}, worth: how many of the
+    texts are worth translating into its language, tip}."""
+    keys = {projections.text_key(t): t for t in texts}
+    made = projections.made_of(db, TEXT, sorted(keys), KIND) if keys else {}
+    tabs = []
+    for language, label in _labels().items():
+        for p in PRODUCERS:  # the strongest first: the 4B, then the 0.8B
+            said = {
+                keys[key]: t
+                for key, found in made.items()
+                for t in found
+                if t["language"] == language and t["producer"] == p.name and t["value"]
+            }
+            if said:
+                tabs.append(
+                    {
+                        "name": f"{label} · this PC",
+                        "said": {text: t["value"] for text, t in said.items()},
+                        "worth": sum(worth(text, language) for text in texts),
+                        "tip": _tip(next(iter(said.values()))),
+                    }
+                )
+    return tabs
+
+
+def untranslated(db: sqlite3.Connection, texts: list[str]) -> int:
+    """`untranslated-texts`: how many of a page's texts, worth translating into a language of the tabs, have no
+    translation into it on this PC yet (its Translate button shows while some have not)."""
+    keys = {projections.text_key(t): t for t in texts}
+    made = projections.made_of(db, TEXT, sorted(keys), KIND) if keys else {}
+    return sum(
+        1
+        for language in _labels()
+        for key, text in keys.items()
+        if worth(text, language) and not any(t["language"] == language and t["value"] for t in made.get(key, []))
+    )
 
 
 def translations_of(db: sqlite3.Connection, message: dict[str, Any]) -> list[dict[str, Any]]:

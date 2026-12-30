@@ -118,7 +118,9 @@ of the archive is tried on a copy first.
    3a; link previews built 2026-12-30 as 3b: the preview a text message's card shows first, its title and description
    two texts, supplied by Telegram's `sources/telegram/translatable.py` (`translatable`, `previews-of-messages`), a tab
    "🇷🇺 Russian · this PC" beside the preview, in the word index too: 9,630 texts on the user's archive, 1.9 million
-   characters, found in 4.5 s; Instant View articles are 3c): its settings, its circle, its step (the quick pass: suppliers'
+   characters, found in 4.5 s; Instant View articles built the same day as 3c, translated when asked (Q291, D242):
+   the texts each article's page shows, a Translate button and a tab on /iv/N, or all of them after every message
+   when Settings say so): its settings, its circle, its step (the quick pass: suppliers'
    texts, the producer chosen, chunks for a long article), its two circles (Q285), its producers `qwen-4b` and `qwen-0.8b`, the word index's
    `translation` column, the card's tabs for every source, `is:translated`, the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,
@@ -131,5 +133,8 @@ of the archive is tried on a copy first.
 
 ## Open
 
-- Instant View articles are long (thousands of words): their cost is measured in phase 3 before they are queued; the
-  estimate goes here with the measured pace.
+- Instant View articles, measured 2026-12-30 (Q291): of 5,020 articles, 139,199 texts on their pages, 107,744
+  distinct, 51,688 worth translating into Russian in 3,993 articles: 10.2 million characters (an article's median
+  671, the longest 158,478; a text's median 122). At 3 to 5 s an average message (163 characters) with the 4B model,
+  about 50 to 85 hours of the card: translated when asked until a bigger model (D242). The pace is to be measured on
+  the card once translation runs (it waits for Telegram's part).

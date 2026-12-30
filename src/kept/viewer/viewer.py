@@ -3445,7 +3445,34 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     return page(f"Message {message_id}", body)
 
 
-def instant_view(a: Archive, capture_id: int) -> bytes:
+def article_translations(a: Archive, capture_id: int) -> tuple[list[dict[str, Any]], int]:
+    """An archived article's translations as tabs ({name, said, worth, tip}: `translations-of-texts`) and how many of
+    its texts are left to translate (`untranslated-texts`), from the modules that make them; none without one."""
+    texts = [text for of_capture in registry.services("article-texts") for _, _, text in of_capture(a.db, capture_id)]
+    if not texts:
+        return [], 0
+    tabs = [tab for of_texts in registry.services("translations-of-texts") for tab in of_texts(a.db, texts)]
+    return tabs, sum(left(a.db, texts) for left in registry.services("untranslated-texts"))
+
+
+def _article_tabs(capture_id: int, tabs: list[dict[str, Any]], chosen: int) -> str:
+    """The tab bar above an article: Telegram's, then each translation (?tab=N keeps the one read, D201's rule)."""
+    if not tabs:
+        return ""
+    links = [
+        f'<a class="tab-button{" active" * (chosen == 0)}" href="/iv/{capture_id}" title="as Telegram gave it">Telegram</a>'
+    ]
+    for n, tab in enumerate(tabs, 1):
+        done = len(tab["said"])
+        part = f" ({units.count(done, 'text')} of {units.short(tab['worth'])})" if done < tab["worth"] else ""
+        links.append(
+            f'<a class="tab-button{" active" * (chosen == n)}" href="/iv/{capture_id}?tab={n}" '
+            f'title="{esc(tab["tip"])}">{esc(tab["name"])}{esc(part)}</a>'
+        )
+    return f'<div class="tab-bar iv-tabs">{"".join(links)}</div>'
+
+
+def instant_view(a: Archive, capture_id: int, tab: int = 0) -> bytes:
     c = a.db.execute(
         "SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'", (capture_id,)
     ).fetchone()
@@ -3489,9 +3516,22 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
             f'this article again: if its author edited it, the new version is kept beside this one">'
             f'</kept-job-button><script type="module" src="/static/components/job-button.js"></script>'
         )
+    tabs, left = article_translations(a, capture_id)
+    if left and "translate-article" in jobs.JOBS:  # Q291: an article is translated when asked
+        label = "Translate the rest" if tabs else "Translate"
+        head += (
+            f'<kept-job-button job="translate-article" values="{esc(json.dumps({"capture": capture_id}))}" '
+            f'label="{label}" tip="translate this article on this PC ({units.count(left, "text")} left), into each '
+            f'language of Settings, Links, Translation tabs: reload this page when its run ends"></kept-job-button>'
+            '<script type="module" src="/static/components/job-button.js"></script>'
+        )
+    chosen = tab if 0 <= tab <= len(tabs) else 0
+    said = tabs[chosen - 1]["said"] if chosen else None
     return page(
         "Instant View",
-        head + f'<article class="iv">{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>',
+        head
+        + _article_tabs(capture_id, tabs, chosen)
+        + f'<article class="iv">{items.instant_view_html(render.raw_json(c["raw"]), media_url, said)}</article>',
         components=True,
     )
 
@@ -4352,7 +4392,8 @@ class Handler(BaseHTTPRequestHandler):
             if (m := re.fullmatch(r"/message/(\d+)", url.path)) and (found := ids.item_of(a.db, int(m.group(1)))):
                 return self.send_page(message_history(a, *found))  # by its item id (D111)
             if m := re.fullmatch(r"/iv/(\d+)", url.path):
-                return self.send_page(instant_view(a, int(m.group(1))))
+                tab = params.get("tab", "0")
+                return self.send_page(instant_view(a, int(m.group(1)), int(tab) if tab.isdigit() else 0))
             if m := re.fullmatch(r"/media/([0-9a-f]{64})", url.path):
                 return self.send_media(a, m.group(1))
             self.send_page(page("Not found", "<p class=muted>Not found.</p>"), 404)

@@ -109,7 +109,8 @@ def in_page_order(
 ) -> tuple[list[Work], Callable[[Work], int | None] | None]:
     """A step's work in the main page's order (D135, the user: "the LLM track should also start from the top chat"):
     the items of the ★ chats from the top first, then the hidden ones', then the rest; a step says each item's chat
-    (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them. With that function, or None when
+    (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them. A step with passes
+    (`pass_of(work)` -> 0, 1…) has each pass in that order, the next after every chat's items of the one before. With that function, or None when
     the step does not say (each chat's card says what the step does for it, D201)."""
     chat_of = getattr(step, "chat_of", None)
     if chat_of is None or not work:
@@ -122,7 +123,8 @@ def in_page_order(
     gone = removed(db)  # removed from kept (Q217): its items are not worked on
     if gone:
         work = [w for w in work if of(w) not in gone]
-    return sorted(work, key=lambda w: rank.get(of(w), last)), of
+    pass_of = getattr(step, "pass_of", lambda w: 0)  # a step's later pass after all its first one's (Q291: articles)
+    return sorted(work, key=lambda w: (pass_of(w), rank.get(of(w), last))), of
 
 
 def per_chat(work: list[Work], of: Callable[[Work], int | None] | None) -> Counter[int]:

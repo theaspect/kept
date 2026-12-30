@@ -1,6 +1,7 @@
 """Translation on this PC (D237): which texts are worth it, a text met twice translated once, a stronger producer's
 translation left alone, long texts in chunks, the translation kept as a projection, shown as a tab and found by the
-search; off or without its model, no step and its circle says why. Made-up messages; no model runs: a fake server."""
+search; off or without its model, no step and its circle says why; an Instant View article translated when asked, or
+after every message when Settings say all. Made-up messages; no model runs: a fake server."""
 
 import json
 import sys
@@ -22,6 +23,26 @@ ENGLISH = "A made-up post about riding bikes along the river every morning"
 RUSSIAN = "Выдуманный пост о поездках на велосипеде вдоль реки каждое утро"
 TITLE = "A made-up guide to mending a garden fence on a weekend"
 DESCRIPTION = "Five made-up steps, a few tools and about ten minutes of your time"
+PARAGRAPH = "The first made-up paragraph of a long article about fences and gates"
+CAPTION = "A made-up photo of a wooden gate in the evening light"
+
+
+def rich(text: str) -> dict:
+    return {"@type": "richTextPlain", "text": text}
+
+
+ARTICLE = {
+    "blocks": [
+        {"@type": "pageBlockTitle", "title": rich(TITLE)},
+        {"@type": "pageBlockParagraph", "text": {"@type": "richTexts", "texts": [
+            rich("The first made-up "), {"@type": "richTextBold", "text": rich("paragraph")},
+            rich(" of a long article about fences and gates")]}},
+        {"@type": "pageBlockPreformatted", "text": rich("print('code is not translated at all')"), "language": ""},
+        {"@type": "pageBlockList", "items": [{"blocks": [{"@type": "pageBlockParagraph", "text": rich(DESCRIPTION)}]}]},
+        {"@type": "pageBlockPhoto", "photo": None, "caption": {"text": rich(CAPTION), "credit": None}},
+        {"@type": "pageBlockParagraph", "text": rich(TITLE)},
+    ]
+}  # fmt: skip
 
 
 def message(chat: int, number: int, text: str) -> dict:
@@ -91,12 +112,13 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(translate.texts_of_message(self.db, CHAT, 1 << 20), [f"[ru] {ENGLISH}"])
         self.assertEqual(self.step().pending(self.db), [])  # done: never again
 
-    def capture(self, number: int, kind: str, preview: dict) -> None:
-        self.db.execute(
+    def capture(self, number: int, kind: str, preview: dict) -> int:
+        """A made-up capture of a link in message `number`; its number."""
+        return self.db.execute(
             "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
             "VALUES (?, ?, 'https://example.com/a', ?, 'https://example.com/a', '2026-01-02T09:30:15Z', 'ok', ?)",
             (CHAT, number << 20, kind, json.dumps(preview)),
-        )
+        ).lastrowid
 
     def test_a_previews_title_and_description_are_translated_and_shown_as_its_tab(self):
         """Step 3b: the preview the card shows first (Telegram's own, else a captured one), its title and description
@@ -132,6 +154,83 @@ class TranslateTest(unittest.TestCase):
         mirrored = translate.translations_of(self.db, message(CHAT, 12, "https://example.com/a"))
         self.assertEqual([t["preview"]["title"] for t in mirrored], [f"[ru] {mirror['title']}"])
         self.assertIn(f"[ru] {DESCRIPTION}", translate.texts_of_message(self.db, CHAT, 10 << 20))  # found by search
+
+    def test_an_articles_texts_are_what_its_page_shows_and_its_translation_replaces_them(self):
+        """Step 3c: each paragraph, heading, list item and caption once, in the page's order; code left out; the
+        translated page shows each translation in place, the rest as it was."""
+        from kept.sources.telegram import instant_view
+
+        self.assertEqual(instant_view.page_texts(ARTICLE), [TITLE, PARAGRAPH, DESCRIPTION, CAPTION])
+        page = instant_view.page_html(ARTICLE, lambda _: None, {PARAGRAPH: "Первый выдуманный абзац & статья"})
+        self.assertIn("<p>Первый выдуманный абзац &amp; статья</p>", page)  # escaped, its bold lost
+        self.assertIn(f"<h1>{TITLE}</h1>", page)  # not translated: as it was
+        self.assertIn("code is not translated", page)
+        self.assertIn("<strong>paragraph</strong>", instant_view.page_html(ARTICLE, lambda _: None))
+
+    def test_an_article_is_translated_when_asked_and_shown_as_a_tab_on_its_page(self):
+        """Q291 ("configurable but c for now"): the background run leaves articles alone; the Translate button's job
+        translates one, its page gets a tab ("?tab=1"), and the button goes once nothing is left."""
+        from kept.core import registry
+        from kept.viewer import viewer
+
+        raw_messages.record(self.db, message(CHAT, 20, "https://example.com/a"), "history")
+        capture = self.capture(20, "instant_view", ARTICLE)
+        self.db.commit()
+        self.assertNotIn(PARAGRAPH, [w.text for w in self.step().pending(self.db) and self.step()._found or []])
+        self.assertEqual({w.text for w in translate.wanted(self.db, translate.producer("4b"), ["ru"])}, {ENGLISH})
+
+        a = viewer.Archive(archive.path())
+        try:
+            page = viewer.instant_view(a, capture).decode()
+        finally:
+            a.close()
+        self.assertIn('job="translate-article"', page)
+        self.assertIn('label="Translate"', page)
+        self.assertNotIn("iv-tabs", page)
+
+        of_capture = registry.service("article-texts")
+        given = [(lambda db, _: of_capture(db, capture), {"searchable": False})]
+        engine = FakeEngine()
+        step = translate.TranslateStep(engine, settings.load().links.translations, None, given)
+        step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        self.assertEqual(sorted(t for t, _ in engine.asked), sorted([TITLE, PARAGRAPH, DESCRIPTION, CAPTION]))
+        self.assertEqual(translate.texts_of_message(self.db, CHAT, 20 << 20), [])  # not in the word index
+
+        a = viewer.Archive(archive.path())
+        try:
+            original, translated = (viewer.instant_view(a, capture, tab).decode() for tab in (0, 1))
+        finally:
+            a.close()
+        self.assertIn('class="tab-bar iv-tabs"', original)
+        self.assertIn(f'href="/iv/{capture}?tab=1"', original)
+        self.assertNotIn('job="translate-article"', original)  # nothing left
+        self.assertIn(f"<p>[ru] {PARAGRAPH}</p>", translated)
+        self.assertNotIn(f"[ru] {PARAGRAPH}", original)
+
+    def test_with_all_articles_they_come_after_every_chats_messages(self):
+        """Q291 "a", for later: Settings > Translation > Articles: all. An article's texts are a pass after every
+        message and preview, whichever chat's; a text also in a message is not."""
+        from kept.steps import pipeline
+
+        raw_messages.record(self.db, message(CHAT, 20, "https://example.com/a"), "history")
+        raw_messages.record(self.db, message(OTHER, 21, PARAGRAPH), "history")
+        self.capture(20, "instant_view", ARTICLE)
+        self.db.commit()
+        current = settings.load()
+        every = current.with_section("translation", module.TranslationSettings(articles="all"))
+        self.assertEqual(module.parse_settings({"articles": "some"}).articles, "asked")
+        with mock.patch.object(translate, "missing", return_value=""):
+            step = module._steps(every)[0]
+            step.engine = FakeEngine()
+            asked = module._steps(current)[0]
+        asked.engine = FakeEngine()
+        self.assertNotIn(TITLE, [w.payload.text for w in asked.pending(self.db)])
+        with mock.patch("kept.store.chat_settings.home_rank", return_value={CHAT: 0, OTHER: 1}):
+            work, _ = pipeline.in_page_order(self.db, step, step.pending(self.db))
+        texts = [w.payload.text for w in work]
+        self.assertEqual(set(texts[:2]), {ENGLISH, PARAGRAPH})  # the messages first, the lower chat's too
+        self.assertEqual(set(texts[2:]), {TITLE, DESCRIPTION, CAPTION})  # then the article
+        self.assertFalse(next(w for w in work if w.payload.text == PARAGRAPH).payload.last)
 
     def test_a_stronger_translation_is_left_alone(self):
         stronger = projections.Producer(translate.KIND, "grok", 3, "1")

@@ -221,9 +221,9 @@ def message_link(message: dict[str, Any]) -> dict[str, str] | None:
         return None
 
 
-def instant_view_html(found: dict[str, Any], media_url: MediaUrl) -> str:
-    """An archived Instant View capture's page as HTML."""
-    return registry.service("instant-view-html")(found, media_url)
+def instant_view_html(found: dict[str, Any], media_url: MediaUrl, said: dict[str, str] | None = None) -> str:
+    """An archived Instant View capture's page as HTML; with `said` (a text it shows -> its translation), translated."""
+    return registry.service("instant-view-html")(found, media_url, said)
 
 
 def capture_parts(

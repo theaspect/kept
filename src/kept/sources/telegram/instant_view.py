@@ -1,8 +1,9 @@
 """An archived Instant View page (Telegram's webPageInstantView) as HTML, for the viewer's /iv/ page: text,
 headings, media, quotes, lists, tables, embeds, related articles. Every string is escaped. Published as
-`instant-view-html` (store/items.instant_view_html)."""
+`instant-view-html` (store/items.instant_view_html); with its translation (45-TRANSLATION, step 3c), each text the
+page shows (`page_texts`: a paragraph, a heading, a caption, a cell) in its translated words."""
 
-from typing import Any
+from typing import Any, Protocol
 
 from kept.core.message_data import FAILED, GONE, MediaUrl
 from kept.core.render import MEDIA_CAPTION, esc, safe_url, when
@@ -10,9 +11,55 @@ from kept.core.render import MEDIA_CAPTION, esc, safe_url, when
 MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
 
 
-def page_html(found: dict[str, Any], media_url: MediaUrl) -> str:
-    """The archived capture's page (its `blocks`) as HTML."""
-    return page_blocks(found.get("blocks"), media_url)
+class Said(Protocol):
+    """A text the page shows -> its translation (a dict), or None."""
+
+    def get(self, text: str, /) -> str | None: ...
+
+
+def page_html(found: dict[str, Any], media_url: MediaUrl, said: Said | None = None) -> str:
+    """The archived capture's page (its `blocks`) as HTML; with `said`, each text it shows translated where `said`
+    has it (its links and bold lost: a translation is plain text)."""
+    return page_blocks(found.get("blocks"), media_url, said)
+
+
+class _Asked:
+    """A `said` that translates nothing and notes each text it is asked for: the page's texts in their order."""
+
+    def __init__(self) -> None:
+        self.texts: dict[str, None] = {}
+
+    def get(self, text: str, /) -> str | None:
+        self.texts.setdefault(text)
+        return None
+
+
+def page_texts(found: dict[str, Any]) -> list[str]:
+    """The texts the page shows, once each, in its order: what is translated of it (code and links are not)."""
+    asked = _Asked()
+    page_blocks(found.get("blocks"), lambda _: None, asked)
+    return list(asked.texts)
+
+
+def plain(rt: dict[str, Any] | None) -> str:
+    """A TDLib RichText tree's words (rich_text without its marks)."""
+    if not rt:
+        return ""
+    kind = rt.get("@type", "")
+    if kind == "richTextPlain":
+        return rt.get("text", "")
+    if kind == "richTexts":
+        return "".join(plain(t) for t in rt.get("texts") or [])
+    if kind == "richTextMathematicalExpression":
+        return rt.get("expression", "")
+    return plain(rt["text"]) if isinstance(rt.get("text"), dict) else ""
+
+
+def _say(rt: dict[str, Any] | None, said: Said | None) -> str:
+    """A text of the page as HTML: its translation when `said` has one, else as it is."""
+    if said is not None and (text := plain(rt).strip()) and (translated := said.get(text)):
+        return esc(translated)
+    return rich_text(rt)
 
 
 def _meta(url: str) -> str:
@@ -121,98 +168,99 @@ def rich_text(rt: dict[str, Any] | None) -> str:
     return inner  # mentions, hashtags, dates, icons, anchors: their text
 
 
-def _caption(caption: dict[str, Any] | None) -> str:
+def _caption(caption: dict[str, Any] | None, said: Said | None = None) -> str:
     if not caption:
         return ""
-    text, credit = rich_text(caption.get("text")), rich_text(caption.get("credit"))
+    text, credit = _say(caption.get("text"), said), _say(caption.get("credit"), said)
     if not (text or credit):
         return ""
     return f"<figcaption>{text}{' · ' + credit if credit else ''}</figcaption>"
 
 
-def _block_media(b: dict[str, Any], media_url: MediaUrl) -> str:
+def _block_media(b: dict[str, Any], media_url: MediaUrl, said: Said | None) -> str:
     kind = b.get("@type", "")
     if kind == "pageBlockPhoto":
         width, height = _largest_size(b.get("photo"))
         url = media_url(_unique_id(_largest_photo(b.get("photo"))))
-        return f"<figure>{_image(url, 'photo', width=width, height=height)}{_caption(b.get('caption'))}</figure>"
+        return f"<figure>{_image(url, 'photo', width=width, height=height)}{_caption(b.get('caption'), said)}</figure>"
     holder = b.get("video") or b.get("animation") or {}
     file_obj = holder.get("video") or holder.get("animation")
     loop = kind == "pageBlockAnimation" or bool(b.get("is_looped"))
     video = _video(media_url(_unique_id(file_obj)), loop=loop, width=holder.get("width"), height=holder.get("height"))
-    return f"<figure>{video}{_caption(b.get('caption'))}</figure>"
+    return f"<figure>{video}{_caption(b.get('caption'), said)}</figure>"
 
 
-def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl) -> str:
-    """Instant View blocks as HTML: text, headings, media, quotes, lists, tables, embeds, related articles."""
+def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl, said: Said | None = None) -> str:
+    """Instant View blocks as HTML: text, headings, media, quotes, lists, tables, embeds, related articles; with
+    `said`, translated (page_html)."""
     out = []
     for b in blocks or []:
         kind = b.get("@type", "")
         if kind == "pageBlockTitle":
-            out.append(f"<h1>{rich_text(b.get('title'))}</h1>")
+            out.append(f"<h1>{_say(b.get('title'), said)}</h1>")
         elif kind == "pageBlockSubtitle":
-            out.append(f'<p class="iv-subtitle">{rich_text(b.get("subtitle"))}</p>')
+            out.append(f'<p class="iv-subtitle">{_say(b.get("subtitle"), said)}</p>')
         elif kind == "pageBlockAuthorDate":
             date = when(b.get("publish_date", 0))[:10]
-            out.append(f'<p class="muted">{rich_text(b.get("author"))}{" · " + date if date else ""}</p>')
+            out.append(f'<p class="muted">{_say(b.get("author"), said)}{" · " + date if date else ""}</p>')
         elif kind in ("pageBlockHeader", "pageBlockSectionHeading"):
-            out.append(f"<h2>{rich_text(b.get('header') or b.get('text'))}</h2>")
+            out.append(f"<h2>{_say(b.get('header') or b.get('text'), said)}</h2>")
         elif kind == "pageBlockSubheader":
-            out.append(f"<h3>{rich_text(b.get('subheader'))}</h3>")
+            out.append(f"<h3>{_say(b.get('subheader'), said)}</h3>")
         elif kind == "pageBlockKicker":
-            out.append(f'<p class="muted">{rich_text(b.get("kicker"))}</p>')
+            out.append(f'<p class="muted">{_say(b.get("kicker"), said)}</p>')
         elif kind in ("pageBlockParagraph", "pageBlockFooter", "pageBlockThinking"):
-            out.append(f"<p>{rich_text(b.get('text') or b.get('footer'))}</p>")
+            out.append(f"<p>{_say(b.get('text') or b.get('footer'), said)}</p>")
         elif kind == "pageBlockPreformatted":
             out.append(f"<pre>{rich_text(b.get('text'))}</pre>")
         elif kind == "pageBlockDivider":
             out.append("<hr>")
         elif kind == "pageBlockList":
-            items = "".join(f"<li>{page_blocks(i.get('blocks'), media_url)}</li>" for i in b.get("items") or [])
+            items = "".join(f"<li>{page_blocks(i.get('blocks'), media_url, said)}</li>" for i in b.get("items") or [])
             out.append(f"<ul>{items}</ul>")
         elif kind in ("pageBlockBlockQuote", "pageBlockExpandableBlockQuote"):
-            credit = rich_text(b.get("credit"))
+            credit = _say(b.get("credit"), said)
             footer = f"<footer>{credit}</footer>" if credit else ""
-            out.append(f"<blockquote>{page_blocks(b.get('blocks'), media_url)}{footer}</blockquote>")
+            out.append(f"<blockquote>{page_blocks(b.get('blocks'), media_url, said)}{footer}</blockquote>")
         elif kind == "pageBlockPullQuote":
-            out.append(f'<blockquote class="pull">{rich_text(b.get("text"))}</blockquote>')
+            out.append(f'<blockquote class="pull">{_say(b.get("text"), said)}</blockquote>')
         elif kind in ("pageBlockPhoto", "pageBlockVideo", "pageBlockAnimation"):
-            out.append(_block_media(b, media_url))
+            out.append(_block_media(b, media_url, said))
         elif kind == "pageBlockAudio":
             url = media_url(_unique_id((b.get("audio") or {}).get("audio")))
             out.append(
-                f'<figure><audio controls src="{esc(url)}"></audio>{_caption(b.get("caption"))}</figure>'
+                f'<figure><audio controls src="{esc(url)}"></audio>{_caption(b.get("caption"), said)}</figure>'
                 if url
                 else '<div class="missing">audio not downloaded</div>'
             )
         elif kind in ("pageBlockCollage", "pageBlockSlideshow"):
             out.append(
-                f'<div class="iv-gallery">{page_blocks(b.get("blocks"), media_url)}</div>{_caption(b.get("caption"))}'
+                f'<div class="iv-gallery">{page_blocks(b.get("blocks"), media_url, said)}</div>{_caption(b.get("caption"), said)}'
             )
         elif kind == "pageBlockCover":
-            out.append(page_blocks([b["cover"]], media_url))  # TDLib: a cover block always has its block
+            out.append(page_blocks([b["cover"]], media_url, said))  # TDLib: a cover block always has its block
         elif kind in ("pageBlockEmbedded", "pageBlockEmbeddedPost"):
             url = safe_url(b.get("url", ""))
             label = esc(b.get("author") or url or "embedded content")
             link = f'<a href="{esc(url)}" target="_blank" rel="noopener noreferrer">{label}</a>' if url else label
-            inner = page_blocks(b.get("blocks"), media_url) if b.get("blocks") else ""
-            out.append(f'<div class="iv-embed">Embedded: {link}{inner}{_caption(b.get("caption"))}</div>')
+            inner = page_blocks(b.get("blocks"), media_url, said) if b.get("blocks") else ""
+            out.append(f'<div class="iv-embed">Embedded: {link}{inner}{_caption(b.get("caption"), said)}</div>')
         elif kind == "pageBlockTable":
             rows = []
             for row in b.get("cells") or []:
                 cells = []
                 for c in row:
                     tag = "th" if c.get("is_header") else "td"
-                    cells.append(f"<{tag}>{rich_text(c.get('text'))}</{tag}>")
+                    cells.append(f"<{tag}>{_say(c.get('text'), said)}</{tag}>")
                 rows.append("<tr>" + "".join(cells) + "</tr>")
             out.append(
-                f'<table class="iv-table"><caption>{rich_text(b.get("caption"))}</caption>{"".join(rows)}</table>'
+                f'<table class="iv-table"><caption>{_say(b.get("caption"), said)}</caption>{"".join(rows)}</table>'
             )
         elif kind == "pageBlockDetails":
             opened = " open" if b.get("is_open") else ""
             out.append(
-                f"<details{opened}><summary>{rich_text(b.get('header'))}</summary>"
-                f"{page_blocks(b.get('blocks'), media_url)}</details>"
+                f"<details{opened}><summary>{_say(b.get('header'), said)}</summary>"
+                f"{page_blocks(b.get('blocks'), media_url, said)}</details>"
             )
         elif kind == "pageBlockRelatedArticles":
             items = []
@@ -220,7 +268,7 @@ def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl) -> str
                 url = safe_url(article.get("url", "")) or ""
                 title = esc(article.get("title") or article.get("url", ""))
                 items.append(f'<li><a href="{esc(url)}" target="_blank" rel="noopener noreferrer">{title}</a></li>')
-            out.append(f"<h3>{rich_text(b.get('header'))}</h3><ul>{''.join(items)}</ul>")
+            out.append(f"<h3>{_say(b.get('header'), said)}</h3><ul>{''.join(items)}</ul>")
         elif kind == "pageBlockMathematicalExpression":
             out.append(f"<pre>{esc(b.get('expression', ''))}</pre>")
         elif kind in ("pageBlockAnchor", "pageBlockChatLink", "pageBlockMap", "pageBlockButtonRow"):

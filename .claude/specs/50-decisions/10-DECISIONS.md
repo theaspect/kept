@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D242 — Instant View articles are translated when asked, all of them only when Settings say so (2026-12-30)
+
+Q291: "configurable but c for now, later when we have a bigger model we could switch to full translation". Settings >
+Translation > *Articles*: **When asked** (the default): an article's page (/iv/N) has a **Translate** button, the job
+`translate-article` (`kept translate article --capture N`), the translation step alone on the runner for that
+article's texts, taking its turn on the graphics card. **All**: every article joins the background run's translation
+as a pass of its own after every chat's messages and link previews (a step's `pass_of`, before the home page's chat
+order). The unit is each text the page shows (a paragraph, a heading, a list item, a caption, a cell; code is not), so
+a paragraph met in two articles is translated once; the page's tab "🇷🇺 Russian · this PC" shows each in its place,
+in plain words (its links and bold lost), and says how many are done while some are left. Not in the word index, as
+the articles' own words are not.
+*Why:* the user's 5,020 articles hold 51,700 texts not in Russian, 10.2 million characters, more than every message
+(7.6 million): about 50 to 85 hours of the card at the 4B model's pace, shared with text in pictures. Rejected: all
+of them after the messages (a), for now: days of the card for articles mostly never opened; and chat by chat (b): a
+top chat's articles holding every other chat's messages back for days.
+
 ## D241 — Translation on this PC takes turns with text in pictures on the graphics card (2026-12-30)
 
 Q289 "a": the translation step's rank is 1, text in pictures' and faces', no longer 2 (D176). Of two steps of the same

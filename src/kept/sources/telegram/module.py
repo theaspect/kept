@@ -100,6 +100,7 @@ registry.register(
                         "public-link",
                         "translatable",
                         "previews-of-messages",
+                        "article-texts",
                     ),
                 ),
             ),
@@ -178,7 +179,13 @@ registry.register(
             "chat-link": registry.Service(card.chat_link),
             "public-link": registry.Service(card.public_link),  # a public post's address (D200)
             # its link previews' titles and descriptions, to translate and as translated tabs (45-TRANSLATION, 3b)
-            "translatable": registry.Service(translatable.previews, properties={"supplies": "link previews"}),
+            "translatable": (
+                registry.Service(translatable.previews, properties={"supplies": "link previews"}),
+                registry.Service(
+                    translatable.articles, properties={"supplies": "articles", "asked": True, "searchable": False}
+                ),  # translated only when asked (Q291); not in the word index, as the articles' own words are not
+            ),
+            "article-texts": registry.Service(translatable.article_texts),
             "previews-of-messages": registry.Service(translatable.previews_of_messages),
         },  # where Telegram opens a chat (the home page's ↗, D173)
     )
