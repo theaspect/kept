@@ -110,17 +110,41 @@ def chain(answer: Any, focal_id: str) -> list[dict[str, Any]]:
 def language_of(db: sqlite3.Connection, url: str) -> str | None:
     """X's language of the linked post, from FxEmbed's answer kept by the thread question, else None."""
     found = post_id(url)
-    row = (
-        db.execute(
-            "SELECT raw FROM link_captures WHERE url = ? AND kind = 'thread' AND status = 'ok' ORDER BY id "
-            "DESC LIMIT 1",
-            (API.format(id=found),),
-        ).fetchone()
-        if found
-        else None
+    if not found:
+        return None
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE url = ? AND kind = 'thread' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+        (API.format(id=found),),
     )
-    posts = json.loads(row[0]).get("posts") or [] if row and row[0] else []
+    said = [c["raw"] for c in captures.answers(db, rows) if c["raw"]]  # the post page's thread (D252)
+    posts = json.loads(said[0]).get("posts") or [] if said else []
     return next((p.get("lang") for p in posts if p.get("id") == found and p.get("lang")), None)
+
+
+def posts_of(raw: str) -> list[tuple[str, str]]:
+    """The `thread-posts` service: a thread's posts as (the post's page, FixupX's address of it), in order."""
+    from kept.store import captures
+
+    found = []
+    for post in (json.loads(raw) or {}).get("posts") or []:
+        name, number = (post.get("author") or {}).get("screen_name"), post.get("id")
+        if name and number:
+            found.append(
+                (
+                    captures.page_of(f"https://x.com/{name}/status/{number}"),
+                    f"https://fixupx.com/{name}/status/{number}",
+                )
+            )
+    return found
+
+
+def keep_on_each_post(db: sqlite3.Connection, posts: list[dict[str, Any]], at: str | None = None) -> None:
+    """The thread kept on each of its posts' pages too (Q298): a message linking any of them shows it."""
+    from kept.store import projections
+
+    value = json.dumps({"posts": posts}, ensure_ascii=False)
+    for page, _ in posts_of(value):
+        projections.keep(db, captures.FXEMBED_THREAD, projections.PAGE, page, "ok", value, at=at)
 
 
 def capture(
@@ -155,6 +179,8 @@ def capture(
         detail or f"{len(posts)} posts by the author",
         {"posts": posts} if status == "ok" else None,
     )
+    if status == "ok" and len(posts) > 1:
+        keep_on_each_post(db, posts)
     db.commit()
     counts = {f"thread_{status}": 1}
     if len(posts) > 1:  # a thread: each other post's media through Telegram (FixupX's preview of it)

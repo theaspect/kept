@@ -567,10 +567,39 @@ class Archive(Reader):
             )
         }
         rows += capture_log.answers(self.db, capture_log.for_messages(self.db, chat_id, links, rows))
+        self._threads_elsewhere(chat_id, rows)
         found: dict[int, list[dict[str, Any]]] = {}
         for row in rows:
             found.setdefault(row["message_id"], []).append(row)
         return found
+
+    def _threads_elsewhere(self, chat_id: int, rows: list[dict[str, Any]]) -> None:
+        """Each thread row's posts archived apart (Q298), its page -> the link to that message: an X item of the
+        post (`posts-archived`), or another message that captured something of it. Put on the row (`elsewhere`)."""
+        posts_of = next(iter(registry.services("thread-posts")), None)
+        archived = next(iter(registry.services("posts-archived")), None)
+        for c in rows:
+            if c["kind"] != "thread" or c["status"] != "ok" or not c.get("raw") or posts_of is None:
+                continue
+            pages = [page for page, _ in posts_of(c["raw"])]
+            where: dict[str, tuple[int, int]] = {}
+            if archived is not None:
+                ids = {page.rsplit("/", 1)[-1]: page for page in pages}
+                where.update({ids[x_id]: at for x_id, at in archived(self.db, list(ids)).items()})
+            marks = ",".join("?" * len(pages))
+            for url, source, chat, message in self.db.execute(
+                f"SELECT url, source_url, chat_id, message_id FROM link_captures WHERE kind IN ('link_preview', "
+                f"'mirror_preview') AND (url IN ({marks}) OR source_url IN ({marks})) ORDER BY id",
+                (*pages, *pages),
+            ):
+                for page in (url, source):
+                    if page in pages and page not in where:
+                        where[page] = (chat, message)
+            c["elsewhere"] = {
+                page: f"{chat_path(chat)}?before={message + 1}#m{message}"
+                for page, (chat, message) in where.items()
+                if (chat, message) != (c["chat_id"], c["message_id"])
+            }
 
     def states(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[dict[str, Any], str]]:
         """message id -> (latest state: views, forwards, replies, reactions, pinned; when it was captured)."""

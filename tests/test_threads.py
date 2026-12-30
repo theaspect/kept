@@ -127,7 +127,10 @@ class ThreadsTest(unittest.TestCase):
         }
         self.capture(1 << 20, "https://x.com/someone/status/1111")
         self.assertEqual(self.thread_rows(), [(api, "ok")])
-        raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'thread'").fetchone()[0])
+        from kept.store import captures
+
+        logged = self.db.execute("SELECT * FROM link_captures WHERE kind = 'thread'")
+        raw = json.loads(captures.answers(self.db, logged)[0]["raw"])  # the post page's thread (D252)
         self.assertEqual([p["id"] for p in raw["posts"]], ["1111", "1112", "1113"])  # oldest first, no stranger
         self.assertEqual(
             self.td.asked[-2:],

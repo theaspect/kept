@@ -111,6 +111,11 @@ Page addresses started naming container ids (D111); the block-editing script sti
 and sent it as Telegram's chat id (a2a8ed5). **Check:** when an id changes meaning, grep the browser's scripts for
 where they read it (`location.pathname`, `dataset.chat`) as well as the server.
 
+A mirror's answer moved to its post's page, found by the capture's `source_url` (D252); the translation's preview
+lookup selected a few columns, not that one, and the search failed with KeyError (63c096c). **Check:** when a helper
+starts reading another field of its rows, grep every query that feeds it (`captures.answers`) for the columns it
+selects: whole rows (`SELECT *`) wherever a helper decides from them.
+
 ## 6. A number that says the wrong thing
 
 The user reads the bars and counts; a wrong one costs trust even when the work is right.

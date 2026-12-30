@@ -13,6 +13,7 @@ Telegram's (BAND, below): its posts, its likes, then one per conversation.
 """
 
 import html
+import sqlite3
 from typing import Any
 
 from kept.core.message_data import MediaUrl, where
@@ -32,6 +33,23 @@ def message_id_of(x_id: str | int) -> int:
     if n < SNOWFLAKE_MIN:
         return n
     return ((n >> 22) + SNOWFLAKE_EPOCH_MS) * 1024 + n % 1024
+
+
+def archived(db: sqlite3.Connection, ids: list[str]) -> dict[str, tuple[int, int]]:
+    """The `posts-archived` service: the X posts of these ids archived as items (your posts and likes), id -> (chat,
+    message): an item's number and date follow from its post's id (`message_id_of`, `time_of`)."""
+    found = {}
+    for x_id in ids:
+        if not str(x_id).isdigit():
+            continue
+        when = time_of(x_id)
+        row = db.execute(
+            "SELECT chat_id, message_id FROM messages WHERE date BETWEEN ? AND ? AND message_id = ? LIMIT 1",
+            (when - 1, when + 1, message_id_of(x_id)),
+        ).fetchone()
+        if row is not None:
+            found[str(x_id)] = (row[0], row[1])
+    return found
 
 
 def time_of(x_id: str | int) -> int:

@@ -67,12 +67,14 @@ TELEGRAM_PREVIEW = projections.Producer("preview", "telegram", 2, "1", (PAGE,), 
 TELEGRAM_ARTICLE = projections.Producer(
     "article", "telegram", 2, "1", (PAGE,), "Telegram's Instant View", "Instant View"
 )
+FXEMBED_THREAD = projections.Producer("thread", "fxembed", 2, "1", (PAGE,), "FxEmbed's thread", "thread")
 
 
 @dataclass(frozen=True)
 class PageKind:
     """How a kind of capture is a page's projection (D252): its projection's kind, whether the page is the row's
-    `source_url` (a mirror's preview of the post linked) or its `url`, and who made it."""
+    `source_url` (a mirror's preview of the post linked, a thread of it) or its `url`, and who made it. A thread's
+    other posts are rows of their own (`thread_post`): each post's page is its x.com address (`_post_page`)."""
 
     projection: str
     by_source: bool
@@ -90,7 +92,12 @@ PAGE_KINDS: dict[str, PageKind] = {
     "link_preview": PageKind("preview", False, lambda row: TELEGRAM_PREVIEW),
     "mirror_preview": PageKind("preview", True, _mirror),
     "instant_view": PageKind("article", False, lambda row: TELEGRAM_ARTICLE),
+    # FxEmbed's thread of the post linked (logged by FxEmbed's address): the post's page, and each of its posts' (Q298)
+    "thread": PageKind("thread", True, lambda row: FXEMBED_THREAD),
+    # a thread's other post, as FixupX shows it through Telegram: that post's page, as a separate link to it is
+    "thread_post": PageKind("preview", False, _mirror),
 }
+POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")
 
 
 def page_of(url: str) -> str:
@@ -98,7 +105,17 @@ def page_of(url: str) -> str:
     return clean_url(url)
 
 
+def _post_page(url: str) -> str:
+    """An X post's page by its x.com address, whichever mirror the link names (FixupX's, as a thread's posts are)."""
+    parts = urlsplit(url)
+    if (parts.hostname or "").lower().removeprefix("www.") in POST_HOSTS:
+        url = parts._replace(netloc="x.com").geturl()
+    return page_of(url)
+
+
 def _page(row: Capture) -> str:
+    if row["kind"] == "thread_post":
+        return _post_page(row["url"])
     return page_of(row["source_url"] if PAGE_KINDS[row["kind"]].by_source else row["url"])
 
 
@@ -144,7 +161,7 @@ def for_messages(
         return []
     newest: dict[tuple[str, str], dict[str, Any]] = {}
     for by_source in (False, True):
-        kinds = [k for k, how in PAGE_KINDS.items() if how.by_source == by_source]
+        kinds = [k for k, how in PAGE_KINDS.items() if how.by_source == by_source and k != "thread_post"]
         column = "source_url" if by_source else "url"
         for start in range(0, len(pages), 400):
             part = pages[start : start + 400]
@@ -160,7 +177,59 @@ def for_messages(
             for (kind, key), c in newest.items():
                 if key == page and (message_id, kind, page) not in had:
                     found.append({**c, "chat_id": chat_id, "message_id": message_id})
+    found += _threads(db, chat_id, links, rows + found, had)
     return found
+
+
+def _threads(
+    db: sqlite3.Connection, chat_id: int, links: dict[int, list[str]], rows: list[dict[str, Any]], had: set
+) -> list[dict[str, Any]]:
+    """A thread for each message linking any of its posts (Q298: its pages are each post's, so a message linking a
+    middle post shows the whole thread, its own post marked), and each post's preview where its page has one, as rows
+    of the message. A thread's posts are named by its source's `thread-posts` service."""
+    from kept.core import registry
+
+    posts_of = next(iter(registry.services("thread-posts")), None)
+    if posts_of is None:
+        return []
+    made = []
+    pages = sorted({_post_page(u) for found in links.values() for u in found})
+    threads: dict[str, tuple[str, str]] = {}  # a post's page -> (the thread, when it was made)
+    for start in range(0, len(pages), 400):
+        part = pages[start : start + 400]
+        for key, value, at in db.execute(
+            "SELECT resource_key, value, made_at FROM projections WHERE resource_kind = 'page' AND kind = 'thread' "
+            f"AND producer = 'fxembed' AND status = 'ok' AND resource_key IN ({','.join('?' * len(part))})",
+            part,
+        ):
+            threads[key] = (value, at)
+    for message_id, urls in links.items():
+        own = {_page(c) for c in rows if c["message_id"] == message_id and c["kind"] == "thread"}
+        for page in {_post_page(u) for u in urls}:
+            if page in threads and page not in own and (message_id, "thread", page) not in had:
+                value, at = threads[page]
+                made.append({"id": 0, "chat_id": chat_id, "message_id": message_id, "url": page, "kind": "thread",
+                             "source_url": page, "status": "ok", "detail": "", "raw": value, "captured_at": at})  # fmt: skip
+                own.add(page)
+    # each post of every thread a message shows, as FixupX's preview of it, where its page has one
+    for c in [*rows, *made]:
+        if c["kind"] != "thread" or c["status"] != "ok" or not c.get("raw"):
+            continue
+        shown = {_page(r) for r in [*rows, *made] if r["message_id"] == c["message_id"] and r["kind"] == "thread_post"}
+        for post_page, mirror in posts_of(c["raw"]):
+            if post_page in shown:
+                continue
+            said = db.execute(
+                "SELECT value, made_at FROM projections WHERE resource_kind = 'page' AND resource_key = ? AND "
+                "kind = 'preview' AND producer = 'mirror:fixupx.com' AND status = 'ok'",
+                (post_page,),
+            ).fetchone()
+            if said is not None:
+                made.append({"id": 0, "chat_id": chat_id, "message_id": c["message_id"], "url": mirror,
+                             "kind": "thread_post", "source_url": c["source_url"], "status": "ok", "detail": "",
+                             "raw": said[0], "captured_at": said[1]})  # fmt: skip
+                shown.add(post_page)
+    return made
 
 
 def _answered(db: sqlite3.Connection, row: Capture) -> bool:

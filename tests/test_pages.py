@@ -202,6 +202,86 @@ class ArticlesTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
 
 
+class ThreadsTest(unittest.TestCase):
+    """A thread is its posts' (5c.5, Q298): a message linking any post shows the whole thread, its post marked; a
+    post's preview is its page's, shared with a separate link to it; a post archived apart is marked, in its place."""
+
+    WHO = "someone"
+
+    def post(self, number: int) -> str:
+        return f"https://x.com/{self.WHO}/status/{number}"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        for number, linked in ((1, 101), (2, 102), (3, 103)):  # messages linking the thread's first, middle, last post
+            raw_messages.record(self.db, message(number, f"see {self.post(linked)}"), "history")
+        self.db.commit()
+        self.thread = {"posts": [
+            {"id": str(n), "author": {"screen_name": self.WHO}, "created_timestamp": 1767225600 + n, "text": f"Post {n}"}
+            for n in (101, 102, 103)
+        ]}  # fmt: skip
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def captured(self) -> dict[int, list[dict]]:
+        a = viewer.Archive(archive.path())
+        try:
+            return a.captures(CHAT, [1 << 20, 2 << 20, 3 << 20])
+        finally:
+            a.close()
+
+    def test_a_message_linking_a_middle_post_shows_the_thread_its_post_marked(self):
+        from kept.sources.x import module, threads
+
+        api = "https://api.fxtwitter.com/2/thread/101"
+        captures.record(self.db, message(1, ""), api, "thread", self.post(101), "ok", "3 posts", self.thread)
+        threads.keep_on_each_post(self.db, self.thread["posts"])
+        mirror = f"https://fixupx.com/{self.WHO}/status/103"
+        said = {"@type": "linkPreview", "url": mirror, "site_name": "FixupX", "title": "Post 103 as FixupX shows it"}
+        captures.record(self.db, message(1, ""), mirror, "thread_post", self.post(101), "ok", "", said)
+        # message 3 linked the last post itself: FixupX's preview of it is the same page's
+        captures.record(self.db, message(3, ""), mirror, "mirror_preview", self.post(103), "ok", "FixupX", said)
+        self.db.commit()
+        pages = [r[0] for r in self.db.execute(
+            "SELECT resource_key FROM projections WHERE kind = 'preview' AND producer = 'mirror:fixupx.com'")]  # fmt: skip
+        self.assertEqual(pages, [self.post(103)])  # one answer, whichever way it came
+        middle = [c for c in self.captured()[2 << 20] if c["kind"] in ("thread", "thread_post")]
+        thread = next(c for c in middle if c["kind"] == "thread")
+        self.assertEqual(thread["source_url"], self.post(102))  # its own post
+        self.assertIn(self.post(103), thread["elsewhere"])  # archived apart: message 3
+        drawn = module.thread_part(thread, captured_card(middle))
+        self.assertEqual([p.get("this", False) for p in drawn["posts"]], [False, True, False])
+        self.assertEqual(drawn["posts"][2]["preview"]["title"], said["title"])  # in its place, its preview
+        self.assertTrue(drawn["posts"][2]["elsewhere"])
+
+    def test_threads_kept_in_the_log_become_their_posts_pages(self):
+        from kept.transitional import archive_0055_thread_projections as upgrade
+
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
+            "VALUES (?, ?, 'https://api.fxtwitter.com/2/thread/101', 'thread', ?, '2026-01-02T00:00:00Z', 'ok', ?)",
+            (CHAT, 1 << 20, self.post(101), json.dumps(self.thread)),
+        )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        pages = sorted(r[0] for r in self.db.execute("SELECT resource_key FROM projections WHERE kind = 'thread'"))
+        self.assertEqual(pages, [self.post(n) for n in (101, 102, 103)])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
+
+
+def captured_card(caps: list[dict]):
+    from kept.core.message_data import CardContext
+
+    return CardContext(caps, lambda unique_id: None, {}, set())
+
+
 def rich(text: str) -> dict:
     return {"@type": "richTextPlain", "text": text}
 

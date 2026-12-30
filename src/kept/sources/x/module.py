@@ -3,6 +3,7 @@ captures of a linked post (the author's thread through FxEmbed, the captions of 
 show them. The core asks it through the registry: `capture-link` for every link of a message, `card-parts` for the
 captures it made."""
 
+import json
 import sqlite3
 from typing import Any
 
@@ -10,7 +11,7 @@ from kept.core import registry
 from kept.core.message_data import CardContext
 from kept.core.settings import LinkSettings
 from kept.core.throttle import Client, Throttle
-from kept.sources.x import imports_page, post_translations, posts, previews
+from kept.sources.x import imports_page, post_translations, posts, previews, threads
 from kept.steps.modules import Limit, Module, web_check
 from kept.store import projections
 
@@ -60,7 +61,7 @@ def capture_link(
     return counts
 
 
-def thread_part(capture: sqlite3.Row, card: CardContext) -> dict[str, Any] | None:
+def thread_part(capture: dict[str, Any], card: CardContext) -> dict[str, Any] | None:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
     from kept.core import render
@@ -70,6 +71,7 @@ def thread_part(capture: sqlite3.Row, card: CardContext) -> dict[str, Any] | Non
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None
+    elsewhere = capture.get("elsewhere") or {}  # a post's page -> where it is archived apart (Q298)
     previews = {c["url"]: c for c in card.caps if c["kind"] == "thread_post" and c["status"] == "ok"}
     focal = threads.post_id(capture["source_url"])
     shown = []
@@ -79,6 +81,9 @@ def thread_part(capture: sqlite3.Row, card: CardContext) -> dict[str, Any] | Non
             "when": render.when(int(post.get("created_timestamp") or 0)),
             "url": post.get("url") or mirror,
         }
+        page = threads.posts_of(json.dumps({"posts": [post]}))[0][0] if post["author"]["screen_name"] else ""
+        if page in elsewhere:  # archived apart too: it stays in its place here, linked (Q298: the thread first)
+            item["elsewhere"] = elsewhere[page]
         if post["id"] == focal:
             item["this"] = True
         elif preview := previews.get(mirror):
@@ -160,6 +165,9 @@ registry.register(
         # liked posts' previews and their files (D138), posts' translations (D141), in the background
         services={
             "capture-link": registry.Service(capture_link),
+            # a thread's posts, by their pages (Q298): the cards show it for a message linking any of them
+            "thread-posts": registry.Service(threads.posts_of),
+            "posts-archived": registry.Service(posts.archived),
             "texts-of-message": registry.Service(texts_of_message),
             # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
             "card-parts": registry.Service(
