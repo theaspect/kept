@@ -132,7 +132,18 @@ of the archive is tried on a copy first.
    captures last. Text in pictures (Q293: "a"): the engines' strength is Settings' engine order (4B, then Windows
    today), so Windows no longer reads a picture the 4B model has read, and the reading shown follows the order as
    D090's does. Built 2026-12-30 (D249, schema 49): readings and descriptions are projections of their files, in
-   archive.sqlite. Speech and vectors next.
+   archive.sqlite. Speech built the same day (D250, schema 50): transcripts are projections of their files. The
+   vectors stay a rebuildable index in derived.sqlite (Q295, D251). Link captures last, still to come.
+5b. **Backup levels** (Q296: "a", after step 5, before 6; the user's idea): by what losing it costs, a folder each:
+   **crucial** (the archive: messages, versions, tags and notes; the secret store; settings; Telegram's login, ~2 GB),
+   **irreplaceable media** (the stored files, ~7 GB and the files), **costly to redo** (projections: translations,
+   text in pictures, speech; vectors, ~2.5 GB; face fingerprints: days of the graphics card), **rebuildable** (the word
+   index, facts, picture fingerprints), **downloadable** (models, tools), **scratch** (temp, live state, logs, the
+   viewer's cache); **sensitive** (the secret store, the login) a property across them: a copy of it stays
+   encrypted. Settings > Data shows each level's size and what losing it costs; `kept backup` copies the levels chosen,
+   consistently while kept runs; the copy before an upgrade holds the crucial level only. Projections leave the archive
+   for their own file in the costly level (Q284's "in the archive, backed up" becomes "in the costly level, backed up
+   when chosen"), and the vectors join them there (D251 revisited).
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
    what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
    components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.

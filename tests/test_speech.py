@@ -17,7 +17,15 @@ from kept.viewer import viewer
 
 
 class FakeEngine:
-    name, version, max_minutes, threads, workers, batch = "whisper", "test-model", 30, 1, 2, 16  # two at once
+    name, title, version, max_minutes, threads, workers, batch = (
+        "whisper",
+        "Whisper",
+        "test-model",
+        30,
+        1,
+        2,
+        16,
+    )  # two at once
 
     def __init__(self, said):
         self.said, self.heard, self.runs = said, [], 0
@@ -147,6 +155,31 @@ class SpeechTest(unittest.TestCase):
         self.db.commit()
         self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)  # no Premium: Whisper hears it
         self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
+
+    def test_transcripts_kept_in_derived_become_projections(self):
+        """Schema 50 (D250): each transcript, kept in derived.sqlite by 1.3.0, becomes its file's `speech` projection
+        in the archive, with its model and date, its language with its text; derived's table is dropped."""
+        from kept.store import projections
+        from kept.transitional import archive_0050_speech_projections as upgrade
+
+        self.db.executescript(
+            "CREATE TABLE derived.media_speech (sha256 TEXT, engine TEXT, version TEXT, language TEXT, text TEXT, "
+            "read_at TEXT, PRIMARY KEY (sha256, engine));"
+            "INSERT INTO derived.media_speech VALUES ('aa', 'whisper', 'made-up-model', 'en', 'A made-up talk', "
+            "'2026-01-02');"
+            "INSERT INTO derived.media_speech VALUES ('bb', 'whisper', 'made-up-model', '', '', '2026-01-02');"
+        )
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        kept = [tuple(r) for r in self.db.execute(
+            "SELECT resource_key, kind, producer, version, value, made_at FROM projections ORDER BY 1")]  # fmt: skip
+        self.assertEqual(kept, [
+            ("aa", "speech", "whisper", "made-up-model", "A made-up talk", "2026-01-02"),
+            ("bb", "speech", "whisper", "made-up-model", "", "2026-01-02"),  # nothing said: still heard
+        ])  # fmt: skip
+        self.assertEqual(projections.languages_of(self.db, ["A made-up talk"]), {"A made-up talk": "en"})
+        tables = {r[0] for r in self.db.execute("SELECT name FROM derived.sqlite_master")}
+        self.assertNotIn("media_speech", tables)
 
     def test_the_dedicated_card_is_picked_not_the_integrated_one(self):  # through gpu.py's one list (item 6)
         from unittest import mock

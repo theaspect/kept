@@ -117,7 +117,7 @@ The options weighed:
    engine's check, Test and resource limits) are theirs too (`engines` in the manifest); `steps/modules.py` keeps only
    X's and Telegram's until those became modules (step 4, done), and `all_engines()` gathers them for the page's Tests,
    `kept models test` and the runner's limits. Their tables are theirs (`tables` in the manifest:
-   OCR's projections `ocr` and `description` of files, D249; Whisper's `media_speech`; the embedding model's `vector_docs`, `vectors`),
+   OCR's projections `ocr` and `description` of files, D249; Whisper's projections `speech`, D250; the embedding model's `vector_docs`, `vectors`),
    reached by others only through the services they publish (`services`: "documents" for the search index,
    "texts-of-message" for the word index); a test fails when any other file reads them (the schema in archive.py
    apart). Their tables' statements are theirs too (`schema` in the

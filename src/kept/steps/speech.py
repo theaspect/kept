@@ -2,7 +2,8 @@
 
 `[transcripts] sources` lists where a video's transcript comes from, in order. "x" (xcaptions.py) reads X's own
 captions of a linked post; "whisper" covers what is left: each stored video (not GIFs, which have no sound) of a
-message without captions, read once per model (`media_speech`, by sha256: a video saved twice is read once).
+message without captions, read once per model (the file's `speech` projection, D250: a video saved twice is read
+once).
 `voice_sources` does the same for voice messages: Telegram's own transcript first (Premium, extras.py), Whisper when
 Telegram refused (no Premium) or is not listed.
 
@@ -29,7 +30,8 @@ from typing import TYPE_CHECKING
 from kept.core import config, units
 from kept.core.progress import _duration
 from kept.steps import models as models_catalog
-from kept.store import media, versions
+from kept.store import media, projections, versions
+from kept.store.projections import FILE, OK
 
 if TYPE_CHECKING:
     from kept.core.settings import Settings
@@ -211,6 +213,19 @@ def engine_from(settings: "Settings", for_voice: bool = False) -> WhisperEngine 
     return engine
 
 
+SPEECH = "speech"  # the projections' kind: what is said in a file (D250)
+HEARD = (  # a file this engine heard as it hears now
+    "EXISTS (SELECT 1 FROM projections s WHERE s.resource_kind = 'file' AND s.resource_key = f.sha256 AND "
+    "s.kind = 'speech' AND s.producer = ? AND s.version = ?)"
+)
+
+
+def producer(engine: "WhisperEngine") -> projections.Producer:
+    """The engine as a producer of what is said in a file, the only one (Telegram's own transcripts are the
+    message's)."""
+    return projections.Producer(SPEECH, engine.name, 1, engine.version, (FILE,), engine.title)
+
+
 # Videos worth hearing: stored, with sound (not GIFs), of messages without X's captions, not heard by this model
 VIDEOS = (
     "SELECT DISTINCT f.sha256, m.extension, m.storage, coalesce(i.seconds, 0) FROM message_files f "
@@ -218,7 +233,7 @@ VIDEOS = (
     "AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' AND f.role NOT LIKE '%thumbnail%' "
     "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND c.message_id = f.message_id "
     "AND c.kind = 'captions' AND c.status = 'ok') "
-    "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)"
+    "AND NOT " + HEARD
 )
 
 # Voice messages worth hearing: no transcript in the message, and Telegram refused one (or is not asked: {telegram})
@@ -226,7 +241,7 @@ VOICES = (
     "SELECT DISTINCT f.sha256, m.extension, m.storage, 0 FROM message_files f JOIN media m USING (sha256) "
     "JOIN message_facts x ON x.chat_id = f.chat_id AND x.message_id = f.message_id WHERE f.status = 'stored' "
     "AND x.kind = 'voice' AND f.role LIKE '%voice%' AND x.transcribed = 0 {telegram} "
-    "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)"
+    "AND NOT " + HEARD
 )
 TELEGRAM_REFUSED = (
     "AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND "
@@ -283,7 +298,7 @@ class SpeechStep:
         return message_share(
             db,
             kind,
-            "EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)",
+            HEARD,
             (self.engine.name, self.engine.version),
             self.chat_id,
         )
@@ -293,8 +308,8 @@ class SpeechStep:
         kind = "f.role LIKE '%voice%'" if self.voice else "m.mime LIKE 'video/%'"
         chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
         return db.execute(
-            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media m USING (sha256) JOIN media_speech s "
-            f"USING (sha256) WHERE f.status = 'stored' AND {kind} AND s.engine = ? AND s.version = ?" + chat,
+            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media m USING (sha256) WHERE f.status = "
+            f"'stored' AND {kind} AND " + HEARD + chat,
             (self.engine.name, self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
         ).fetchone()[0]
 
@@ -405,12 +420,11 @@ def read_pending(
 
 
 def _keep(db: sqlite3.Connection, engine: WhisperEngine, sha256: str, text: str, language: str) -> None:
-    """Store what was heard and refresh the search text of every message holding the file."""
-    db.execute(
-        "INSERT OR REPLACE INTO media_speech (sha256, engine, version, language, text, read_at) "
-        "VALUES (?, ?, ?, ?, ?, datetime('now'))",
-        (sha256, engine.name, engine.version, language, text),
-    )
+    """Keep what was heard as the file's `speech` projection ("" when nothing is said, still heard), its text among
+    the texts with the language heard, and refresh the search text of every message holding the file."""
+    if text.strip():
+        projections.remember_text(db, text, language)
+    projections.keep(db, producer(engine), FILE, sha256, OK, text)
     if text:
         for chat, message in db.execute(
             "SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?", (sha256,)
@@ -436,12 +450,15 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> di
         return {}
     marks = ",".join("?" * len(message_ids))
     found: dict[int, list[tuple[str, str]]] = {}
-    for message_id, language, text in db.execute(
-        f"SELECT DISTINCT f.message_id, s.language, s.text FROM message_files f JOIN media_speech s USING (sha256) "
-        f"WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.text) != ''",
+    heard = db.execute(
+        f"SELECT DISTINCT f.message_id, s.value FROM message_files f JOIN projections s ON s.resource_kind = 'file' "
+        f"AND s.resource_key = f.sha256 AND s.kind = 'speech' AND s.status = 'ok' WHERE f.chat_id = ? AND "
+        f"f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.value) != ''",
         (chat_id, *message_ids),
-    ):
-        found.setdefault(message_id, []).append((language, text))
+    ).fetchall()
+    languages = projections.languages_of(db, [text for _, text in heard])  # as heard, kept with the text
+    for message_id, text in heard:
+        found.setdefault(message_id, []).append((languages.get(text, ""), text))
     return found
 
 
@@ -581,11 +598,12 @@ ENGINES = (  # Whisper among the transcript sources (D068): for videos and for v
 
 def documents(db: sqlite3.Connection, sha256: str | None = None) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's transcript; one file's with `sha256` (D184)."""
-    one, args = (" AND sha256 = ?", [sha256]) if sha256 else ("", [])
+    one, args = (" AND resource_key = ?", [sha256]) if sha256 else ("", [])
     return [
         ("transcript", sha, text)
         for sha, text in db.execute(
-            f"SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != ''{one} GROUP BY sha256",
+            "SELECT resource_key, group_concat(value, char(10)) FROM projections WHERE resource_kind = 'file' AND "
+            f"kind = 'speech' AND status = 'ok' AND trim(value) != ''{one} GROUP BY resource_key",
             args,
         )
     ]
@@ -596,26 +614,12 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
     return [
         r[0]
         for r in db.execute(
-            "SELECT DISTINCT s.text FROM message_files f JOIN media_speech s USING (sha256) WHERE f.chat_id = ? AND "
-            "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''",
+            "SELECT DISTINCT s.value FROM message_files f JOIN projections s ON s.resource_kind = 'file' AND "
+            "s.resource_key = f.sha256 AND s.kind = 'speech' AND s.status = 'ok' WHERE f.chat_id = ? AND "
+            "f.message_id = ? AND f.status = 'stored' AND trim(s.value) != ''",
             (chat_id, message_id),
         )
     ]
-
-
-# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
-# older archives got them by their migrations)
-SCHEMA = """
-CREATE TABLE derived.media_speech (
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- "whisper"
-        version     TEXT NOT NULL,          -- the model: a newer one hears the video again
-        language    TEXT NOT NULL,          -- what the engine heard ("ru", "en"); empty: no sound
-        text        TEXT NOT NULL,          -- empty: nothing said
-        read_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
-    );
-"""
 
 
 from kept.core import components, registry  # noqa: E402
@@ -926,7 +930,6 @@ registry.register(
                     consumes=("gpu",),
                 ),
             ),
-            "kept.tables": (registry.Tables(names=("media_speech",), schema=SCHEMA),),
             "kept.engines": ENGINES,
             "kept.jobs": _jobs(),
             "kept.models": DOWNLOADS,

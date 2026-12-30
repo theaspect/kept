@@ -2,6 +2,29 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D251 — The search index's vectors stay a rebuildable index in derived.sqlite, their bookkeeping beside them (2026-12-30)
+
+Q295 "a": the vectors (472,678 on the user's archive, a vec1 index, most of derived.sqlite's 2.8 GB) and what says
+which text each embeds by which model (`vector_docs`) stay in derived.sqlite, as the data model's "rebuildable indexes
+over them stay in derived.sqlite" says; they embed what the modules' `documents` give, read from the projections
+(text in pictures, descriptions, speech: D249, D250). Step 5 ends here.
+*Why:* backups stay small (the archive and each backup copy would grow by about 2.5 GB), and the vectors are an index
+over texts kept elsewhere. Rejected: their bookkeeping as a projection `embedding` in the archive, as Q295's "a"
+first said: after derived.sqlite is lost or made again it would say "embedded" of texts no vector holds, and nothing
+would embed them again; and the vectors themselves in the archive (b).
+
+## D250 — What is said in videos and voice messages is a projection of their files (2026-12-30)
+
+45-TRANSLATION step 5, its second module. Each transcript Whisper hears is the file's `speech` projection by that engine
+(strength 1, the only producer; its version the model, so a newer model hears it again), its text among the texts
+with the language heard (`projections.languages_of` gives it back to the card); a file with nothing said is still
+heard (`ok`, ""). They move from the rebuildable derived.sqlite (`media_speech`, dropped) into archive.sqlite, backed
+up: schema 50 carries the user's 13,909 transcripts with their dates. Telegram's own transcript of a voice message
+stays the message's.
+*Why:* one store for what a producer made of a resource (D236), and transcripts that take days kept in the
+backed-up file. Rejected: a projection's value holding the language beside the text as JSON (every reader would
+parse it, and the text would no longer be a text resource of its own).
+
 ## D249 — Text in pictures and descriptions are projections of their files, Settings' engine order their strength (2026-12-30)
 
 45-TRANSLATION step 5, its first module (Q293: "a"). Each engine's reading of a picture or a video's frames is the

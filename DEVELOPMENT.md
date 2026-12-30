@@ -116,7 +116,7 @@ The modules today:
 | telegram | | `message:`, `file:`, `text:transcript` | `kept telegram login, sync, capture-links, chats...` | (the archive's core tables) |
 | x | `link:` | `capture:thread`, `capture:captions`, `text:captions` | `kept x import` | |
 | ocr | `file:image`, `file:video` | `text:ocr` | `kept ocr read` | its files' projections `ocr`, `description` (D249) |
-| whisper | `file:video`, `file:audio` | `text:transcript` | `kept whisper transcribe` | `media_speech` |
+| whisper | `file:video`, `file:audio` | `text:transcript` | `kept whisper transcribe` | its files' projections `speech` (D250) |
 | embeddings | `text:` | (its vectors, reached by search) | | `vector_docs`, `vector_index` |
 | people | `file:image` | `face:fingerprint` | `kept people list, name, merge...` | `faces`, `overlay_people`... |
 | compare | | | `kept compare folder` | |

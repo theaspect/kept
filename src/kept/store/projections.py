@@ -85,6 +85,21 @@ def remember_text(db: sqlite3.Connection, text: str, language: str = "") -> str:
     return key
 
 
+def languages_of(db: sqlite3.Connection, texts: list[str]) -> dict[str, str]:
+    """Each text's language as kept with it (`remember_text`), for those that have one."""
+    keys = {text_key(t): t for t in texts}
+    wanted = list(keys)
+    found = {}
+    for start in range(0, len(wanted), PART):
+        part = wanted[start : start + PART]
+        for key, language in db.execute(
+            f"SELECT text_hash, language FROM texts WHERE language != '' AND text_hash IN ({','.join('?' * len(part))})",
+            part,
+        ):
+            found[keys[key]] = language
+    return found
+
+
 def text_of(db: sqlite3.Connection, key: str) -> str | None:
     row = db.execute("SELECT text FROM texts WHERE text_hash = ?", (key,)).fetchone()
     return row[0] if row else None
