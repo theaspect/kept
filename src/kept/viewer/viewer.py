@@ -50,6 +50,7 @@ from kept.store import (
     tags,
 )
 from kept.store import elsewhere as other_chats  # not `elsewhere`: a page's originals are
+from kept.store.captures import Capture
 from kept.store.reader import Reader
 from kept.store.status import archived_chats, errors_data, live_word, status_line, synced  # noqa: F401
 from kept.viewer import settings_page
@@ -542,17 +543,31 @@ class Archive(Reader):
         )
         return {r[0]: "failed" if r[1] else "pending" for r in rows}
 
-    def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
-        """The newest capture attempt per (kind, url) for each message."""
+    def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        """The newest capture attempt per (kind, url) for each message, a page kind's answer from the page (D252), and
+        the page rows of its links it never captured itself (another message did)."""
+        from kept.store import captures as capture_log
+
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(
-            f"SELECT * FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures WHERE chat_id = ? AND "
-            f"message_id IN ({marks}) GROUP BY message_id, kind, url) ORDER BY id",
-            (chat_id, *message_ids),
+        rows = capture_log.answers(
+            self.db,
+            self.db.execute(
+                f"SELECT * FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures WHERE chat_id = ? AND "
+                f"message_id IN ({marks}) GROUP BY message_id, kind, url) ORDER BY id",
+                (chat_id, *message_ids),
+            ),
         )
-        found: dict[int, list[sqlite3.Row]] = {}
+        links: dict[int, list[str]] = {
+            m: str(found or "").split()
+            for m, found in self.db.execute(
+                f"SELECT message_id, links FROM message_facts WHERE chat_id = ? AND message_id IN ({marks})",
+                (chat_id, *message_ids),
+            )
+        }
+        rows += capture_log.answers(self.db, capture_log.for_messages(self.db, chat_id, links, rows))
+        found: dict[int, list[dict[str, Any]]] = {}
         for row in rows:
             found.setdefault(row["message_id"], []).append(row)
         return found
@@ -881,7 +896,7 @@ def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
     }
 
 
-def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
+def nothing_left(message: dict[str, Any], caps: "Sequence[Capture]") -> bool:
     """Every link of the message is to a deleted post, and nothing else is there: no text besides the links, no
     preview of its own (a historical preview keeps it open), nothing captured. Such a card starts collapsed."""
     item = items.item(message)
@@ -931,7 +946,7 @@ def message_part(
     row: MessageRow,
     urls: dict[tuple[int, str], str],
     deleted: dict[int, tuple[str, str]],
-    caps: list[sqlite3.Row] | None = None,
+    caps: "Sequence[Capture] | None" = None,
     history: list[sqlite3.Row] | None = None,
     state: tuple[dict[str, Any], str] | None = None,
     download: str | None = None,

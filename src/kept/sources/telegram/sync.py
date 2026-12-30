@@ -734,13 +734,23 @@ def renew_file_id(
         return file_id
     remote_id = row["remote_id"]
     if not remote_id:
+        from kept.store import captures
+
         sources = [
             r[0]
             for r in db.execute(
-                "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ? UNION ALL "
-                "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND raw IS NOT NULL",
-                (chat_id, row["message_id"], chat_id, row["message_id"]),
+                "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, row["message_id"])
             )
+        ]
+        sources += [  # its captures' answers, a page kind's from the page (D252)
+            c["raw"]
+            for c in captures.answers(
+                db,
+                db.execute(
+                    "SELECT * FROM link_captures WHERE chat_id = ? AND message_id = ?", (chat_id, row["message_id"])
+                ),
+            )
+            if c["raw"]
         ]
         remote_id = next(
             (found for raw in sources if (found := files.find_remote_id(json.loads(raw), row["unique_id"]))), ""

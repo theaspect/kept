@@ -5,8 +5,9 @@ messages (Telegram's: sources/telegram/card.py, asked through store/items.py): t
 lengths in UTF-16 code units, as JavaScript counts), its file, a link preview."""
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 FAILED, GONE = "failed:", "gone:"  # a file's "address" when its download failed, or Telegram no longer has it
 
@@ -18,7 +19,7 @@ class CardContext:
     """What a module's card part (D101: its `card-parts` service) is given besides its capture: the message's other
     captures, the address of a file by its unique id, Instant Views archived by address, the files shown already."""
 
-    caps: list
+    caps: Sequence[Any]
     media_url: MediaUrl
     iv_by_url: dict[str, str]
     shown: set[str]

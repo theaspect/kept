@@ -53,13 +53,18 @@ def with_translations(preview: dict[str, Any], said: dict[str, str]) -> dict[str
 
 
 def _captures(db: sqlite3.Connection, where: str = "", args: tuple = ()) -> dict[tuple[int, int], list[dict[str, Any]]]:
+    from kept.store import captures
+
     found: dict[tuple[int, int], list[dict[str, Any]]] = {}
-    for c in db.execute(
-        "SELECT id, chat_id, message_id, kind, status, raw FROM link_captures WHERE status = 'ok' "
+    rows = db.execute(
+        "SELECT id, chat_id, message_id, url, kind, status, raw FROM link_captures WHERE status = 'ok' "
         f"AND kind IN ('link_preview', 'mirror_preview', 'translation'){where}",
         args,
-    ):
-        found.setdefault((c[1], c[2]), []).append({"id": c[0], "kind": c[3], "status": c[4], "raw": c[5]})
+    )
+    for c in captures.answers(db, rows):  # a page kind's answer from the page (D252)
+        found.setdefault((c["chat_id"], c["message_id"]), []).append(
+            {"id": c["id"], "kind": c["kind"], "status": c["status"], "raw": c["raw"]}
+        )
     return found
 
 

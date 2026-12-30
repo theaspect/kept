@@ -169,12 +169,14 @@ def short_target(db: sqlite3.Connection, url: str) -> str:
     it is not short or Telegram's preview of it was not asked yet or named nothing."""
     if not is_short(url):
         return ""
-    row = db.execute(
-        "SELECT json_extract(raw, '$.display_url') FROM link_captures WHERE url = ? AND kind = 'link_preview' "
-        "AND status = 'ok' ORDER BY id DESC LIMIT 1",
+    from kept.store import captures
+
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE url = ? AND kind = 'link_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
         (url,),
-    ).fetchone()
-    shown = (row[0] or "") if row else ""
+    )
+    found = [c["raw"] for c in captures.answers(db, rows) if c["raw"]]  # its answer from the page (D252)
+    shown = (json.loads(found[0]).get("display_url") or "") if found else ""
     return clean_url(shown if "://" in shown else f"https://{shown}") if shown else ""
 
 

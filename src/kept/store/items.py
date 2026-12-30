@@ -3,7 +3,7 @@ module's services. The core (the viewer, duplicates, the command line) calls the
 publishes them today (sources/telegram/module.py); a second source (D060) publishes its own."""
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -228,7 +228,7 @@ def instant_view_html(found: dict[str, Any], media_url: MediaUrl, said: dict[str
 
 def capture_parts(
     message: dict[str, Any],
-    caps: list,
+    caps: Sequence[Any],
     media_url: MediaUrl,
     score: Callable[[dict[str, Any], MediaUrl], tuple[int, int]] | None = None,
     archived: Callable[[int, int], int | None] | None = None,

@@ -3,8 +3,7 @@ renderings (Telegram's preview, a mirror's, a translation, a preview built later
 tabs per further link, and the notes (a story shared, a linked post, a caption's link, what had nothing). Captures of
 other modules are drawn by their own `card-parts`. Published as `capture-parts` (store/items.capture_parts)."""
 
-import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -13,7 +12,7 @@ from kept.core.message_data import MediaUrl
 from kept.core.urls import clean_url, mirror_of
 from kept.sources.telegram import raw_messages
 from kept.store import items
-from kept.store.captures import dead_posts
+from kept.store.captures import Capture, dead_posts
 
 Score = Callable[[dict[str, Any], MediaUrl], tuple[int, int]]  # how good a preview looks: the best tab opens first
 Archived = Callable[[int, int], int | None]  # (chat, message number) -> its chat's container id when archived
@@ -22,7 +21,7 @@ Tab = tuple[str, dict[str, Any], str]  # (name, preview, tip)
 
 def capture_parts(
     message: dict[str, Any],
-    caps: list[sqlite3.Row],
+    caps: Sequence[Capture],
     media_url: MediaUrl,
     score: Score | None = None,
     archived: Archived | None = None,
@@ -73,7 +72,7 @@ def capture_parts(
     others: dict[str, list[Tab]] = {}
     main_mirror = mirror_of(main) if main else None  # older captures name the mirror as their link
 
-    def other(c: sqlite3.Row) -> bool:
+    def other(c: Capture) -> bool:
         source = clean_url(c["source_url"])
         return (
             c["kind"] in ("link_preview", "mirror_preview", "translation")
@@ -196,7 +195,7 @@ def capture_parts(
     return iv_by_url.get(own.get("url", "")), variants, notes, best, more
 
 
-def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
+def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: Sequence[Capture]) -> bool:
     """A translation preview whose description is the original's: FxEmbed had nothing to translate."""
     said = ((translated.get("description") or {}).get("text") or "").strip()
     originals = [own] + [
