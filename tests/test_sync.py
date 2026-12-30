@@ -635,8 +635,11 @@ class SyncTest(unittest.TestCase):
         self.td.stale = {7}
         result = self.run_sync()
         self.assertEqual((result.files_stored, result.files_failed), (1, 0))
-        row = self.db.execute("SELECT tdlib_file_id, remote_id, status FROM message_files").fetchone()
-        self.assertEqual((row[0], row[1], row[2]), (7000, "r", "stored"))
+        self.assertIn(7000, [file_id for file_id, _, _ in self.td.download_calls])  # downloaded by the renewed id
+        row = self.db.execute("SELECT remote_id, status FROM message_files").fetchone()
+        # not its id: a history page read meanwhile records the message's file again with the id the history gives
+        # (the session's own, in TDLib), before or after the download (it failed CI once, 2026-12-30)
+        self.assertEqual((row[0], row[1]), ("r", "stored"))
 
     def test_stale_file_is_renewed_from_its_message_first(self):
         # getMessage's file id knows its source, so TDLib can refresh an expired file reference; getRemoteFile's can't

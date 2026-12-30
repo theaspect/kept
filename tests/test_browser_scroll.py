@@ -214,11 +214,12 @@ class ScrollTest(unittest.TestCase):
     def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
         cdp = self.cdp
         cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/all")
-        for _ in range(50):
+        for _ in range(150):  # 10 s was too short on a busy CI runner (2026-12-30): its first page not there yet
             if cdp.js("document.querySelectorAll('#messages [data-day]').length"):
                 break
             time.sleep(0.2)
         newest = cdp.js(STATE)
+        self.assertTrue(newest, "the Timeline's first page did not load in 30 s")
         most = 0
         for _ in range(70):  # up through many pages
             cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=-1500)
