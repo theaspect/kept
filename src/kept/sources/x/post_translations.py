@@ -126,7 +126,7 @@ class TranslationStep:
     rank = 2  # last (D176): the user, "if there are messages not loaded or files not downloaded, they come first"
     after_sources = True  # and in the background run, only once its Telegram passes are over (runs/mend.py)
     doctor = "X posts and liked posts not translated yet"
-    accepts, produces = (), ("capture:x_translation",)  # its text indexed as it is kept: no step waits
+    accepts, produces = (), ("projection:translation",)  # its text indexed as it is kept: no step waits
 
     def __init__(self, languages: Iterable[Translation], chat_id: int | None = None) -> None:
         self.languages, self.chat_id, self.errors = tuple(languages), chat_id, 0

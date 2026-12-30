@@ -27,7 +27,7 @@ from kept.store import changes, originals, places, projections
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 60  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 61  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -705,8 +705,7 @@ INDEX_TEXT = 3
 _INDEX_TEXT_GREW = {
     1: "json_extract(raw, '$.reply_to.quote.text.text') IS NOT NULL",
     2: "json_extract(raw, '$.content.@type') = 'messageRichMessage'",
-    3: "EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = latest_versions.chat_id AND c.message_id = "
-    "latest_versions.message_id AND c.kind = 'x_translation' AND c.status = 'ok')",
+    3: "latest_versions.source IN ('x export', 'FxEmbed')",  # every X post: Grok's old answers are gone (schema 61)
 }
 
 

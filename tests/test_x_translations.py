@@ -183,6 +183,22 @@ class XTranslationsTest(unittest.TestCase):
         ).fetchall()
         self.assertEqual([tuple(r) for r in found], [(chat, message)])
 
+    def test_grok_answers_kept_as_captures_are_removed_once_projections(self):
+        """Archive 61 (45-TRANSLATION step 5c.12): Grok's old answers, read by nothing since they became
+        projections, are removed; the other captures stay."""
+        from kept.transitional import archive_0061_drop_grok_captures as upgrade
+
+        chat, message = self.place(GERMAN)
+        for kind in ("x_translation", "x_post"):
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                "VALUES (?, ?, 'https://example.com/a', ?, 'https://example.com/a', '2026-01-02T09:30:15Z', 'ok')",
+                (chat, message, kind),
+            )
+        upgrade._upgrade(self.db)
+        kinds = self.db.execute("SELECT kind FROM link_captures").fetchall()
+        self.assertEqual([k for (k,) in kinds], ["x_post"])
+
     def test_which_posts_need_one(self):
         self.assertTrue(post_translations.needs("de", "", "ru"))
         self.assertFalse(post_translations.needs("ru", "", "ru"))

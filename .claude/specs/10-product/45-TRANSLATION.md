@@ -135,7 +135,8 @@ of the archive is tried on a copy first.
    archive.sqlite. Speech built the same day (D250, schema 50): transcripts are projections of their files. The
    vectors stay a rebuildable index in derived.sqlite (Q295, D251). Link captures last, still to come.
 5c. **Link captures onto projections** (Q297: "a and b let's do all for consistency"; D252), one kind a commit, each
-   upgrade tried on a copy, after the foundation:
+   upgrade tried on a copy, after the foundation. Built 2026-12-30: 1 to 9, 11 and 12 (schemas 51 to 61); 10 waits
+   for Q299.
    1. The foundation: a page is a resource (`page`, its cleaned URL: core/urls.clean_url); a message's pages are its
       links; a card finds a page's files by their file id, whichever message downloaded them; a projection's earlier
       answers are kept apart (`projection_history`), so an article looked at again keeps every version (Q133).
