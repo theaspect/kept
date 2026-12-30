@@ -9,6 +9,10 @@ from kept.core.message_data import FAILED, GONE, MediaUrl
 from kept.core.render import MEDIA_CAPTION, esc, safe_url, when
 
 MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
+# the header of the author's card that ends a thread reader's article (2,271 of the user's 5,445 articles, its last 7
+# or 8 blocks: a big photo, the name, the bio, the counts): folded, as it says little and takes a screen (the user:
+# "annoying, irrelevant mostly and eats up space")
+ABOUT_AUTHOR = "About author"
 
 
 class Said(Protocol):
@@ -192,10 +196,17 @@ def _block_media(b: dict[str, Any], media_url: MediaUrl, said: Said | None) -> s
 
 def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl, said: Said | None = None) -> str:
     """Instant View blocks as HTML: text, headings, media, quotes, lists, tables, embeds, related articles; with
-    `said`, translated (page_html)."""
+    `said`, translated (page_html). From an "About author" header on, folded (ABOUT_AUTHOR)."""
     out = []
-    for b in blocks or []:
+    for i, b in enumerate(blocks or []):
         kind = b.get("@type", "")
+        heading = b.get("header") or b.get("subheader")
+        if kind in ("pageBlockHeader", "pageBlockSubheader") and plain(heading).strip() == ABOUT_AUTHOR:
+            if out and out[-1] == "<hr>":  # its divider: the folded line stands apart already
+                out.pop()
+            rest = page_blocks((blocks or [])[i + 1 :], media_url, said)
+            out.append(f'<details class="iv-about"><summary>{_say(heading, said)}</summary>{rest}</details>')
+            break
         if kind == "pageBlockTitle":
             out.append(f"<h1>{_say(b.get('title'), said)}</h1>")
         elif kind == "pageBlockSubtitle":

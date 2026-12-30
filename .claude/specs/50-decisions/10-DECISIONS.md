@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D243 — A thread reader's "About author" is folded on an article's page (2026-12-30)
+
+The user, on a screenshot of an article's end: "can we do something with this instaview preview? e.g. make it
+collapsible. it annoying, irrelevant mostly and eats up space". 2,271 of the user's 5,445 articles end with it, Telegram's
+thread reader template: a header "About author", then a 400 px photo, the name, the bio, the counts, a link (its last 7
+or 8 blocks). From that header to the end of the article, one folded line "About author" (a `<details>`, its divider
+dropped, its photo 120 px wide when opened), on /iv/N and in a rich message.
+*Why:* rejected: dropping it (the bio says who wrote the thread, sometimes wanted) and only a smaller photo (it still
+takes half a screen).
+
 ## D242 — Instant View articles are translated when asked, all of them only when Settings say so (2026-12-30)
 
 Q291: "configurable but c for now, later when we have a bigger model we could switch to full translation". Settings >

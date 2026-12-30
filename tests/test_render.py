@@ -34,6 +34,30 @@ class ImageTest(unittest.TestCase):
         )  # the script opens it in place; the link is the fallback
 
 
+class AboutAuthorTest(unittest.TestCase):
+    def test_a_thread_readers_author_card_is_folded(self):
+        """The user: "annoying, irrelevant mostly and eats up space": from the "About author" header to the end, one
+        folded line; its divider dropped; the thread itself as it was."""
+        from kept.sources.telegram import instant_view
+
+        def plain(text: str) -> dict:
+            return {"@type": "richTextPlain", "text": text}
+
+        blocks = [
+            {"@type": "pageBlockParagraph", "text": plain("The last post of a made-up thread")},
+            {"@type": "pageBlockDivider"},
+            {"@type": "pageBlockHeader", "header": plain("About author")},
+            {"@type": "pageBlockHeader", "header": plain("Someone Made Up")},
+            {"@type": "pageBlockParagraph", "text": plain("A made-up bio of someone")},
+        ]
+        html = instant_view.page_blocks(blocks, lambda _: None)
+        self.assertEqual(
+            html,
+            '<p>The last post of a made-up thread</p><details class="iv-about"><summary>About author</summary>'
+            "<h2>Someone Made Up</h2><p>A made-up bio of someone</p></details>",
+        )
+
+
 class BareUrlTest(unittest.TestCase):
     def test_unmarked_addresses_are_found(self):
         text = "see https://example.com/a/1, and 🙂 http://example.org."

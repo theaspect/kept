@@ -627,6 +627,10 @@ article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; col
 .iv-subtitle { font-size:17px; color:var(--muted); } .iv-embed { padding:8px; border:1px dashed var(--line); }
 .iv-table { border-collapse:collapse; } .iv-table td, .iv-table th { border:1px solid var(--line); padding:4px 8px; }
 blockquote.pull { font-size:18px; font-style:italic; }
+/* the author's card ending a thread reader's article: folded, its photo small when opened */
+details.iv-about { margin:12px 0; border-top:1px solid var(--line); padding-top:6px; }
+details.iv-about > summary { cursor:pointer; color:var(--muted); font-weight:600; }
+details.iv-about img { max-width:120px; }
 /* the Search page's order: the best match first, or by date */
 .search-sort { display:flex; gap:4px; align-items:center; font-size:13px; color:var(--muted); margin:2px 0 8px; }
 .search-sort button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--card);
