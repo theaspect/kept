@@ -55,7 +55,7 @@ def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:
 
 def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, texts: dict[str, str]) -> None:
     """Keep the derived full-text index on the newest version (rowid = the message's row in `messages`), each kind
-    of text in its column."""
+    of text in its column, and which kinds it has (`message_text_kinds`: `is:translated`)."""
     from kept.store import archive
 
     rowid = db.execute(
@@ -67,6 +67,16 @@ def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, tex
         f"INSERT INTO message_search (rowid, {', '.join(columns)}, chat_id, message_id) VALUES "
         f"(?, {', '.join('?' * len(columns))}, ?, ?)",
         (rowid, *(texts.get(c, "") for c in columns), chat_id, message_id),
+    )
+    kinds = columns[1:]
+    db.execute(
+        f"DELETE FROM message_text_kinds WHERE kind IN ({', '.join('?' * len(kinds))}) AND chat_id = ? AND "
+        "message_id = ?",
+        (*kinds, chat_id, message_id),
+    )
+    db.executemany(
+        "INSERT INTO message_text_kinds (kind, chat_id, message_id) VALUES (?, ?, ?)",
+        [(kind, chat_id, message_id) for kind in kinds if texts.get(kind)],
     )
 
 

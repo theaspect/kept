@@ -8,7 +8,7 @@
 - `folder:<path>`: pictures imported from that folder or one under it (`folder:Trips`, `folder:"Trips/2019"`, D231).
 - Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
   the message or its previews), `site:twitter|x|youtube|yt`,
-  `is:edited|deleted|failed|pending|broken|direct|forwarded|imported`, `is:mine|editable` (yours; yours Telegram would let you
+  `is:edited|deleted|failed|pending|broken|direct|forwarded|imported|translated`, `is:mine|editable` (yours; yours Telegram would let you
   edit, D228), `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `source:telegram|x` (whose archive the chat is in, D227), `after:<date>`,
   `before:<date>`: a date YYYY-MM-DD, or a relative time
@@ -55,6 +55,7 @@ TAG_TERMS: dict[tuple[str, str], str] = {
     ("is", "broken"): "broken",
     ("is", "direct"): "direct",
     ("is", "imported"): "imported",
+    ("is", "translated"): "translated",
 }
 # The term the sidebar's tag stands for, shown in the search box.
 TERM_OF_TAG = {

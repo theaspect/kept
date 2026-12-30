@@ -510,6 +510,13 @@ CREATE TABLE derived.message_facts (
         PRIMARY KEY (chat_id, message_id)
     );
 
+CREATE TABLE derived.message_text_kinds (
+        kind        TEXT NOT NULL,      -- a column of the word index beside `text` with words of it: ocr, translation...
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        PRIMARY KEY (kind, chat_id, message_id)
+    ) WITHOUT ROWID;
+
 CREATE TABLE derived.picture_fingerprints (
         chat_id     INTEGER NOT NULL,
         message_id  INTEGER NOT NULL,
@@ -728,6 +735,29 @@ def _ensure_index_text(db: sqlite3.Connection) -> None:
         raise
 
 
+def _ensure_text_kinds(db: sqlite3.Connection) -> None:
+    """Which kinds of text each message has in the word index (`message_text_kinds`, for `is:translated`), in a
+    derived.sqlite made before it: made when missing and filled once from the index as it is (0.5 s for the user's
+    419,000 messages, 2026-12-30), before the index is made again with other columns."""
+    if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'message_text_kinds'").fetchone():
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'message_text_kinds'").fetchone():
+            db.execute(next(s for s in _statements(DERIVED_SCHEMA) if "derived.message_text_kinds" in s))
+            have = [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")]
+            for kind in [c for c in have if c not in ("text", "chat_id", "message_id")]:
+                db.execute(
+                    f"INSERT INTO derived.message_text_kinds SELECT ?, chat_id, message_id FROM derived.message_search "
+                    f"WHERE {kind} != ''",
+                    (kind,),
+                )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
 def _ensure_change_counters(db: sqlite3.Connection) -> None:
     """derived.sqlite's fingerprint counter and its triggers (D171), in a file made before them: made when missing."""
     if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'fingerprint_dropped'").fetchone():
@@ -848,6 +878,7 @@ def connect() -> sqlite3.Connection:
         if version == 0:
             _create(db)
         _ensure_derived(db)
+        _ensure_text_kinds(db)
         _ensure_search_columns(db)
         _ensure_facts_columns(db)
         _ensure_facts_index(db)
@@ -920,6 +951,7 @@ def rebuild_search(db: sqlite3.Connection) -> int:
     from kept.store import versions
 
     db.execute("DELETE FROM message_search")
+    db.execute("DELETE FROM message_text_kinds")
     rows = db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall()
     for chat_id, message_id in rows:
         versions.reindex(db, chat_id, message_id)

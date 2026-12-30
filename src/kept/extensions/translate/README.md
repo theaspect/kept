@@ -32,7 +32,9 @@ Grok translated. A better translation coming later is kept beside the first: bot
 
 In the background run after messages and files (D176), taking turns on the graphics card with text in pictures
 (D241): each keeps it for its turn ([background] card_turn_minutes) while the other waits. Its circle, **🌐 Translate**,
-says why while it waits. About 3 to 5 seconds a text on an RTX 3050 Ti with the 4B model.
+says why while it waits. About 5 seconds a text (51 characters a second) on an RTX 3050 Ti with the 4B model.
+
+The search's `is:translated` finds the messages with a translation made here (their text's, their preview's).
 
 ## Settings
 

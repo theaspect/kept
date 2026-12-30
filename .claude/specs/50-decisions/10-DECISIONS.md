@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D244 — `is:translated` reads which kinds of text each message has in the word index (2026-12-30)
+
+A translation is kept per text (D236), not per message: the only per-message trace is the word index's `translation`
+column. derived.sqlite's `message_text_kinds` (kind, chat, message) says which columns beside `text` hold words of a
+message (ocr, transcript, captions, translation): written with its row of the index, made and filled from the index
+once in a derived.sqlite made before it (0.5 s for 419,000 messages). The tag "🌐 translated" (`is:translated`) reads
+it, as `is:` tags read the facts. Grok's translations count once Grok is a producer (45-TRANSLATION, step 4).
+*Why:* rejected: the tag reading the index's column (a scan of every row, 0.5 s, on each chat page's tag counts),
+and a column in the facts (the facts table made again from every message on a new column).
+
 ## D243 — A thread reader's "About author" is folded on an article's page (2026-12-30)
 
 The user, on a screenshot of an article's end: "can we do something with this instaview preview? e.g. make it

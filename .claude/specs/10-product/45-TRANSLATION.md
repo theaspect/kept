@@ -122,7 +122,7 @@ of the archive is tried on a copy first.
    the texts each article's page shows, a Translate button and a tab on /iv/N, or all of them after every message
    when Settings say so): its settings, its circle, its step (the quick pass: suppliers'
    texts, the producer chosen, chunks for a long article), its two circles (Q285), its producers `qwen-4b` and `qwen-0.8b`, the word index's
-   `translation` column, the card's tabs for every source, `is:translated`, the Doctor's line. Suppliers: Telegram
+   `translation` column, the card's tabs for every source, `is:translated` (built 2026-12-30: D244), the Doctor's line. Suppliers: Telegram
    (messages, previews, articles) and X (posts, likes). Measured on made-up texts: seconds per post for each model,
    written here.
 4. **Grok as a producer:** the X module publishes `grok` (strength 3, X posts) in place of its own step
@@ -130,11 +130,16 @@ of the archive is tried on a copy first.
    tried on a copy), never asked again; its tabs drawn by the common code.
 5. **After it, one at a time** (Q283: "a"): text in pictures and descriptions, speech, vectors onto projections; link
    captures last.
+6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
+   what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
+   components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.
 
 ## Open
 
 - Instant View articles, measured 2026-12-30 (Q291): of 5,020 articles, 139,199 texts on their pages, 107,744
   distinct, 51,688 worth translating into Russian in 3,993 articles: 10.2 million characters (an article's median
   671, the longest 158,478; a text's median 122). At 3 to 5 s an average message (163 characters) with the 4B model,
-  about 50 to 85 hours of the card: translated when asked until a bigger model (D242). The pace is to be measured on
-  the card once translation runs (it waits for Telegram's part).
+  about 50 to 85 hours of the card: translated when asked until a bigger model (D242). Measured on the card
+  (2026-12-30, the user's first article asked for, RTX 3050 Ti, the 4B model): 7 texts, 1,902 characters in 37 s after
+  11 s loading it, about 51 characters a second, 5 s a text: all the articles, about 56 hours. It waited 26 minutes
+  for the card first: Whisper's turn, then the search index's vectors, ahead in the queue.

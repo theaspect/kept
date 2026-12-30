@@ -111,6 +111,16 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in tabs], ["🇷🇺 Russian · this PC"])
         self.assertEqual(translate.texts_of_message(self.db, CHAT, 1 << 20), [f"[ru] {ENGLISH}"])
         self.assertEqual(self.step().pending(self.db), [])  # done: never again
+        from kept.store import smart, tags
+
+        self.assertEqual(smart.parse("is:translated").tags, [("translated", False)])
+        self.assertEqual((tags.members(self.db, CHAT, "translated"), tags.members(self.db, OTHER, "translated")),
+                         ({1 << 20}, {7 << 20}))  # fmt: skip
+        self.db.execute("DROP TABLE derived.message_text_kinds")  # a derived.sqlite made before it
+        self.db.commit()
+        self.db.close()
+        self.db = archive.connect()  # made and filled from the word index once
+        self.assertEqual(tags.members(self.db, CHAT, "translated"), {1 << 20})
 
     def capture(self, number: int, kind: str, preview: dict) -> int:
         """A made-up capture of a link in message `number`; its number."""
