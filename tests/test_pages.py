@@ -297,6 +297,23 @@ class CaptionsTest(PagesTest):
         self.assertEqual([json.loads(r) for r in shown], [said])
 
 
+class FxEmbedTranslationsTest(MirrorsTest):
+    """FxEmbed's translation of a linked post is the post's page `translation` by `fxembed:<language>` (5c.8)."""
+
+    def test_a_translation_is_the_posts_page_a_language_each(self):
+        said = {"@type": "linkPreview", "url": "https://fxtwitter.com/someone/status/1/ru", "title": "Выдуманный пост"}
+        captures.record(self.db, message(3, ""), said["url"], "translation", self.POST, "ok", "🇷🇺 Russian", said)
+        self.db.commit()
+        kept = self.db.execute("SELECT resource_key, producer FROM projections WHERE kind = 'translation'").fetchall()
+        self.assertEqual([tuple(r) for r in kept], [(self.POST, "fxembed:ru")])
+        a = viewer.Archive(archive.path())
+        try:
+            found = a.captures(CHAT, [4 << 20])[4 << 20]  # the other message linking the post
+        finally:
+            a.close()
+        self.assertEqual([json.loads(c["raw"])["title"] for c in found if c["kind"] == "translation"], [said["title"]])
+
+
 def captured_card(caps: list[dict]):
     from kept.core.message_data import CardContext
 

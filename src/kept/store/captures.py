@@ -8,6 +8,7 @@ The answers of the kinds in PAGE_KINDS are the page's projections (D252: its cle
 however many messages link it; the log keeps the attempt (`raw` empty) and `answers` gives the rows their answer back.
 A message linking a page it never captured itself gets the page's rows too (`for_messages`)."""
 
+import functools
 import json
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
@@ -92,6 +93,15 @@ def _mirror(row: Capture) -> projections.Producer:
     return projections.Producer("preview", f"mirror:{host}", 1, "1", (PAGE,), f"{host}'s preview", host)
 
 
+def _fxembed_translation(row: Capture) -> projections.Producer:
+    """FxEmbed's translation of the post linked into a language (Telegram's preview of `<post>/<language>`, D040): a
+    producer per language."""
+    language = urlsplit(row["url"]).path.rstrip("/").rsplit("/", 1)[-1].lower() or "translation"
+    return projections.Producer(
+        "translation", f"fxembed:{language}", 3, "1", (PAGE,), f"FxEmbed's translation ({language})", language
+    )
+
+
 # the kinds whose answers are the page's projections (D252): one kind a commit (45-TRANSLATION 5c)
 PAGE_KINDS: dict[str, PageKind] = {
     "link_preview": PageKind("preview", False, lambda row: TELEGRAM_PREVIEW),
@@ -106,13 +116,17 @@ PAGE_KINDS: dict[str, PageKind] = {
     # a linked video downloaded: its facts, its file found by its id (D252); YouTube's by its canonical address (a
     # module's `page-of-link` gives a message's link its page), another site's by the link as written
     "youtube": PageKind("video", False, lambda row: TUBE_VIDEO),
+    # FxEmbed's translation of the post linked, a language each: the post's page (its address the row's source_url)
+    "translation": PageKind("translation", True, _fxembed_translation),
     "tube": PageKind("video", False, lambda row: TUBE_VIDEO, found_by_source=True),
 }
 POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def page_of(url: str) -> str:
-    """A page's key: its cleaned URL, the address Telegram is asked about."""
+    """A page's key: its cleaned URL, the address Telegram is asked about (kept: a page of cards cleans the same links
+    thousands of times, 110 ms of 3,341 calls, 2026-12-30)."""
     return clean_url(url)
 
 
@@ -246,19 +260,25 @@ def _threads(
                 made.append({"id": 0, "chat_id": chat_id, "message_id": message_id, "url": page, "kind": "thread",
                              "source_url": page, "status": "ok", "detail": "", "raw": value, "captured_at": at})  # fmt: skip
                 own.add(page)
-    # each post of every thread a message shows, as FixupX's preview of it, where its page has one
-    for c in [*rows, *made]:
-        if c["kind"] != "thread" or c["status"] != "ok" or not c.get("raw"):
-            continue
+    # each post of every thread a message shows, as FixupX's preview of it, where its page has one: one query
+    threads_shown = [c for c in [*rows, *made] if c["kind"] == "thread" and c["status"] == "ok" and c.get("raw")]
+    posts = {id(c): posts_of(c["raw"]) for c in threads_shown}
+    wanted = sorted({page for found in posts.values() for page, _ in found})
+    previews: dict[str, tuple[str, str]] = {}
+    for start in range(0, len(wanted), 400):
+        part = wanted[start : start + 400]
+        for key, value, at in db.execute(
+            "SELECT resource_key, value, made_at FROM projections WHERE resource_kind = 'page' AND kind = 'preview' AND "
+            f"producer = 'mirror:fixupx.com' AND status = 'ok' AND resource_key IN ({','.join('?' * len(part))})",
+            part,
+        ):
+            previews[key] = (value, at)
+    for c in threads_shown:
         shown = {_page(r) for r in [*rows, *made] if r["message_id"] == c["message_id"] and r["kind"] == "thread_post"}
-        for post_page, mirror in posts_of(c["raw"]):
+        for post_page, mirror in posts[id(c)]:
             if post_page in shown:
                 continue
-            said = db.execute(
-                "SELECT value, made_at FROM projections WHERE resource_kind = 'page' AND resource_key = ? AND "
-                "kind = 'preview' AND producer = 'mirror:fixupx.com' AND status = 'ok'",
-                (post_page,),
-            ).fetchone()
+            said = previews.get(post_page)
             if said is not None:
                 made.append({"id": 0, "chat_id": chat_id, "message_id": c["message_id"], "url": mirror,
                              "kind": "thread_post", "source_url": c["source_url"], "status": "ok", "detail": "",

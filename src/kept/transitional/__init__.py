@@ -44,6 +44,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0055_thread_projections",
     "archive_0056_caption_projections",
     "archive_0057_video_projections",
+    "archive_0058_fxembed_translation_projections",
 ]
 
 
