@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from kept.core import dataflow, units
+from kept.core import dataflow, space, units
 from kept.core import progress as program
 from kept.core.progress import Progress
 from kept.core.settings import Settings
@@ -47,6 +47,7 @@ class SyncResult:
     files_failed: int = 0
     files_gone: int = 0  # Telegram no longer has them: for good, never retried
     files_replaced: int = 0  # Telegram rebuilt the link preview: a new copy queued in their place (D054)
+    space_short: str = ""  # why the downloads stopped short of the disk's floor (Q294), "" when they did not
 
 
 def _stamp() -> str:  # the time a row changed, as every table keeps it (ISO 8601, UTC)
@@ -898,6 +899,11 @@ def download_pending(
             continue
         if not throttle.download_budget_left():
             log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label, len(rows) - index)
+            break
+        # TDLib's copy, then the store's: twice its size for a moment (Q294)
+        if short := space.short_of(2 * (row["size"] or 0), settings):
+            log.info("%s: downloads wait: %s; %d files left", label, short, len(rows) - index)
+            result.space_short = short
             break
         if index:
             throttle.between_files()

@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, settings
+from kept.core import config, settings, space
 from kept.core.settings import BackgroundSettings, Settings
 from kept.runs import jobs, mend, scheduler
 from kept.sources.telegram import raw_messages
@@ -22,6 +22,7 @@ NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 ONE_AFTER_ANOTHER = Settings(background=BackgroundSettings(tracks_together=False))  # D133's passes, not D195's tracks
 
 
+@mock.patch.object(space, "free", new=lambda: 10**15)  # whatever the disk running the tests has free (D247)
 class MendTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

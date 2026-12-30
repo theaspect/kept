@@ -897,7 +897,7 @@ class ViewerTest(unittest.TestCase):
         ]  # fmt: skip
         state = {
             "phase": "reading text in pictures", "done": 1234, "total": 52_404, "unit": "pictures",
-            "counters": {"failed": 12}, "left_seconds": 7200, "mode": "blocked",
+            "counters": {"failed": 12}, "left_seconds": 7800, "mode": "blocked",
             "activity": "waits for the card: the search index holds it", "pipeline": pipeline, "updated": 1,
         }  # fmt: skip
         files, pictures, index = viewer.progress_view(state)["pipeline"]
@@ -911,7 +911,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((pictures["state"], pictures["left"]), ("blocked", "51k left"))  # waits for the card
         self.assertEqual(
             pictures["tip"],
-            "blocked · 1,234 of 52,404 pictures (2%) · 12 failed · about 2:00:00 left · "
+            "waits its turn · 1,234 of 52,404 pictures (2%) · 12 failed · about 2:10:00 left · "
             "waits for the card: the search index holds it",
         )
         self.assertEqual((index["left"], index["percent"], index["tip"]), ("done", 100.0, "done"))

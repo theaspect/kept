@@ -76,6 +76,7 @@ def stage_looks() -> dict[str, dict[str, str]]:
 
 
 OFF: dict[str, str] = {}  # the stages not run this time -> why
+HELD: dict[str, str] = {}  # the stages whose work something other than the user holds (the disk's floor) -> why
 _RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
 _DONE: set[str] = set()  # phases finished, or ended with nothing to do
 _SEEN: set[str] = set()  # phases that published in this run: one not running now sleeps, it is not blocked
@@ -93,11 +94,11 @@ def step_of(phase: str) -> int:
 _pinned = False  # a run of several tracks drew its own strip: each chat's plan leaves it alone (D195)
 
 
-def pin(steps: list[str], off: dict[str, str] | None = None) -> None:
+def pin(steps: list[str], off: dict[str, str] | None = None, held: dict[str, str] | None = None) -> None:
     """One strip for a run whose tracks go at once (the background run's messages, links and files, D195): each
     chat's sync would plan its own, and three at once redrew it over each other. `unpin` ends it."""
     global _pinned
-    plan(steps, off)
+    plan(steps, off, held)
     with _LOCK:
         _pinned = True
 
@@ -114,15 +115,17 @@ def unpin() -> None:
     plan([])
 
 
-def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
-    """A run's program: the stages it runs, in order, and the ones it does not, with why; [] ends it. Left alone while
-    a strip is pinned."""
+def plan(steps: list[str], off: dict[str, str] | None = None, held: dict[str, str] | None = None) -> None:
+    """A run's program: the stages it runs, in order, and the ones it does not, with why, and the ones held (not by
+    the user: the disk's floor), with why; [] ends it. Left alone while a strip is pinned."""
     with _LOCK:
         if _pinned:
             return
         STEPS[:] = steps
         OFF.clear()
         OFF.update(off or {})
+        HELD.clear()
+        HELD.update(held or {})
         _RUNNING.clear()
         _DONE.clear()
         _SEEN.clear()
@@ -176,7 +179,13 @@ def pipeline() -> list[dict[str, str]] | None:
                     else "waiting"
                 )
                 own = dict(_TRACKS.get(stage) or {})
-                found.append({"stage": stage, "why": "", **own, "state": own.pop("mode", None) or state})
+                mode = own.pop("mode", None) or state
+                if stage in HELD and mode != "running":  # it has work and something holds it (not its turn)
+                    found.append({"stage": stage, **own, "state": "held", "why": HELD[stage]})
+                    continue
+                found.append({"stage": stage, "why": "", **own, "state": mode})
+            elif stage in HELD:
+                found.append({"stage": stage, "state": "held", "why": HELD[stage]})
             elif stage in OFF:
                 found.append({"stage": stage, "state": "off", "why": OFF[stage]})
         return found

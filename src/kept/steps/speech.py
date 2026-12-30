@@ -866,7 +866,13 @@ registry.register(
             "kept.card-parts": ("card-parts.js",),
             "kept.stages": (
                 registry.Stage(
-                    "transcribing", "🎙", "Transcripts", 60, needs_files=True, off=components.off("speech", "voice")
+                    "transcribing",
+                    "🎙",
+                    "Transcripts",
+                    60,
+                    needs_files=True,
+                    off=components.off("speech", "voice"),
+                    held=components.held("speech", "voice"),
                 ),
             ),
             "kept.levels": (

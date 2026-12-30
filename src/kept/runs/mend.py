@@ -138,7 +138,7 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
             for stage in TELEGRAM_STAGES:
                 # `why`, which every later state of the stage replaces: as `detail` it stayed beside "counting" once
                 # the store was open (the user: "don't lie to user about what is going on", 2026-12-22)
-                progress.track(stage, mode="blocked", why="the secret store is locked: unlock it once")
+                progress.track(stage, mode="held", why="the secret store is locked: unlock it once")
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             note = _waiting_note(
                 "the secret store is locked: unlock it once in kept, and the files and history waiting here are fetched"
@@ -249,16 +249,19 @@ def _strip(settings: "Settings", telegram: bool, offline: bool) -> bool:
         return False
     stages = list(TELEGRAM_STAGES) if telegram else []
     off: dict[str, str] = {}
+    held: dict[str, str] = {}
     if offline:
         phases = [getattr(step, "phase", "") for step in dataflow.steps(settings)]
         stages += [s for s in progress.stages() if s not in TELEGRAM_STAGES and any(p.startswith(s) for p in phases)]
-        for stage in progress.every_stage():  # a module's stage that cannot run: crossed out, with why (D212)
-            why = stage.off(settings, None) if stage.off is not None and stage.name not in stages else ""
-            if why:
-                off[stage.name] = why
-    if not stages:
+    for stage in progress.every_stage():
+        if stage.held is not None and (why := stage.held(settings, None)):  # held, not by the user: drawn apart
+            held[stage.name] = why
+            log.warning("%s waits: %s", stage.short, why)  # once a run (each chat's sync says it quietly)
+        elif offline and stage.off is not None and stage.name not in stages and (why := stage.off(settings, None)):
+            off[stage.name] = why  # a module's stage that cannot run: crossed out, with why (D212)
+    if not stages and not held:
         return False
-    progress.pin(stages, off)
+    progress.pin(stages, off, held)
     return True
 
 

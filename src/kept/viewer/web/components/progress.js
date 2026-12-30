@@ -13,7 +13,7 @@ import { LitElement, html, css, nothing } from 'lit';
 // Each stage's pictogram, short name, meaning and nudge, as its module declares it (registry.Stage, D212): the page
 // puts them in window.KEPT_STAGES; a stage it does not know is a dot with its own name
 const looks = name => (window.KEPT_STAGES || {})[name] || { icon: '•', short: name, long: '', nudge: '' };
-const SAID = { done: 'done', running: 'running', blocked: 'blocked', sleeping: 'sleeping',
+const SAID = { done: 'done', running: 'running', blocked: 'waits its turn', held: 'held', sleeping: 'sleeping',
   waiting: 'not started yet', off: 'off' };
 
 // A stage's circle; one with a known share fills a ring around it, its failed share in red after it (D197: "keep
@@ -93,6 +93,16 @@ class KeptProgress extends LitElement {
     .stage.linked:hover .name { text-decoration: underline; }
     .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
     .off .name { text-decoration: line-through; opacity: .6; }
+    /* held: it has work, and something other than its turn holds it (the disk's floor, a model missing, the store
+       locked): a solid amber ring with "!", unlike waiting its turn, dashed and grey (the user, 2026-12-30: "render
+       bubble differently so you can see that it has a job but something prevents it") */
+    .held .dot { border-color: var(--warning, #d97706); border-style: solid;
+      background: color-mix(in srgb, var(--warning, #d97706) 10%, var(--card, #fff)); }
+    .held .dot::after { content: "!"; position: absolute; right: -5px; bottom: -4px; width: 14px; height: 14px;
+      border-radius: 50%; background: var(--warning, #d97706); color: #fff; font-size: 10px; font-weight: 700;
+      display: grid; place-items: center; }
+    .held .name, .held .left { color: var(--warning, #b45309); }
+    .mini .held .dot::after { width: 10px; height: 10px; font-size: 7px; right: -4px; bottom: -3px; }
     @keyframes glow {
       0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
       50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #2563eb) 0%, transparent); } }

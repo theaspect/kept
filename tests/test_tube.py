@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config
+from kept.core import config, space
 from kept.core.message_data import CardContext
 from kept.extensions.tube import module, tube
 from kept.sources.telegram import raw_messages
@@ -211,6 +211,7 @@ class ArchiveTest(unittest.TestCase):
             step.process(self.db, work[1:])
 
 
+@mock.patch.object(space, "free", new=lambda: 10**15)  # whatever the disk running the tests has free (D247)
 class WordsTest(unittest.TestCase):
     def test_every_way_a_video_is_linked(self):
         raw = json.dumps({"text": f"youtu.be/{ONE}?si=x youtube.com/watch?feature=share&v={TWO} "

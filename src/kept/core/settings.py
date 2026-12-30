@@ -62,6 +62,7 @@ class ThrottleSettings:
     download_chunk_bytes: int = 1 << 20  # files are fetched in parts of this size to hold the cap
     pause_between_files_seconds: float = 1.0
     max_download_bytes_per_run: int = 0  # stop downloading after this much in one run (0 = no limit)
+    min_free_gb: int = 50  # downloads wait while the data folder's disk has less free (core/space.py, Q294; 0: none)
     web_min_delay_seconds: float = 3.0  # between two requests to the same outside site (FxTwitter, pages)
 
 

@@ -1126,6 +1126,7 @@ registry.register(
                     "Search index",
                     70,
                     off=components.off("embeddings"),
+                    held=components.held("embeddings"),
                 ),
             ),
             "kept.levels": (

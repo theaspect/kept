@@ -141,6 +141,9 @@ class Stage:
     needs_files: bool = False  # a chat's sync without downloads does not run it
     off: Callable[[Any, "dict | None"], str] | None = None  # (settings, the chat's own settings, or None for a run
     # over every chat) -> why it does not run, "" when it does
+    # (the same) -> why its work is held by something other than the user's switch (the disk's floor, a model not
+    # downloaded, the secret store locked): drawn apart from off and from waiting its turn (the user, 2026-12-30)
+    held: Callable[[Any, "dict | None"], str] | None = None
 
 
 @dataclass(frozen=True)

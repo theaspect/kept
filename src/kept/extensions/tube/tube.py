@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("kept.tube")
 
+SPACE = "space"  # a video bigger than the room above the disk's floor: waits, nothing kept (Q294)
+MIN_ROOM = 1 << 30  # less room than this above the floor: no video is started
 CAPTURE = "youtube"  # YouTube's captures (D202)
 FILE_KEY = "youtube:"  # message_files.unique_id: the prefix, then the video's id
 ROLE = "youtube.video"
@@ -227,7 +229,13 @@ def _link_at(raw: str, start: int, end: int) -> str:
 
 
 def command(
-    tools: Tools, url: str, folder: Path, rules: "TubeSettings", cookies: Path | None, proxy: str | None = None
+    tools: Tools,
+    url: str,
+    folder: Path,
+    rules: "TubeSettings",
+    cookies: Path | None,
+    proxy: str | None = None,
+    max_bytes: int | None = None,
 ) -> list[str]:
     """yt-dlp's words for one video: at most `max_height` (H.264 and AAC first, which every browser plays), joined
     into one MP4 by FFmpeg, its facts printed as JSON once it is in place; no config file of the PC's, no playlist:
@@ -263,6 +271,8 @@ def command(
     ]
     if proxy is not None:
         words += ["--proxy", proxy]
+    if max_bytes is not None:  # the room above the disk's floor (Q294): yt-dlp gives up on a bigger video
+        words += ["--max-filesize", str(max(1, max_bytes))]
     if rules.cookies == "firefox":
         words += ["--cookies-from-browser", "firefox"]
     elif cookies is not None:
@@ -292,10 +302,16 @@ def _run(words: list[str], timeout: float) -> tuple[int, str, str]:
 
 
 def fetch(
-    tools: Tools, url: str, rules: "TubeSettings", run: Runner = _run, proxy: str | None = None
+    tools: Tools,
+    url: str,
+    rules: "TubeSettings",
+    run: Runner = _run,
+    proxy: str | None = None,
+    max_bytes: int | None = None,
 ) -> tuple[str, str, dict[str, Any] | None, Path | None]:
     """(status, detail, facts, the file) of one video: "ok" with its facts and the MP4 in a folder of its own (the
-    caller moves it into the media store and removes the folder), "unavailable" or "error" with yt-dlp's reason."""
+    caller moves it into the media store and removes the folder), "unavailable" or "error" with yt-dlp's reason, or
+    SPACE: bigger than `max_bytes`, the room above the disk's floor (Q294), so it waits, nothing kept."""
     folder = Path(tempfile.mkdtemp(dir=config.temp_dir(), prefix=".tube-"))
     cookies = None
     if rules.cookies == "file" and rules.cookies_file:
@@ -307,7 +323,7 @@ def fetch(
             shutil.rmtree(folder, ignore_errors=True)
             return "error", f"the cookies file cannot be read: {e}", None, None
     try:
-        code, out, err = run(command(tools, url, folder, rules, cookies, proxy), RUN_SECONDS)
+        code, out, err = run(command(tools, url, folder, rules, cookies, proxy, max_bytes), RUN_SECONDS)
     except subprocess.TimeoutExpired:
         shutil.rmtree(folder, ignore_errors=True)
         return "error", f"yt-dlp took more than {RUN_SECONDS // 3600} hours", None, None
@@ -319,6 +335,8 @@ def fetch(
     if code == 0 and facts and path is not None and path.is_file():
         return "ok", "", {k: v for k, v in facts.items() if k != "filepath"}, path
     shutil.rmtree(folder, ignore_errors=True)
+    if "larger than max-filesize" in out + err:
+        return SPACE, "bigger than the room left above the disk's floor", None, None
     if code == MANY or "does not pass filter" in out + err:
         return "unavailable", NOT_ONE, None, None
     why = _reason(err) or f"yt-dlp ended with {code} and no video"
@@ -367,10 +385,13 @@ def keep(
     path: Path | None,
 ) -> None:
     """One answer kept for every message linking the video: the capture always; for "ok", the video in the media
-    store (once) and as a file of each message. The folder yt-dlp wrote into is removed. The caller commits."""
+    store (once) and as a file of each message. The folder yt-dlp wrote into is removed. A video waiting for space
+    (SPACE) keeps nothing: it is wanted again. The caller commits."""
     from kept.core import settings
     from kept.store import media
 
+    if status == SPACE:
+        return
     stored = None
     try:
         if status == "ok" and path is not None:
@@ -418,8 +439,10 @@ class VideoStep:
         chat_id: int | None = None,
         run: Runner = _run,
         proxy: str | None = None,
+        room: Callable[[], int] | None = None,
     ) -> None:
         self.tools, self.rules, self.chat_id, self.run, self.proxy = tools, rules, chat_id, run, proxy
+        self.room = room  # bytes left above the disk's floor (core/space.py): none, no limit
         self.errors = 0
 
     def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
@@ -428,6 +451,8 @@ class VideoStep:
     def pending(self, db: sqlite3.Connection) -> list["Work"]:
         from kept.steps.pipeline import Work
 
+        if self.room is not None and self.room() < MIN_ROOM:  # the disk at its floor: they wait (Q294)
+            return []
         found = wanted(db, self.rules.sites, self.chat_id)
         return [Work(f"tube|{video.url}", (video, where)) for video, where in found.items()]
 
@@ -440,7 +465,9 @@ class VideoStep:
         found = []
         for work in batch:
             video, where = work.payload
-            status, detail, facts, path = fetch(self.tools, video.url, self.rules, self.run, self.proxy)
+            # half the room: the video and its sound, then the MP4 they are joined into
+            room = self.room() // 2 if self.room is not None else None
+            status, detail, facts, path = fetch(self.tools, video.url, self.rules, self.run, self.proxy, room)
             self.errors = self.errors + 1 if status == "error" else 0
             if status == "error" and refused(detail):
                 self.errors = IN_A_ROW  # this PC is refused for now: the next batch ends the step

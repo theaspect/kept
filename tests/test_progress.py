@@ -4,9 +4,11 @@ import logging
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import space
 from kept.core.progress import Progress
 
 
@@ -19,6 +21,7 @@ class Capture(logging.Handler):
         self.lines.append(record.getMessage())
 
 
+@mock.patch.object(space, "free", new=lambda: 10**15)  # whatever the disk running the tests has free (D247)
 class ProgressTest(unittest.TestCase):
     def setUp(self):
         self.now = 0.0

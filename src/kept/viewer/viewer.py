@@ -1713,7 +1713,8 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
 
 STAGE_SAID = {  # a stage's state in its tip (D197: "running or blocked or sleeping")
     "running": "running",
-    "blocked": "blocked",
+    "blocked": "waits its turn",  # behind another job's card or lock: contention
+    "held": "held",  # it has work and something other than the user holds it (the disk's floor): drawn apart
     "sleeping": "sleeping",
     "done": "done",
     "waiting": "not started yet",
@@ -1763,6 +1764,11 @@ def _chat_stage(
     shown: dict[str, Any] = {"stage": name, "state": run_state, "why": stage.get("why") or ""}
     if run_state == "off":
         return _stage(shown, [])
+    if run_state == "held":  # held for every chat: this one's work left, and why
+        if name == "downloading files" and chat.get("pending"):
+            shown.update(left=_files_left(chat), link="pending")
+        shown["tip"] = _stage_tip(shown)
+        return shown
     if any((s.get("phase") or "").startswith(name) for s in here):  # its own sync's step: its figures
         shown.update(state="running", why="")
         found = _stage(shown, here)
@@ -1868,7 +1874,7 @@ def _stage_tip(stage: dict[str, Any]) -> str:
         parts.append(f"{done:,} {unit}".strip())
     if stage.get("failed"):
         parts.append(f"{stage['failed']:,} failed")
-    if stage.get("seconds_left") is not None and stage["state"] not in ("done", "off"):
+    if stage.get("seconds_left") is not None and stage["state"] not in ("done", "off", "held"):
         parts.append(f"about {_clock(stage['seconds_left'])} left")
     parts += [text for text in (stage.get("detail"), stage.get("why")) if text]
     return " · ".join(parts)

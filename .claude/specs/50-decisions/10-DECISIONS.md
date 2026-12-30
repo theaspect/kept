@@ -2,6 +2,34 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D248 — A circle held by something other than its turn is drawn apart: amber, with "!" (2026-12-30)
+
+The user: "if the job is blocked i want you to render bubble differently so you can see that it has a job but
+something prevents it and it's not contention await with other job". Three looks for a stage that is not running:
+**off** (crossed out: the user switched it off, a `setting` or `chat` condition), **held** (a solid amber ring with "!",
+its name and what is left in amber: something else holds its work, a `here` condition or a missing service: the
+disk's floor, a model not downloaded, the secret store locked), **waiting its turn** (dashed and grey, its tip
+"waits its turn": another job's card or lock, another track's chats; was "blocked"). A Stage has `held` beside `off`
+(`components.held`); the run's plan records held stages apart (`progress.HELD`), shown so unless running.
+*Why:* one dashed look said both "behind another job" and "cannot go on until you act", so a full disk or a locked
+store looked like patience. Rejected: crossing held stages out like off ones (it reads as switched off, and hides that
+work waits).
+
+## D247 — Downloads keep a floor of free space on the data folder's disk (2026-12-30)
+
+Q294 ("for now just 1"): [throttle] min_free_gb, 50 GB by default (Settings, Pace and limits: Keep free on the data
+folder's disk; 0: none). Before each Telegram file (twice its size: TDLib's copy, then the store's), each X picture or
+video, each linked video and each model file, `core/space.py` says whether it fits above the floor; one that does not
+waits, never failed, and comes once space is freed. Telegram's download loop stops for the run ("Downloads wait:
+48.3 GB free on C:, 50.0 GB kept free"); Tube passes the room left (halved: the video and sound, then the MP4) as
+yt-dlp's --max-filesize, a bigger video kept as nothing and asked again, and starts none with under 1 GB of room;
+X's media wait; a model's download refuses. The Files and Tube circles are held (D248); the Doctor says ahead how far
+what waits is short ("41 GB waits, 56 GB free: 35 GB short of keeping 50 GB free"). Sizes in decimal gigabytes, as
+units.size shows them. The other limits asked (the biggest file, the longest video, a total per source) are
+proposals (30-TODO).
+*Why:* the user's disk had 56 GB free while gigabytes of files and videos waited: nothing stopped kept from filling it.
+Rejected for now: the three further limits (Q294, "later you can implement remaining 3").
+
 ## D246 — X's own translations (Grok) are a producer of translations, kept as projections (2026-12-30)
 
 45-TRANSLATION step 4: the X module publishes the producer `grok` (strength 3, the strongest), and its step

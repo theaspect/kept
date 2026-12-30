@@ -150,6 +150,7 @@ MANIFEST = registry.register(
                     80,
                     "translation on this PC",
                     off=components.off("translate"),
+                    held=components.held("translate"),
                 ),
             ),  # fmt: skip
             "kept.settings": (

@@ -3,7 +3,7 @@ the voice transcript sources (Telegram's own transcript), what only it can read 
 asks: their files, links, forward origin, a file role's name, a person's name), the background run's sync, its
 commands (`kept telegram ...`) and its routes in the viewer (the login, a mirror's Test)."""
 
-from kept.core import registry
+from kept.core import registry, space
 from kept.core.settings import LoggingSettings
 from kept.sources.telegram import (
     background,
@@ -62,7 +62,8 @@ registry.register(
             "kept.stages": (  # its three tracks' circles (D212); links their own, beside the reading (Q103)
                 registry.Stage("reading messages", "💬", "Messages", 10),
                 registry.Stage("checking links", "🔗", "Links", 20),
-                registry.Stage("downloading files", "⬇", "Files", 30),
+                # crossed out with why while the disk is at its floor (Q294)
+                registry.Stage("downloading files", "⬇", "Files", 30, held=lambda s, chosen: space.short_of(0, s)),
             ),
             "kept.chats": (
                 registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),

@@ -259,7 +259,7 @@ class SyncTest(unittest.TestCase):
         self.db = archive.connect()
         self.settings = Settings(
             media=MediaSettings(inline_max_bytes=1000),
-            throttle=ThrottleSettings(pause_between_batches_seconds=0),
+            throttle=ThrottleSettings(pause_between_batches_seconds=0, min_free_gb=0),  # whatever the disk has (D247)
             links=LinkSettings(x_threads=False),
             transcripts=TranscriptSettings(sources=(), voice_sources=()),
             ocr=OcrSettings(engines=()),
@@ -895,7 +895,7 @@ class SyncTest(unittest.TestCase):
         clock = {"now": 0.0}
         self.settings = Settings(
             media=MediaSettings(inline_max_bytes=1000),
-            throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules),
+            throttle=ThrottleSettings(**{"pause_between_batches_seconds": 0, "min_free_gb": 0, **rules}),
             links=LinkSettings(x_threads=False),
             transcripts=TranscriptSettings(sources=(), voice_sources=()),
             ocr=OcrSettings(engines=()),
@@ -1001,6 +1001,18 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(result.files_stored, 1)
         statuses = sorted(r[0] for r in self.db.execute("SELECT status FROM message_files"))
         self.assertEqual(statuses, ["pending", "stored"])
+
+    def test_downloads_wait_at_the_disks_floor(self):  # Q294: never failed, fetched once space is freed
+        from kept.core import space
+
+        self.capped(min_free_gb=50, download_bytes_per_second=0, pause_between_files_seconds=0)
+        with _mock.patch.object(space, "free", return_value=49 * 10**9):
+            result = self.run_sync()
+        self.assertEqual(result.files_stored, 0)
+        self.assertIn("49.0 GB free on", result.space_short)
+        self.assertEqual([r[0] for r in self.db.execute("SELECT status FROM message_files")], ["pending"])
+        with _mock.patch.object(space, "free", return_value=60 * 10**9):  # space freed: it comes
+            self.assertEqual(self.run_sync().files_stored, 1)
 
     def test_range_before_the_first_message_finds_nothing(self):
         result = self.run_sync(since_day=-10, until_day=-5)

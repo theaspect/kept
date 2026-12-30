@@ -3,14 +3,17 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.cli import options
+from kept.core import space
 from kept.sources.telegram import commands as telegram
 from kept.store import chat_settings
 
 
+@mock.patch.object(space, "free", new=lambda: 10**15)  # whatever the disk running the tests has free (D247)
 class OptionsTest(unittest.TestCase):
     def test_chat_repeats(self):
         argv = ["--chat", "saved", "--from", "2026-01-01", "--chat", "@channel", "--chat", "-1001234"]
@@ -47,6 +50,7 @@ class OptionsTest(unittest.TestCase):
                 "files_stored",
                 "files_reused",
                 "files_failed",
+                "space_short",  # falsy: no floor reached (D247)
                 "files_gone",
                 "files_replaced",
                 "protected_skipped",
@@ -95,6 +99,7 @@ class OptionsTest(unittest.TestCase):
                 "files_stored",
                 "files_reused",
                 "files_failed",
+                "space_short",  # falsy: no floor reached (D247)
                 "files_gone",
                 "files_replaced",
                 "protected_skipped",

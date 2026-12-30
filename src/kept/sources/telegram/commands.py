@@ -201,6 +201,8 @@ def sync(argv: list[str]) -> int:
                 failed = True
                 continue
             failed = failed or result.files_failed > 0
+            if result.space_short:
+                print(f"Downloads wait: {result.space_short}.")
             print(
                 f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} "
                 f"unchanged), {result.files_stored} files stored, {result.files_reused} reused from the archive, "

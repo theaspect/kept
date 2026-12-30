@@ -508,6 +508,16 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="The run stops downloading after this much; 0: no budget.",
         applies="sync",
     ),
+    "throttle.min_free_gb": dict(
+        label="Keep free on the data folder's disk",
+        kind="int",
+        min=0,
+        max=10000,
+        unit="GB",
+        help="Telegram's files, X's pictures and videos, linked videos and models wait while less than this would be "
+        "left free, and come once space is freed; 0: no floor.",
+        applies="sync",
+    ),
     "throttle.web_min_delay_seconds": dict(
         label="Between requests to one outside site",
         kind="float",

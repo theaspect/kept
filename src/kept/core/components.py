@@ -227,6 +227,22 @@ def off(*names: str) -> Callable[[Any, "dict | None"], str]:
     return why_off
 
 
+def held(*names: str) -> Callable[[Any, "dict | None"], str]:
+    """A Stage's `held` for the components making it up: why none can run when what stops the first one is not the
+    user's switch (a `here` condition, a service: the disk, a model, a key), else "" (then `off` says it)."""
+
+    def why_held(settings: Any, chosen: "dict | None" = None) -> str:
+        states = [state(name, settings, chosen) for name in names]
+        if any(s.state == SATISFIED for s in states):
+            return ""
+        first = next((s for s in states if s.unmet), None)
+        if first is None or first.unmet[0].kind in (SETTING, CHAT):
+            return ""
+        return first.why
+
+    return why_held
+
+
 def doctor(settings: Any, running: set[str], among: "list[Component] | None" = None) -> list[tuple[str, str, str, str]]:
     """The Doctor's lines (key, what, unit, why): each component with a line, on in Settings (its `setting`
     conditions hold), that cannot run here (a `here` condition, a missing service) or failed, its step not running."""

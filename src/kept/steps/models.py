@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kept.core import config, registry, units
+from kept.core import config, registry, settings, space, units
 
 if TYPE_CHECKING:
     from _collections_abc import dict_items, dict_keys, dict_values
@@ -249,6 +249,8 @@ def download(key: str, say: Callable[[str], object] = print) -> None:
         progress.earlier = {"done": len(here), "bytes": sum(f.size for f in here), "of": "the model"}
     try:
         for f in files:
+            if short := space.short_of(f.size, settings.load()):  # Q294: the disk's floor
+                raise ModelError(f"{model.title} waits for space: {short}")
             say(f"Downloading {f.name} ({units.size(f.size)})")
             _fetch(f, progress)
             progress.update(1)

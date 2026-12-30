@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from kept.core import config, web
+from kept.core import config, space, web
 from kept.core.settings import Settings, Translation
 from kept.sources.x import posts
 from kept.store import captures
@@ -290,8 +290,11 @@ class FileStep:
     doctor = "liked X posts' pictures and videos not downloaded"
     accepts, produces = ("capture:x_post",), ("file:image", "file:video")
 
-    def __init__(self, via_fxembed: bool = False, chat_id: int | None = None) -> None:
+    def __init__(
+        self, via_fxembed: bool = False, chat_id: int | None = None, room: Callable[[], int] | None = None
+    ) -> None:
         self.via_fxembed, self.chat_id, self.errors = via_fxembed, chat_id, 0
+        self.room = room  # bytes left above the disk's floor (core/space.py): none, no limit
 
     def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
         return _key_chat
@@ -299,6 +302,8 @@ class FileStep:
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
 
+        if self.room is not None and self.room() <= 0:  # the disk at its floor: they wait (Q294)
+            return []
         chat = " AND chat_id = ?" if self.chat_id is not None else ""
         rows = db.execute(
             "SELECT chat_id, message_id, unique_id FROM message_files WHERE unique_id LIKE ? AND "
@@ -383,7 +388,7 @@ def steps(settings: Settings, chat_id: int | None = None, label: str = "") -> li
     if settings.links.x_previews:
         found += [
             PreviewStep(chat_id, languages[0] if languages else None),
-            FileStep(settings.links.x_files_via_fxembed, chat_id),
+            FileStep(settings.links.x_files_via_fxembed, chat_id, lambda: space.room(settings)),
         ]
     if languages:
         found.append(post_translations.TranslationStep(languages, chat_id))

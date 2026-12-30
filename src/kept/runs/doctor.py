@@ -193,17 +193,37 @@ def files_wrong(db: sqlite3.Connection, left_out: set[int]) -> Finding:
 
 
 def downloads(db: sqlite3.Connection, left_out: set[int]) -> Finding:
-    """Files never downloaded, or failed, within each chat's files setting."""
+    """Files never downloaded, or failed, within each chat's files setting; and, said ahead, when they would not fit
+    above the disk's floor (Q294): "41 GB waits, 56 GB free: 35 GB short of keeping 50 GB free"."""
     chosen = chat_settings.all_values(db)
     standard = chat_settings.defaults()
     chats: Counter[int] = Counter()
+    waiting = 0
     for chat, size in db.execute("SELECT chat_id, size FROM message_files WHERE status IN ('pending', 'failed')"):
         if chat in left_out:
             continue
         cap = chat_settings.file_cap(chosen.get(chat, standard))
         if cap is None or (size or 0) <= cap:
             chats[chat] += 1
-    return Finding("downloads", "files not downloaded yet, or failed", "file", SYNC, dict(chats), sum(chats.values()))
+            waiting += size or 0
+    note = _space_note(waiting)
+    return Finding(
+        "downloads", "files not downloaded yet, or failed", "file", SYNC, dict(chats), sum(chats.values()), note
+    )
+
+
+def _space_note(waiting: int) -> str:
+    """When what waits to download would go below the disk's floor (core/space.py), how much it is short of; else ""."""
+    from kept.core import settings, space
+
+    keep, free = space.floor(settings.load()), space.free()
+    if not keep or free - waiting >= keep:
+        return ""
+    short = waiting - max(0, free - keep)
+    return (
+        f"{units.size(waiting)} waits, {units.size(free)} free: {units.size(short)} short of keeping "
+        f"{units.size(keep)} free (Settings, Pace and limits)"
+    )
 
 
 def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:

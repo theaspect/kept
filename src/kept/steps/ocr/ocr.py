@@ -1020,6 +1020,7 @@ registry.register(
                     "text in pictures",
                     needs_files=True,
                     off=components.off("ocr"),
+                    held=components.held("ocr"),
                 ),
             ),
             "kept.levels": (

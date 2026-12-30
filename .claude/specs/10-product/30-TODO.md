@@ -2,6 +2,18 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Disk limits beyond the floor (2026-12-30, Q294: "later you can implement remaining 3, record 2-4 for now in proposals")
+
+The floor of free space is built (D247). Three limits proposed with it, postponed:
+
+- **The biggest file:** skip any single file above N GB (Telegram, X), listed as "too big" with a button to get one
+  anyway. A chat's own files setting caps sizes already (`chat_settings.file_cap`, the Doctor counts within it): a
+  global cap would be its default, the chat's own above it.
+- **The longest video:** Tube skips videos longer than N hours (a three-hour stream is about 3 GB at 720p), listed
+  with a button to get one anyway; yt-dlp's `--match-filters "duration < N"` says it before downloading.
+- **A total per source:** a cap on what each source may take in all (Tube at most 200 GB, say), its downloads
+  stopping once reached and the circle held (D248) with why.
+
 ## The lean core: what is left (2026-12-20; items 1 to 13 done: D145, D148)
 
 A structure analysis (at `a0a9650`) measured the code against 90-MODULES: 12 dependencies it forbids and one

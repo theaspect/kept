@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from kept.core import components, registry
+from kept.core import components, registry, space
 from kept.core.limits import Limit
 from kept.extensions.tube import tube
 from kept.steps.models import File, Model
@@ -120,7 +120,7 @@ def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") ->
     if problem := _cookies_problem(rules):
         log.warning("Tube videos cannot run here: %s", problem)
         return []
-    return [tube.VideoStep(found, rules, chat_id, proxy=through(settings))]
+    return [tube.VideoStep(found, rules, chat_id, proxy=through(settings), room=lambda: space.room(settings))]
 
 
 def through(settings: "Settings") -> str | None:
@@ -143,6 +143,7 @@ CONDITIONS = (
         lambda settings, chosen: "off in this chat's settings" if chosen and chosen.get("youtube") == "off" else "",
     ),
     components.Condition("tube.cookies", components.HERE, lambda settings, chosen: _cookies_problem(settings.youtube)),
+    components.Condition("tube.space", components.HERE, lambda settings, chosen: space.short_of(0, settings)),  # Q294
 )  # fmt: skip
 COMPONENT = components.Component(
     "tube",
@@ -244,7 +245,15 @@ MANIFEST = registry.register(
             "kept.card-parts": ("card-parts.js",),
             "kept.stages": (  # its own circle ("youtube deserves it's own bubble", D202; "rename youtube bubble just
                 # to tube", D232)
-                registry.Stage(tube.VideoStep.phase, "▶", "Tube", 40, nudge="nudge-play", off=stage_off),
+                registry.Stage(
+                    tube.VideoStep.phase,
+                    "▶",
+                    "Tube",
+                    40,
+                    nudge="nudge-play",
+                    off=stage_off,
+                    held=components.held("tube"),
+                ),
             ),
             "kept.chat-settings": (
                 {
