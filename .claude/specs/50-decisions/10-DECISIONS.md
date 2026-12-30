@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D253 — The same post found in several chats is one search result, its oldest copy, the others folded under it (2026-12-30)
+
+The user, on a search showing an original and its forward one under the other: "there are could be several messages
+redirected from different chats, show only one and remaining as collapsed aslo in section", then "show the first one,
+or the oldest one". Results that are the same post (a forward and its original, or forwards of one post: the same
+origin in the facts, `origin_chat`, `origin_post`) are grouped over the whole result list before it is paged: one
+result at the place of its best-ranked copy, shown as its oldest copy, the others in a folded "Also in N more chats:
+<names>" under it, each with its card. The count is of results so grouped. A filter that matches one copy only
+(`in:chat`) shows that one alone.
+*Why:* the same text, picture and preview twice in a row says nothing new (30-TODO's "Copies joined in search results",
+2026-12-21). Rejected: the best-ranked copy shown first (the user: the oldest), and copies dropped from the results
+(the card's "also in" names them already, but a copy's own chat and replies are worth a click).
+
 ## D252 — Link captures onto projections: the answers become the page's (or item's) projections, the log stays (2026-12-30)
 
 Q297 ("a and b let's do all for consistency"): every kind of link capture moves, one a commit (45-TRANSLATION step

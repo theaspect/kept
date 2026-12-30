@@ -3352,7 +3352,8 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         log.info("viewer: search %r failed: %s", text, e)
         found["error"] = str(e)
         return found
-    count = len(hits.keys)
+    keys, copies_of = _join_copies(a, hits.keys)  # the same post in several chats: one result, the oldest (D253)
+    count = len(keys)
     log.info(
         "viewer: search %r: %s result%s",
         text,
@@ -3368,14 +3369,14 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
             registry.published(m, "search-approximate", lambda db: False)(a.db) for m in dataflow.publishing("search")
         )
     )
-    shown = hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]
+    shown = keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]
     rows_of = {
         key: a.db.execute(
             "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
             "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
             key,
         ).fetchone()
-        for key in shown
+        for key in [*shown, *(c for key in shown for c in copies_of.get(key, []))]
     }
     also = copies_elsewhere(a, [r for r in rows_of.values() if r])  # for the whole page at once (D235)
     translated = rows_translations(a, [r for r in rows_of.values() if r])
@@ -3411,11 +3412,63 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
                 )
                 if row
                 else [],
+                # the same post found in other chats too: folded under it, each with its own card (D253)
+                "copies": [
+                    {
+                        "chat": a.chat_title(c[0]) or str(c[0]),
+                        "parts": cards(
+                            a,
+                            c[0],
+                            [rows_of[c]],
+                            blocks.empty(),
+                            editable=False,
+                            timeline=True,
+                            also_in=also,
+                            translations_in=translated,
+                        ),  # fmt: skip
+                    }
+                    for c in copies_of.get((chat_id, message_id), [])
+                    if rows_of.get(c)
+                ],
             }
         )
     if (page_no + 1) * SEARCH_PAGE < count:
         found["newer"] = _link("/api/search", {**_query(params, "page"), "page": page_no + 1})
     return found
+
+
+def _join_copies(
+    a: Archive, keys: list[tuple[int, int]]
+) -> tuple[list[tuple[int, int]], dict[tuple[int, int], list[tuple[int, int]]]]:
+    """Search results that are the same post (D253, the user: "there are could be several messages redirected from
+    different chats, show only one and remaining as collapsed also in section", "show the first one, or the oldest
+    one"): a forward and its original, or forwards of one post, share the original's address (the facts' origin).
+    Each group is one result, at its best-ranked copy's place, shown as its oldest copy; the others under it."""
+    if len(keys) < 2:
+        return list(keys), {}
+    origin: dict[tuple[int, int], tuple[int, int]] = {}
+    date: dict[tuple[int, int], int] = {}
+    for start in range(0, len(keys), 400):
+        part = keys[start : start + 400]
+        pairs = " OR ".join("(f.chat_id = ? AND f.message_id = ?)" for _ in part)
+        for chat, message, from_chat, from_post, when in a.db.execute(
+            "SELECT f.chat_id, f.message_id, f.origin_chat, f.origin_post, m.date FROM message_facts f JOIN messages m "
+            f"USING (chat_id, message_id) WHERE {pairs}",
+            [n for key in part for n in key],
+        ):
+            origin[(chat, message)] = (from_chat, from_post) if from_chat and from_post else (chat, message)
+            date[(chat, message)] = when or 0
+    groups: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for key in keys:  # in rank order: a group is placed by its best-ranked copy
+        groups.setdefault(origin.get(key, key), []).append(key)
+    shown, copies_of = [], {}
+    for members in groups.values():
+        oldest = min(members, key=lambda k: (date.get(k, 0), members.index(k)))
+        shown.append(oldest)
+        others = sorted((k for k in members if k != oldest), key=lambda k: date.get(k, 0))
+        if others:
+            copies_of[oldest] = others
+    return shown, copies_of
 
 
 def search(a: Archive, params: dict[str, str]) -> bytes:

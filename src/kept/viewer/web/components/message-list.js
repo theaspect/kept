@@ -93,6 +93,14 @@ class KeptMessageList extends HTMLElement {
       const head = this.reason(item);
       if (head) result.append(head);
       result.append(...cards);
+      const copies = item.copies || [];
+      if (copies.length) {  // the same post found in other chats: folded under the oldest (D253)
+        const also = element('details', 'result-copies');
+        const names = [...new Set(copies.map(c => c.chat))].join(', ');
+        also.append(element('summary', '', `Also in ${copies.length === 1 ? 'another chat' : `${copies.length} more chats`}: ${names}`));
+        copies.forEach(c => also.append(...draw(c.parts)));
+        result.append(also);
+      }
       found.push(result);
     }
     return found;

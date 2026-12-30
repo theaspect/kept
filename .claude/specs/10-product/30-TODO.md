@@ -164,7 +164,7 @@ header (or ☰ beside its title) that searches that chat only: the search page w
 results shown in the chat's own list with each hit's place (Telegram's arrows up and down). To decide: which of the
 two.
 
-## Copies joined in search results (2026-12-21, the user: "two messages one is forwarded make sense to join somhow")
+## Copies joined in search results (2026-12-21, the user: "two messages one is forwarded make sense to join somhow"; done 2026-12-30: D253)
 
 A search by meaning showed the same post twice, one under the other: forwarded into a channel and kept in Saved
 Messages, the same text, picture and link preview. The Timeline already folds copies (duplicates' groups, D113,

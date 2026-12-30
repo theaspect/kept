@@ -627,6 +627,9 @@ article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; col
 .iv-subtitle { font-size:17px; color:var(--muted); } .iv-embed { padding:8px; border:1px dashed var(--line); }
 .iv-table { border-collapse:collapse; } .iv-table td, .iv-table th { border:1px solid var(--line); padding:4px 8px; }
 blockquote.pull { font-size:18px; font-style:italic; }
+/* a search result's copies in other chats, folded under the oldest (D253) */
+details.result-copies { margin:4px 0 0; }
+details.result-copies > summary { cursor:pointer; color:var(--muted); font-size:13px; padding:2px 0; }
 /* the author's card ending a thread reader's article: folded, its photo small when opened */
 details.iv-about { margin:12px 0; border-top:1px solid var(--line); padding-top:6px; }
 details.iv-about > summary { cursor:pointer; color:var(--muted); font-weight:600; }
