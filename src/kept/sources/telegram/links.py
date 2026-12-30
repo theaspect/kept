@@ -248,15 +248,17 @@ def _same_page(db: sqlite3.Connection, message: dict[str, Any], url: str, source
         (message["chat_id"], message["id"], url),
     ).fetchone():
         return {}
-    row = db.execute(
-        "SELECT id, raw FROM link_captures WHERE url = ? AND kind = 'instant_view' AND status = 'ok' "
-        "AND raw IS NOT NULL ORDER BY id DESC LIMIT 1",
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE url = ? AND kind = 'instant_view' AND status = 'ok' ORDER BY id DESC LIMIT 1",
         (url,),
-    ).fetchone()
-    if row is None:  # settled as unavailable: nothing to copy
+    )
+    found = [c for c in captures.answers(db, rows) if c["raw"]]  # the page's article (D252)
+    if not found:  # settled as unavailable: nothing to copy
         return {}
-    page = json.loads(row[1])
-    captures.record(db, message, url, "instant_view", source_url, "ok", f"the same page as capture {row[0]}", page)
+    page = json.loads(found[0]["raw"])
+    captures.record(
+        db, message, url, "instant_view", source_url, "ok", f"the same page as capture {found[0]['id']}", page
+    )
     queued = _queue_files(db, message, page.get("blocks"), role)
     db.commit()
     return {"instant_view_copied": 1, "files_found": queued}
@@ -272,11 +274,13 @@ def look_again(td: TdClient, throttle: Throttle, db: sqlite3.Connection, capture
     ).fetchone()
     if row is None:
         raise ValueError(f"no archived Instant View {capture_id}")
-    newest = db.execute(
-        "SELECT id, raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
+    newest_rows = db.execute(
+        "SELECT * FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
         "kind = 'instant_view' AND status = 'ok' ORDER BY id DESC LIMIT 1",
         (row["chat_id"], row["message_id"], row["url"]),
-    ).fetchone()
+    )
+    newest_found = captures.answers(db, newest_rows)[0]  # its answer: the page's article now (D252)
+    newest = (newest_found["id"], newest_found["raw"])
     status, detail, page = _ask(
         td, throttle, {"@type": "getWebPageInstantView", "url": row["url"], "only_local": False}
     )

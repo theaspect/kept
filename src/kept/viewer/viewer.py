@@ -3494,9 +3494,9 @@ def _article_tabs(capture_id: int, tabs: list[dict[str, Any]], chosen: int) -> s
 
 
 def instant_view(a: Archive, capture_id: int, tab: int = 0) -> bytes:
-    c = a.db.execute(
-        "SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'", (capture_id,)
-    ).fetchone()
+    from kept.store import captures as capture_log
+
+    c = capture_log.article(a.db, capture_id)  # the article as it was at this capture, its page's versions (D252)
     if c is None:
         return page("Not found", "<p class=muted>No archived Instant View with that number.</p>")
     urls = a.media_urls(c["chat_id"], [c["message_id"]])
@@ -3512,26 +3512,21 @@ def instant_view(a: Archive, capture_id: int, tab: int = 0) -> bytes:
         f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
         f"{esc(c['url'])}</a> · archived {esc(render.local(c['captured_at'], day=True))}</div>"
     )
-    versions = a.db.execute(
-        "SELECT id, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-        "url = ? AND kind = 'instant_view' AND status = 'ok' ORDER BY id",
-        (c["chat_id"], c["message_id"], c["url"]),
-    ).fetchall()
+    versions = c["versions"]
+    shown = next((number for number, _ in reversed(versions) if number <= capture_id), versions[0][0])
     if len(versions) > 1:  # the article looked at again and changed (Q133): every version stays
         head += (
             '<div class="muted">Versions: '
             + " · ".join(
-                esc(v["captured_at"][:10])
-                if v["id"] == capture_id
-                else f'<a href="/iv/{v["id"]}">{esc(v["captured_at"][:10])}</a>'
-                for v in versions
+                esc(at[:10]) if number == shown else f'<a href="/iv/{number}">{esc(at[:10])}</a>'
+                for number, at in versions
             )
             + "</div>"
         )
     from kept.runs import jobs
 
     if "article-again" in jobs.JOBS:  # the source's job (Telegram's): asked for again when the user wants
-        values = esc(json.dumps({"capture": versions[-1]["id"] if versions else capture_id}))
+        values = esc(json.dumps({"capture": versions[-1][0] if versions else capture_id}))
         head += (
             f'<kept-job-button job="article-again" values="{values}" label="Look again" tip="ask Telegram for '
             f'this article again: if its author edited it, the new version is kept beside this one">'

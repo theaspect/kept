@@ -125,21 +125,25 @@ def articles(db: sqlite3.Connection, languages: Iterable[str] = ()) -> Iterator[
     """The articles' supply (`translatable`, asked for: Q291): each article's newest version, the texts its page shows
     (instant_view.page_texts), under the message that linked it. 51,700 texts worth translating into Russian of the
     user's 5,020 articles, 10.2 million characters, read in 9 s (2026-12-30)."""
-    for chat, message, raw in db.execute(
-        "SELECT chat_id, message_id, raw FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures "
-        "WHERE kind = 'instant_view' AND status = 'ok' GROUP BY url)"
-    ):
-        for text in instant_view.page_texts(render.raw_json(raw) if raw else {}):
-            yield chat, message, text
+    from kept.store import captures
+
+    rows = db.execute(
+        "SELECT * FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures WHERE kind = 'instant_view' AND "
+        "status = 'ok' GROUP BY url)"
+    )
+    for c in captures.answers(db, rows):  # its newest version: the page's article (D252)
+        for text in instant_view.page_texts(render.raw_json(c["raw"]) if c["raw"] else {}):
+            yield c["chat_id"], c["message_id"], text
 
 
 def article_texts(db: sqlite3.Connection, capture: int) -> list[tuple[int, int, str]]:
     """`article-texts`: one archived article's texts (its page /iv/N), under the message that linked it; none when no
     such article was archived."""
-    row = db.execute(
-        "SELECT chat_id, message_id, raw FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'",
-        (capture,),
-    ).fetchone()
-    if row is None or not row[2]:
+    from kept.store import captures
+
+    found = captures.article(db, capture)  # the article as this capture had it (D252)
+    if found is None or not found["raw"]:
         return []
-    return [(row[0], row[1], text) for text in instant_view.page_texts(render.raw_json(row[2]))]
+    return [
+        (found["chat_id"], found["message_id"], text) for text in instant_view.page_texts(render.raw_json(found["raw"]))
+    ]

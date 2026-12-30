@@ -153,26 +153,32 @@ def keep(
     value: str | None = None,
     detail: str = "",
     language: str = "",
+    at: str | None = None,
 ) -> None:
     """One answer of a producer for a resource, replacing its earlier one; an earlier answer it replaces with another
-    value is kept in `projection_history` (D252: an article looked at again keeps every version). The caller
+    value is kept in `projection_history` (D252: an article looked at again keeps every version). `at`: when it was
+    made (a capture's time), now by default; the same ok answer again keeps the time it was first made. The caller
     commits."""
+    at = at or _now()
     if status not in (OK, UNAVAILABLE, ERROR):
         raise ValueError(f"a projection's status is ok, unavailable or error, not {status!r}")
     db.execute(  # an ok answer replaced by another, or by none: kept
         "INSERT INTO projection_history (resource_kind, resource_key, kind, language, producer, version, value, "
-        "made_at, replaced_at) SELECT resource_kind, resource_key, kind, language, producer, version, value, "
-        "made_at, ? FROM projections WHERE resource_kind = ? AND resource_key = ? AND kind = ? AND language = ? "
+        "made_at, replaced_at, detail) SELECT resource_kind, resource_key, kind, language, producer, version, value, "
+        "made_at, ?, detail FROM projections WHERE resource_kind = ? AND resource_key = ? AND kind = ? AND language = ? "
         "AND producer = ? AND status = 'ok' AND (? != 'ok' OR value IS NOT ?)",
-        (_now(), resource, key, producer.kind, language, producer.name, status, value),
+        (at, resource, key, producer.kind, language, producer.name, status, value),
     )
     db.execute(
         "INSERT INTO projections (resource_kind, resource_key, kind, language, producer, strength, version, status, "
         "detail, value, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (resource_kind, resource_key, "
         "kind, language, producer) DO UPDATE SET strength = excluded.strength, version = excluded.version, status = "
-        "excluded.status, detail = excluded.detail, value = excluded.value, made_at = excluded.made_at",
+        "excluded.status, value = excluded.value, detail = CASE WHEN excluded.status = 'ok' AND projections.status = "
+        "'ok' AND projections.value IS excluded.value THEN projections.detail ELSE excluded.detail END, made_at = CASE "
+        "WHEN excluded.status = 'ok' AND projections.status = 'ok' AND projections.value IS excluded.value THEN "
+        "projections.made_at ELSE excluded.made_at END",
         (resource, key, producer.kind, language, producer.name, producer.strength, producer.version, status, detail,
-         value, _now()),
+         value, at),
     )  # fmt: skip
 
 
@@ -205,9 +211,9 @@ def made_of(db: sqlite3.Connection, resource: str, keys: list[str], kind: str) -
 def made(db: sqlite3.Connection, resource: str, key: str, kind: str, language: str = "") -> list[dict[str, Any]]:
     """A resource's `ok` projections of a kind and language, the strongest first: what a card or a search shows."""
     return [
-        {"producer": p, "strength": s, "version": v, "value": value, "made_at": at}
-        for p, s, v, value, at in db.execute(
-            "SELECT producer, strength, version, value, made_at FROM projections WHERE resource_kind = ? AND "
+        {"producer": p, "strength": s, "version": v, "value": value, "made_at": at, "detail": said}
+        for p, s, v, value, at, said in db.execute(
+            "SELECT producer, strength, version, value, made_at, detail FROM projections WHERE resource_kind = ? AND "
             "resource_key = ? AND kind = ? AND language = ? AND status = 'ok' ORDER BY strength DESC, producer",
             (resource, key, kind, language),
         )
@@ -216,12 +222,12 @@ def made(db: sqlite3.Connection, resource: str, key: str, kind: str, language: s
 
 def history(db: sqlite3.Connection, resource: str, key: str, kind: str) -> list[dict[str, Any]]:
     """A resource's earlier answers of a kind (`projection_history`), the oldest first: {producer, version, value,
-    made_at, replaced_at, id}."""
+    made_at, replaced_at, detail, id}."""
     return [
-        {"id": i, "producer": p, "version": v, "value": value, "made_at": at, "replaced_at": gone}
-        for i, p, v, value, at, gone in db.execute(
-            "SELECT id, producer, version, value, made_at, replaced_at FROM projection_history WHERE resource_kind = ? "
-            "AND resource_key = ? AND kind = ? ORDER BY made_at, id",
+        {"id": i, "producer": p, "version": v, "value": value, "made_at": at, "replaced_at": gone, "detail": said}
+        for i, p, v, value, at, gone, said in db.execute(
+            "SELECT id, producer, version, value, made_at, replaced_at, detail FROM projection_history WHERE "
+            "resource_kind = ? AND resource_key = ? AND kind = ? ORDER BY made_at, id",
             (resource, key, kind),
         )
     ]
@@ -238,7 +244,8 @@ CREATE TABLE IF NOT EXISTS projection_history (  -- a projection's earlier answe
         version         TEXT NOT NULL,
         value           TEXT,
         made_at         TEXT NOT NULL,
-        replaced_at     TEXT NOT NULL
+        replaced_at     TEXT NOT NULL,
+        detail          TEXT NOT NULL DEFAULT ''  -- as it was: a page's answer names its capture ("capture 12")
     );
 CREATE INDEX IF NOT EXISTS projection_history_of ON projection_history (resource_kind, resource_key, kind);
 """

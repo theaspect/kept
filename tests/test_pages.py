@@ -145,5 +145,66 @@ class MirrorsTest(PagesTest):
         self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
 
 
+class ArticlesTest(unittest.TestCase):
+    """An Instant View article is the page's `article` (5c.4): every version kept, each capture showing its own."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        for number in (1, 2):
+            raw_messages.record(self.db, message(number, f"read {PAGE}"), "history")
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    @staticmethod
+    def page(words: str) -> dict:
+        return {"@type": "webPageInstantView", "blocks": [{"@type": "pageBlockParagraph", "text": rich(words)}]}
+
+    def words(self, capture: int) -> str:
+        found = captures.article(self.db, capture)
+        return json.loads(found["raw"])["blocks"][0]["text"]["text"]
+
+    def test_every_version_is_kept_and_each_capture_shows_its_own(self):
+        captures.record(self.db, message(1, ""), PAGE, "instant_view", PAGE, "ok", "", self.page("first words"))
+        captures.record(self.db, message(2, ""), PAGE, "instant_view", PAGE, "ok", "a copy", self.page("first words"))
+        captures.record(self.db, message(1, ""), PAGE, "instant_view", PAGE, "ok", "changed", self.page("edited words"))
+        self.db.commit()
+        first, copy, edited = (r[0] for r in self.db.execute("SELECT id FROM link_captures ORDER BY id"))
+        self.assertEqual([self.words(n) for n in (first, copy, edited)], ["first words", "first words", "edited words"])
+        self.assertEqual([n for n, _ in captures.article(self.db, copy)["versions"]], [first, edited])
+        self.assertEqual(len(projections.history(self.db, "page", PAGE, "article")), 1)  # the first version
+
+    def test_articles_kept_in_the_log_become_the_pages(self):
+        from kept.transitional import archive_0054_article_projections as upgrade
+
+        for number, words, at in ((1, "first words", "2026-01-01T00:00:00Z"), (2, "first words", "2026-01-02T00:00:00Z"),
+                                  (1, "edited words", "2026-01-03T00:00:00Z")):  # fmt: skip
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
+                "VALUES (?, ?, ?, 'instant_view', ?, ?, 'ok', ?)",
+                (CHAT, number << 20, PAGE, PAGE, at, json.dumps(self.page(words))),
+            )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        first, copy, edited = (r[0] for r in self.db.execute("SELECT id FROM link_captures ORDER BY id"))
+        self.assertEqual([self.words(n) for n in (first, copy, edited)], ["first words", "first words", "edited words"])
+        earlier = projections.history(self.db, "page", PAGE, "article")
+        self.assertEqual(
+            [(h["made_at"], h["replaced_at"]) for h in earlier], [("2026-01-01T00:00:00Z", "2026-01-03T00:00:00Z")]
+        )
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
+
+
+def rich(text: str) -> dict:
+    return {"@type": "richTextPlain", "text": text}
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,9 @@ def retry_skipped(
 
 Capture = Mapping[str, Any]  # a capture as the cards read it: a log row as a dict, a page kind's answer in `raw`
 TELEGRAM_PREVIEW = projections.Producer("preview", "telegram", 2, "1", (PAGE,), "Telegram's preview", "Telegram")
+TELEGRAM_ARTICLE = projections.Producer(
+    "article", "telegram", 2, "1", (PAGE,), "Telegram's Instant View", "Instant View"
+)
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,7 @@ def _mirror(row: Capture) -> projections.Producer:
 PAGE_KINDS: dict[str, PageKind] = {
     "link_preview": PageKind("preview", False, lambda row: TELEGRAM_PREVIEW),
     "mirror_preview": PageKind("preview", True, _mirror),
+    "instant_view": PageKind("article", False, lambda row: TELEGRAM_ARTICLE),
 }
 
 
@@ -171,6 +175,52 @@ def _answered(db: sqlite3.Connection, row: Capture) -> bool:
     )
 
 
+def article(db: sqlite3.Connection, capture_id: int) -> dict[str, Any] | None:
+    """An Instant View capture (its page /iv/N) as a dict: its `raw` the article as it was at that capture (the
+    version made at or before it: the page's history and its current answer, D252), and `versions` [(capture id,
+    captured at)] of each version the page has had, oldest first, each by the capture that brought it. None when no
+    such capture is ok."""
+    row = db.execute(
+        "SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'", (capture_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    found = dict(row)
+    page = page_of(found["url"])
+    logged = db.execute(
+        "SELECT id, url, captured_at, raw FROM link_captures WHERE kind = 'instant_view' AND status = 'ok' AND url = ? "
+        "ORDER BY id",
+        (found["url"],),
+    ).fetchall()
+    made = [
+        (h["made_at"], h["value"], h["detail"]) for h in projections.history(db, PAGE, page, "article") if h["value"]
+    ] + [
+        (m["made_at"], m["value"], m["detail"])
+        for m in projections.made(db, PAGE, page, "article")
+        if m["producer"] == "telegram"
+    ]
+    made.sort(key=lambda v: v[0])
+    if found["raw"] is not None or not made:  # kept in the log still (an archive not upgraded): as before
+        versions = [(r["id"], r["captured_at"]) for r in logged if r["raw"] is not None] or [
+            (capture_id, found["captured_at"])
+        ]
+        found["versions"] = versions
+        return found
+    times = {r["id"]: r["captured_at"] for r in logged}
+    brought: list[tuple[int, str, str]] = []  # (the capture that brought a version, its time, the version)
+    for _, value, said in made:  # each version names the capture that brought it ("capture 12")
+        number = said.removeprefix("capture ")
+        if said.startswith("capture ") and number.isdigit() and int(number) in times:
+            brought.append((int(number), times[int(number)], value))
+    brought.sort()
+    if not brought:
+        found["raw"], found["versions"] = made[-1][1], [(capture_id, found["captured_at"])]
+        return found
+    found["raw"] = next((value for number, _, value in reversed(brought) if number <= capture_id), brought[0][2])
+    found["versions"] = [(number, at) for number, at, _ in brought]
+    return found
+
+
 def settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
     """Already captured ok, or known to be unavailable: not asked again."""
     return (
@@ -204,19 +254,11 @@ def record(
         if days + 1 >= TRIES:
             status, detail = "unavailable", skipped_after(detail)
     row = {"url": url, "kind": kind, "source_url": source_url, "detail": detail}
-    if kind in PAGE_KINDS and status in ("ok", "unavailable") and (status == "ok" or not _answered(db, row)):
-        # the page's answer (D252), the log keeping the attempt; a later "none" leaves an answer kept earlier
-        projections.keep(
-            db,
-            PAGE_KINDS[kind].producer(row),
-            PAGE,
-            _page(row),
-            status,
-            json.dumps(raw, ensure_ascii=False) if raw is not None else None,
-            detail or "",
-        )
-        raw = None
-    db.execute(
+    answered = kind in PAGE_KINDS and status in ("ok", "unavailable") and (status == "ok" or not _answered(db, row))
+    answer = raw if answered else None
+    if answered:
+        raw = None  # the page's answer (D252), the log keeping the attempt; a later "none" leaves one kept earlier
+    found = db.execute(
         "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, "
         "raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
@@ -231,6 +273,17 @@ def record(
             json.dumps(raw, ensure_ascii=False) if raw is not None else None,
         ),
     )
+    if answered:
+        projections.keep(
+            db,
+            PAGE_KINDS[kind].producer(row),
+            PAGE,
+            _page(row),
+            status,
+            json.dumps(answer, ensure_ascii=False) if answer is not None else None,
+            f"capture {found.lastrowid}" if status == "ok" else detail or "",  # the version's capture (`article`)
+            at=now,
+        )
 
 
 def dead_posts(caps: Sequence[Capture]) -> dict[str, tuple[str, str]]:
