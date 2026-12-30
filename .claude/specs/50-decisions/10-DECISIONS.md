@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D245 — Work the user asks for goes first on the graphics card (2026-12-30)
+
+Q292 "a": a step marked `asked` (today an article's Translate button, `kept translate article`) takes its lease
+before every waiter, whatever its rank or the length of its work, and a holder not asked for gives its card up after
+its current batch while such work waits, its turn (D194) not over; it queues again behind it.
+*Why:* the user's first article (7 texts, translated in 37 s) waited 26 minutes for the card: Whisper's turn, then
+the search index's vectors, ahead in the queue (D176). Rejected: only short asked work first (b), and queueing as
+the background steps do (c).
+
 ## D244 — `is:translated` reads which kinds of text each message has in the word index (2026-12-30)
 
 A translation is kept per text (D236), not per message: the only per-message trace is the word index's `translation`

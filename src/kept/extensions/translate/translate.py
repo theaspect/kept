@@ -269,6 +269,7 @@ class TranslateStep:
     after_sources = True
     power = "high"
     uses = ("gpu",)
+    asked = False  # True for one article's Translate button: first on the card (Q292)
     doctor = "Texts not translated yet"
     # nothing the runner orders by: the search index accepts any text and would wait for hours of translation (D176:
     # it goes first); the module's Dataflow says `text:translation`, the word index's column

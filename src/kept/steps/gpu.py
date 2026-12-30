@@ -14,7 +14,9 @@ model did not fit on a 4 GB card together (2026-12-16). Now each step takes a le
   come, first served): transcripts and the search index go before hours of text in pictures (the user, 2026-12-16:
   "transcripts much faster and could go first"); a holder keeps its card for its turn (turn_seconds, an hour by
   default, D194) while it has work, whoever waits; then it gives it up after its batch (its model server stops) and
-  queues again, so a long reading does not starve Whisper, and a model is not swapped for a few seconds of another's.
+  queues again, so a long reading does not starve Whisper, and a model is not swapped for a few seconds of another's;
+- work the user asked for (a step marked `asked`: an article's Translate button) first (Q292, D245): ahead of every
+  waiter, and a holder not asked for gives its card up after its current batch while it waits.
 
 The record is a JSON file in the data folder's rebuildable/ (`users.json`) changed under a lock file; an entry whose
 process is gone is dropped. A card's memory comes from vulkaninfo (part of the graphics drivers); unknown, a card
@@ -60,6 +62,7 @@ class Need:
     # the model of a shared server (steps/llama.py): another holder of it in the same process has it loaded already, so
     # this one needs none of the card's memory more (text in pictures and translation on one Qwen)
     model: str = ""
+    asked: bool = False  # work the user asked for (a page's button, a command): first on the card (Q292)
 
 
 # ---------------------------------------------------------------- the cards
@@ -160,9 +163,9 @@ def need_of(step: "Step") -> Need:
     )
     copies = max(1, int(getattr(engine, "workers", 1) or 1))
     shared = getattr(engine, "server_model", "")
-    return Need(
-        key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank, shared if isinstance(shared, str) else ""
-    )
+    model = shared if isinstance(shared, str) else ""
+    asked = getattr(step, "asked", False) is True
+    return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank, model, asked)
 
 
 # ---------------------------------------------------------------- the record
@@ -234,13 +237,14 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
 
 
 def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
-    """Whether a waiter goes before another: the lower rank first (D176: the search index and transcripts before
-    text in pictures and faces), then the shorter expected work, then the one that came first."""
-    return (one.get("rank") or 0, one.get("expected") or 0.0, one["since"]) < (
-        other.get("rank") or 0,
-        other.get("expected") or 0.0,
-        other["since"],
-    )
+    """Whether a waiter goes before another: what the user asked for first (Q292), then the lower rank (D176: the
+    search index and transcripts before text in pictures and faces), then the shorter expected work, then the one that
+    came first."""
+
+    def order(e: dict[str, Any]) -> tuple:
+        return (not e.get("asked"), e.get("rank") or 0, e.get("expected") or 0.0, e["since"])
+
+    return order(one) < order(other)
 
 
 def turn_seconds() -> float:
@@ -283,8 +287,23 @@ class Lease:
             )
 
     def turn_over(self) -> bool:
-        """Held its turn while another waits: time to give it up."""
-        return not self.within_turn() and self.others_waiting()
+        """Held its turn while another waits, or the user's own work waits for its card (Q292): time to give it up."""
+        return (not self.within_turn() and self.others_waiting()) or self.asked_waiting()
+
+    def asked_waiting(self) -> bool:
+        """Work the user asked for waits for this card (or key), and this lease's is not such work."""
+        if self.entry.get("asked"):
+            return False
+        with _locked():
+            return any(
+                e["state"] == "waits"
+                and e.get("asked")
+                and (
+                    e["key"] == self.entry["key"]
+                    or (self.entry["device"] is not None and e["device"] == self.entry["device"])
+                )
+                for e in _load()
+            )
 
     def release(self) -> None:
         with _locked():
@@ -315,6 +334,7 @@ def take(
         "bytes": need.bytes,
         "rank": need.rank,
         "model": need.model,
+        "asked": need.asked,
         "scope": scope,
         "state": "waits",
         "since": time.time(),

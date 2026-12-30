@@ -134,6 +134,30 @@ class LeaseTest(unittest.TestCase):
         tie = {**short, "id": "c", "since": 3.0}
         self.assertEqual(gpu._blocker([short, tie], tie), short)  # the same length: first come, first served
 
+    def test_the_users_own_work_goes_first_and_the_holder_gives_the_card_up(self):
+        """Q292 "a": an article's Translate waited 26 minutes behind Whisper and the search index (2026-12-30): asked
+        for, it goes before any waiter, whatever its rank, and a holder not asked for gives the card up after its
+        batch, its turn not over."""
+        index = {"id": "a", "key": "embeddings:4b", "device": 1, "state": "waits", "since": 1.0, "rank": 0}
+        asked = {"id": "b", "key": "translate:qwen-4b", "device": 1, "state": "waits", "since": 2.0, "rank": 1,
+                 "expected": 9000.0, "asked": True}  # fmt: skip
+        self.assertEqual(gpu._blocker([index, asked], asked), None)
+        self.assertEqual(gpu._blocker([index, asked], index), asked)
+
+        whisper = gpu.take(gpu.Need("speech:whisper", "Whisper", 1, int(3.5 * GB)))
+        self.assertTrue(whisper.within_turn())
+        self.assertFalse(whisper.turn_over())
+        mine = gpu.Need("translate:qwen-4b", "Qwen3.5-4B", 1, int(3.5 * GB), rank=1, asked=True)
+        waiting = threading.Thread(target=gpu.take, args=(mine,), kwargs={"stop": threading.Event()}, daemon=True)
+        waiting.start()
+        deadline = time.monotonic() + 5
+        while not whisper.asked_waiting() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(whisper.turn_over())  # within its turn, yet the user's work waits: it gives the card up
+        whisper.release()
+        waiting.join(5)
+        self.assertFalse(waiting.is_alive())
+
     def test_a_card_whose_memory_is_unknown_takes_one_model(self):
         gpu._devices = []
         self.assertIsNotNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, 1)))

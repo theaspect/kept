@@ -96,6 +96,7 @@ def article_command(argv: list[str]) -> int:
     of_capture = registry.service("article-texts")
     given: list[translate.Supply] = [(lambda db, _: of_capture(db, int(number)), {"searchable": False})]
     step = translate.TranslateStep(translate.Engine(rules.translation.model), rules.links.translations, None, given)
+    step.asked = True  # the user's own: first on the graphics card (Q292)
     report = pipeline.Runner(archive.connect, label=f"article {number}").run([step])
     stopped = "".join(f" {name} stopped: {why}." for name, why in report.errors.items())
     print(f"Article {number}: {units.count(report.kept.get(step.name, 0), 'text')} translated.{stopped}")
