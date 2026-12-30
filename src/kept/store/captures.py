@@ -72,6 +72,10 @@ FXEMBED_THREAD = projections.Producer("thread", "fxembed", 2, "1", (PAGE,), "FxE
 X_CAPTIONS = projections.Producer("captions", "x", 2, "1", (PAGE,), "a video's captions", "captions")
 TUBE_VIDEO = projections.Producer("video", "yt-dlp", 2, "1", (PAGE,), "the video, downloaded", "video")
 FXEMBED_POST = projections.Producer("x-post", "fxembed", 2, "1", (PAGE,), "FxEmbed's record of the post", "post")
+TELEGRAM_LINKED = projections.Producer(
+    "linked-message", "telegram", 2, "1", (PAGE,), "the Telegram post linked", "post"
+)
+TELEGRAM_STORY = projections.Producer("story", "telegram", 2, "1", (PAGE,), "the story", "story")
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,9 @@ PAGE_KINDS: dict[str, PageKind] = {
     "translation": PageKind("translation", True, _fxembed_translation),
     # FxEmbed's record of an X post you liked (its text, author, files): the post's page (x.com/i/web/status/<id>)
     "x_post": PageKind("x-post", True, lambda row: FXEMBED_POST),
+    # a Telegram post a message links (by its address), and a story (story:<chat>/<id>), as Telegram gave them
+    "message_link": PageKind("linked-message", False, lambda row: TELEGRAM_LINKED),
+    "story": PageKind("story", False, lambda row: TELEGRAM_STORY),
     "tube": PageKind("video", False, lambda row: TUBE_VIDEO, found_by_source=True),
 }
 POST_HOSTS = ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "twitter.com", "mobile.twitter.com")
@@ -173,13 +180,16 @@ def _answer_wanted(row: Capture) -> bool:
 
 def answers(db: sqlite3.Connection, rows: Any) -> list[dict[str, Any]]:
     """Log rows as dicts, each answer of a page kind given back from the page's projection (its `raw` empty in the
-    log); the others as they are."""
+    log); the others as they are. Each row's producer and page worked out once (a page of cards has hundreds)."""
     found = [dict(r) for r in rows]
-    wanted: dict[tuple[str, str], set[str]] = {}  # (projection kind, producer) -> pages
+    asked: list[tuple[dict[str, Any], tuple[str, str, str]]] = []  # (row, (projection kind, producer, page))
+    wanted: dict[tuple[str, str], set[str]] = {}
     for c in found:
         if _answer_wanted(c):
             made = PAGE_KINDS[c["kind"]].producer(c)
-            wanted.setdefault((made.kind, made.name), set()).add(_page(c))
+            key = (made.kind, made.name, _page(c))
+            asked.append((c, key))
+            wanted.setdefault(key[:2], set()).add(key[2])
     said: dict[tuple[str, str, str], str] = {}
     for (kind, name), pages in wanted.items():
         keys = sorted(pages)
@@ -191,10 +201,8 @@ def answers(db: sqlite3.Connection, rows: Any) -> list[dict[str, Any]]:
                 (kind, name, *part),
             ):
                 said[(kind, name, key)] = value
-    for c in found:
-        if _answer_wanted(c):
-            made = PAGE_KINDS[c["kind"]].producer(c)
-            c["raw"] = said.get((made.kind, made.name, _page(c)))
+    for c, key in asked:
+        c["raw"] = said.get(key)
     return found
 
 

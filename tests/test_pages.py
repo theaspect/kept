@@ -334,6 +334,30 @@ class XPostsTest(PagesTest):
         self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
 
 
+class LinkedTest(PagesTest):
+    """A Telegram post a message links, and a story, are their address's page projection (5c.11)."""
+
+    def test_linked_posts_and_stories_kept_in_the_log_become_pages(self):
+        from kept.transitional import archive_0060_linked_projections as upgrade
+
+        post, story = "https://t.me/somechannel/123", "story:-1001111111111/42"
+        for url, kind, said in ((post, "message_link", {"id": 123}), (story, "story", {"id": 42})):
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, raw) "
+                "VALUES (?, ?, ?, ?, ?, '2026-01-02T00:00:00Z', 'ok', ?)",
+                (CHAT, 1 << 20, url, kind, url, json.dumps(said)),
+            )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        self.assertEqual([json.loads(k["value"]) for k in projections.made(self.db, "page", post, "linked-message")],
+                         [{"id": 123}])  # fmt: skip
+        self.assertEqual(
+            [json.loads(k["value"]) for k in projections.made(self.db, "page", story, "story")], [{"id": 42}]
+        )
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE raw IS NOT NULL").fetchone()[0], 0)
+
+
 def captured_card(caps: list[dict]):
     from kept.core.message_data import CardContext
 

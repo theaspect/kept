@@ -27,7 +27,7 @@ from kept.store import changes, originals, places, projections
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 59  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 60  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)

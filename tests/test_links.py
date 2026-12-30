@@ -517,7 +517,9 @@ class LinksTest(unittest.TestCase):
         self.capture(quiet)  # loaded even with the preview turned off
         self.assertEqual(self.captures(), [("message_link", url, "ok")])
         self.assertEqual(self.roles(), ["linked_message.photo"])
-        raw = json.loads(self.db.execute("SELECT raw FROM link_captures").fetchone()[0])
+        from kept.store import captures
+
+        raw = json.loads(captures.answers(self.db, self.db.execute("SELECT * FROM link_captures"))[0]["raw"])  # D252
         self.assertEqual(raw["tgsync_chat_title"], "Example channel")
         self.capture(text_message(12, url))  # asked once
         self.assertEqual([c for c in self.td.calls if c[0] == "getMessageLinkInfo"], [("getMessageLinkInfo", url)])
