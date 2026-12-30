@@ -1,4 +1,5 @@
-"""Text in pictures (Q41): read once per stored picture, kept in `media_text`, searchable, shown under the picture.
+"""Text in pictures (Q41): read once per stored picture, kept as a projection of its file (`ocr`, D249; a vision
+model's description too, `description`), searchable, shown under the picture.
 
 Engines are a setting (`[ocr] engine`): "windows" (Windows' own OCR through build/bin/win_ocr.dll: offline, no third
 party; reads the languages whose OCR component is installed: `install_commands` gives the DISM lines, the same
@@ -8,7 +9,6 @@ needs an engine that runs there (a local model server, OpenRouter): one more cla
 version are kept, so a better one can read them again.
 """
 
-import contextlib
 import ctypes
 import difflib
 import logging
@@ -21,7 +21,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from kept.core import config, units
 from kept.steps.modules import PROJECT_CMD
-from kept.store import media, versions
+from kept.store import media, projections, versions
+from kept.store.projections import FILE, OK
 
 if TYPE_CHECKING:
     from kept.core.settings import Settings
@@ -209,8 +210,25 @@ def engine_from(settings: "Settings") -> Engine | None:
     return None
 
 
+OCR, DESCRIPTION = "ocr", "description"  # the projections' kinds: a file's text, what a picture shows (D249)
+
+
+def producer(engine: str, version: str, kind: str = OCR) -> projections.Producer:
+    """An engine as a producer of a file's text (or description): its strength Settings' engine order (Q293: "a"),
+    read now, so the order changed reads no picture again but changes which reading counts."""
+    from kept.steps.ocr import readings
+
+    engines = readings.order()
+    strength = len(engines) - readings.rank(engine, engines)
+    return projections.Producer(kind, engine, strength, version, (FILE,), ENGINE_NAMES.get(engine, engine))
+
+
+# Not read yet by this engine as it reads now, nor by a better one (`stronger`: placeholders filled per call)
+NOT_READ = (
+    "AND NOT EXISTS (SELECT 1 FROM projections p WHERE p.resource_kind = 'file' AND p.resource_key = f.sha256 AND "
+    "p.kind = 'ocr' AND ((p.producer = ? AND p.version = ?) OR (p.status = 'ok' AND p.producer IN ({stronger}))))"
+)
 # Pictures worth reading: photos and preview pictures, not stickers, avatars or thumbnails
-NOT_READ = "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)"
 PICTURES = (
     "SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
     "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' " + NOT_READ
@@ -221,6 +239,10 @@ VIDEOS = (
     "SELECT DISTINCT f.sha256, m.extension, m.storage FROM message_files f JOIN media m USING (sha256) WHERE "
     "f.status = 'stored' AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE "
     "'%video_note%' " + NOT_READ
+)
+READ_BY = (  # a file read by this engine as it reads now (a picture's version or a video's)
+    "EXISTS (SELECT 1 FROM projections p WHERE p.resource_kind = 'file' AND p.resource_key = f.sha256 AND "
+    "p.kind = 'ocr' AND p.producer = ? AND p.version IN (?, ?))"
 )
 
 
@@ -289,13 +311,15 @@ def _frames() -> FrameGrabber | None:
 def _keep(
     db: sqlite3.Connection, engine: Engine, sha256: str, text: str, language: str, version: str | None = None
 ) -> None:
-    db.execute(
-        "INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
-        "VALUES (?, ?, ?, ?, ?, datetime('now'))",
-        (sha256, engine.name, version or engine.version, language, text),
-    )
+    """A reading kept as the file's `ocr` projection by this engine: its text ("" when it found none, still a reading:
+    D090), the text with the language it was read as among the texts (a resource of its own, D236)."""
+    if text.strip():
+        projections.remember_text(db, text, language)
+    projections.keep(db, producer(engine.name, version or engine.version), FILE, sha256, OK, text)
     others = db.execute(
-        "SELECT 1 FROM media_text WHERE sha256 = ? AND engine != ? LIMIT 1", (sha256, engine.name)
+        "SELECT 1 FROM projections WHERE resource_kind = 'file' AND resource_key = ? AND kind = 'ocr' AND producer != ? "
+        "LIMIT 1",
+        (sha256, engine.name),
     ).fetchone()
     if text.strip() or others:  # an empty reading may now be the best one (D090): the search drops the other's text
         for chat, message in db.execute(
@@ -348,7 +372,7 @@ class OcrStep:
             db,
             "(m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') AND f.role NOT LIKE '%sticker%' "
             "AND f.role NOT LIKE '%thumbnail%'",
-            "EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version IN (?, ?))",
+            READ_BY,
             (self.engine.name, self.engine.version, self.video_version),
             self.chat_id,
         )
@@ -357,8 +381,7 @@ class OcrStep:
         """Pictures and videos already read by this engine as it reads now: the bar counts them too."""
         chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
         return db.execute(
-            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media_text t USING (sha256) WHERE f.status = "
-            "'stored' AND t.engine = ? AND t.version IN (?, ?)" + chat,
+            "SELECT count(DISTINCT f.sha256) FROM message_files f WHERE f.status = 'stored' AND " + READ_BY + chat,
             (
                 self.engine.name,
                 self.engine.version,
@@ -375,14 +398,21 @@ class OcrStep:
         return lambda work: files.get(work.key)
 
     def pending(self, db: sqlite3.Connection) -> "list[Work]":
+        from kept.steps.ocr import readings
         from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql
 
         where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
-        work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
+        better = readings.stronger(self.engine.name)  # Q293: a picture a better engine read is left alone
+        marks = ", ".join("?" * len(better))
+        pictures, videos_sql = PICTURES.format(stronger=marks), VIDEOS.format(stronger=marks)
+        work = [
+            Work(sha)
+            for (sha,) in db.execute(pictures + where, (self.engine.name, self.engine.version, *better, *chat))
+        ]
         if self.frame_count > 0:
-            videos = db.execute(VIDEOS + where, (self.engine.name, self.video_version, *chat)).fetchall()
+            videos = db.execute(videos_sql + where, (self.engine.name, self.video_version, *better, *chat)).fetchall()
             if videos and not self._looked_for_frames:
                 self.frames, self._looked_for_frames = _frames(), True
             if self.frames is not None:
@@ -453,11 +483,8 @@ class OcrStep:
         for item in done:
             text, language, version, description = item.result
             if description:
-                db.execute(
-                    "INSERT OR REPLACE INTO media_description (sha256, engine, version, text, made_at) VALUES "
-                    "(?, ?, ?, ?, datetime('now'))",
-                    (item.key, self.engine.name, version, description),
-                )
+                described = producer(self.engine.name, version, DESCRIPTION)
+                projections.keep(db, described, FILE, item.key, OK, description)
             _keep(db, self.engine, item.key, text, language, version)
 
     def close(self) -> None:
@@ -505,13 +532,13 @@ def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) 
     marks = ",".join("?" * len(message_ids))
     by_file: dict[tuple[int, str], list[tuple[str, str, str]]] = {}
     for message_id, sha, mime, text, engine in db.execute(
-        f"SELECT DISTINCT f.message_id, f.sha256, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
-        f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
-        f"AND f.status = 'stored'",
+        f"SELECT DISTINCT f.message_id, f.sha256, m.mime, p.value, p.producer FROM message_files f JOIN projections p "
+        f"ON p.resource_kind = 'file' AND p.resource_key = f.sha256 AND p.kind = 'ocr' AND p.status = 'ok' "
+        f"JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored'",
         (chat_id, *message_ids),
     ):
         by_file.setdefault((message_id, sha), []).append(
-            ("video" if mime.startswith("video/") else "picture", text.strip(), engine)
+            ("video" if mime.startswith("video/") else "picture", (text or "").strip(), engine)
         )
     found: dict[int, dict[str, FileText]] = {}
     for (message_id, sha), read in by_file.items():
@@ -718,24 +745,23 @@ def documents(db: sqlite3.Connection, sha256: str | None = None) -> list[tuple[s
     passage a search by meaning matched, D184)."""
     from kept.steps.ocr import readings
 
-    one, args = (" AND t.sha256 = ?", [sha256]) if sha256 else ("", [])
+    one, args = (" AND p.resource_key = ?", [sha256]) if sha256 else ("", [])
     found = [
         ("picture_text", sha, text)
         for sha, text in db.execute(
-            "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t") + one,
+            "SELECT p.resource_key, p.value FROM projections p WHERE p.resource_kind = 'file' AND p.kind = 'ocr' AND "
+            "p.status = 'ok' AND trim(p.value) != '' AND " + readings.best_sql("p") + one,
             args,
         )
     ]
-    with contextlib.suppress(sqlite3.OperationalError):  # an archive from before migration 32
-        found += [
-            ("picture_description", sha, text)
-            for sha, text in db.execute(
-                "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != ''"
-                + one.replace("t.sha256", "sha256")
-                + " GROUP BY sha256",
-                args,
-            )
-        ]
+    found += [
+        ("picture_description", sha, text)
+        for sha, text in db.execute(
+            "SELECT p.resource_key, group_concat(p.value, char(10)) FROM projections p WHERE p.resource_kind = 'file' "
+            "AND p.kind = 'description' AND p.status = 'ok' AND trim(p.value) != ''" + one + " GROUP BY p.resource_key",
+            args,
+        )
+    ]
     return found
 
 
@@ -746,35 +772,12 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
     return [
         r[0]
         for r in db.execute(
-            "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
-            "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),
+            "SELECT DISTINCT p.value FROM message_files f JOIN projections p ON p.resource_kind = 'file' AND "
+            "p.resource_key = f.sha256 AND p.kind = 'ocr' AND p.status = 'ok' WHERE f.chat_id = ? AND f.message_id = ? "
+            "AND f.status = 'stored' AND trim(p.value) != '' AND " + readings.best_sql("p"),
             (chat_id, message_id),
         )
     ]
-
-
-# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
-# older archives got them by their migrations)
-SCHEMA = """
-CREATE TABLE derived.media_text (
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- "windows", ...
-        version     TEXT NOT NULL,          -- of the engine's reading: a newer one reads the picture again
-        language    TEXT NOT NULL,          -- what it was read as ("ru", "en-US")
-        text        TEXT NOT NULL,          -- lines joined by newlines; empty: no text found
-        read_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
-    );
-
-CREATE TABLE derived.media_description (  -- the rebuildable file may have it already
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- vision-4b, vision-0.8b
-        version     TEXT NOT NULL,
-        text        TEXT NOT NULL,
-        made_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
-    );
-"""
 
 
 from kept.core import components, registry  # noqa: E402
@@ -1048,7 +1051,6 @@ registry.register(
                     consumes=("gpu",),
                 ),
             ),
-            "kept.tables": (registry.Tables(names=("media_text", "media_description"), schema=SCHEMA),),
             "kept.engines": ENGINES,
             "kept.jobs": _jobs(),
             "kept.models": _downloads(),

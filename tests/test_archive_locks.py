@@ -33,21 +33,21 @@ class LockTest(unittest.TestCase):
             "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
             "first_seen_at) VALUES (7, 1, 0, '', 0, 0, 'now')"
         )
-        self.sync.execute("SELECT count(*) FROM media_text").fetchone()
+        self.sync.execute("SELECT count(*) FROM media_info").fetchone()
         # ...the offline steps want to write derived meanwhile: they wait now (here: refused after 0.1 s)
         self.steps.execute("PRAGMA busy_timeout = 100")
         with self.assertRaises(sqlite3.OperationalError):
             self.steps.execute(
-                "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                "VALUES ('a', 'fake', '1', '', '', 'now')"
+                "INSERT INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
+                "VALUES ('a', 'made-up', 'made-up', 0, 0, 0, 'now')"
             )
         self.steps.rollback()
         # ...so the page's own write to derived goes through (deferred, it failed here at once)
         self.sync.execute("INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'x', 7, 1)")
         self.sync.commit()
         self.steps.execute(
-            "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-            "VALUES ('a', 'fake', '1', '', '', 'now')"
+            "INSERT INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
+            "VALUES ('a', 'made-up', 'made-up', 0, 0, 0, 'now')"
         )  # its turn
         self.steps.commit()
 

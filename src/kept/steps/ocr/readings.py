@@ -1,8 +1,9 @@
-"""Which reading of a picture counts (D090). Every engine's reading of a picture is kept (`media_text`, one row per
-picture and engine): text read by Windows OCR stays when the 4B vision model reads the same picture later. What is
-shown, searched and indexed for meaning is one reading per picture: that of the best engine that read it, the user's
-engine order first (`ocr.engines`, the settings page), then QUALITY. So while a better engine is halfway through the
-archive, every picture still has its text; the others stay, folded under the picture on the chat page."""
+"""Which reading of a picture counts (D090). Every engine's reading of a picture is kept (a projection `ocr` of its
+file, one per engine: D249): text read by Windows OCR stays when the 4B vision model reads the same picture later.
+What is shown, searched and indexed for meaning is one reading per picture: that of the best engine that read it, the
+user's engine order first (`ocr.engines`, the settings page), then QUALITY. The same order is the engines' strength
+(Q293: "a"): an engine leaves a picture alone that a better one has read. So while a better engine is halfway through
+the archive, every picture still has its text; the others stay, folded under the picture on the chat page."""
 
 import re
 import time
@@ -37,9 +38,18 @@ def rank_sql(column: str, engines: tuple[str, ...] | None = None) -> str:
     )
 
 
-def best_sql(alias: str = "t") -> str:
-    """A condition keeping only the best reading of each picture: `AND <best_sql('t')>` on `media_text t`."""
+def best_sql(alias: str = "p") -> str:
+    """A condition keeping only the best reading of each picture: `AND <best_sql('p')>` on `projections p` (its
+    `ocr` projections, ok)."""
     return (
-        f"{alias}.engine = (SELECT b.engine FROM media_text b WHERE b.sha256 = {alias}.sha256 "
-        f"ORDER BY {rank_sql('b.engine')}, b.engine LIMIT 1)"
+        f"{alias}.producer = (SELECT b.producer FROM projections b WHERE b.resource_kind = 'file' AND "
+        f"b.resource_key = {alias}.resource_key AND b.kind = 'ocr' AND b.status = 'ok' "
+        f"ORDER BY {rank_sql('b.producer')}, b.producer LIMIT 1)"
     )
+
+
+def stronger(engine: str, engines: tuple[str, ...] | None = None) -> list[str]:
+    """The engines better than this one (Q293: Settings' order is the strength): a picture one of them has read is
+    left alone."""
+    engines = engines or order()
+    return [e for e in engines if rank(e, engines) < rank(engine, engines)]

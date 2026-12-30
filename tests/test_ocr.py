@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
@@ -135,9 +136,12 @@ class OcrTest(unittest.TestCase):
             windows.name, vision.name = "windows", "vision-4b"
             ocr.read_pending(self.db, windows, 7)
             ocr.read_pending(self.db, vision, 7)  # it reached the first picture only (and found nothing elsewhere)
-            self.db.execute("DELETE FROM media_text WHERE engine = 'vision-4b' AND text = ''")  # not read yet
+            self.db.execute(  # not read yet
+                "DELETE FROM projections WHERE kind = 'ocr' AND producer = 'vision-4b' AND value = ''"
+            )
             self.db.commit()
-            self.assertEqual(self.db.execute("SELECT count(*) FROM media_text").fetchone()[0], 3)  # all kept
+            kept = self.db.execute("SELECT count(*) FROM projections WHERE kind = 'ocr'").fetchone()[0]
+            self.assertEqual(kept, 3)  # all kept (D249: each engine's reading a projection of the file)
             self.assertEqual(
                 ocr.texts_of(self.db, 7, [1 << 20, 2 << 20]),  # the best reading of each picture
                 {1 << 20: [("picture", "Made-up sign")], 2 << 20: [("picture", "Second slgn")]},
@@ -153,8 +157,51 @@ class OcrTest(unittest.TestCase):
             self.assertEqual(read["others"], [{"by": "Windows OCR", "text": "Rnade-up slgn"}])  # folded inside
             readings._cache = (1e18, ("windows", "vision-4b"))  # the user put Windows first
             self.assertEqual(versions.picture_texts(self.db, 7, 1 << 20), ["Rnade-up slgn"])
+            readings._cache = (1e18, ("vision-4b", "vision-0.8b", "windows"))
+            self.stored(3 << 20, b"\x0a\x0b\x0c")  # Q293 "a": a picture the better engine read first
+            vision.texts[b"\x0a\x0b\x0c"] = "A third sign"
+            ocr.read_pending(self.db, vision, 7)
+            third = self.db.execute(
+                "SELECT sha256 FROM message_files WHERE chat_id = 7 AND message_id = ?", (3 << 20,)
+            ).fetchone()[0]
+            self.assertNotIn(third, [w.key for w in ocr.OcrStep(windows, 7).pending(self.db)])  # left alone
         finally:
             readings._cache = None
+
+    def test_readings_kept_in_derived_become_projections(self):
+        """Schema 49 (D249): each engine's reading and each description, kept in derived.sqlite by 1.3.0, becomes a
+        projection of its file in the archive, with its version and date; derived's tables are dropped."""
+        from kept.transitional import archive_0049_ocr_projections as upgrade
+
+        self.db.executescript(
+            "CREATE TABLE derived.media_text (sha256 TEXT, engine TEXT, version TEXT, language TEXT, text TEXT, "
+            "read_at TEXT, PRIMARY KEY (sha256, engine));"
+            "CREATE TABLE derived.media_description (sha256 TEXT, engine TEXT, version TEXT, text TEXT, made_at TEXT, "
+            "PRIMARY KEY (sha256, engine));"
+            "INSERT INTO derived.media_text VALUES ('aa', 'vision-4b', '2:x', 'en', 'A made-up sign', '2026-01-02');"
+            "INSERT INTO derived.media_text VALUES ('aa', 'windows', '1', 'en-US', 'A rnade-up slgn', '2026-01-01');"
+            "INSERT INTO derived.media_text VALUES ('bb', 'windows', '1', '', '', '2026-01-01');"
+            "INSERT INTO derived.media_description VALUES ('aa', 'vision-4b', '2:x', 'A sign on a door', '2026-01-02');"
+        )
+        with mock.patch.object(upgrade, "_order", return_value=("vision-4b", "windows")):  # Settings' order
+            upgrade._upgrade(self.db)
+        self.db.commit()
+        kept = [
+            tuple(r)
+            for r in self.db.execute(
+                "SELECT resource_key, kind, producer, strength, version, value, made_at FROM projections ORDER BY 1, 2, 3"
+            )
+        ]
+        self.assertEqual(kept, [
+            ("aa", "description", "vision-4b", 2, "2:x", "A sign on a door", "2026-01-02"),
+            ("aa", "ocr", "vision-4b", 2, "2:x", "A made-up sign", "2026-01-02"),
+            ("aa", "ocr", "windows", 1, "1", "A rnade-up slgn", "2026-01-01"),
+            ("bb", "ocr", "windows", 1, "1", "", "2026-01-01"),  # read, no text: still a reading (D090)
+        ])  # fmt: skip
+        language = self.db.execute("SELECT language FROM texts WHERE text = 'A made-up sign'").fetchone()[0]
+        self.assertEqual(language, "en")
+        tables = {r[0] for r in self.db.execute("SELECT name FROM derived.sqlite_master")}
+        self.assertFalse({"media_text", "media_description"} & tables)
 
     def test_the_text_shows_under_the_picture(self):
         self.stored(1 << 20, b"\x07\x08\x09")

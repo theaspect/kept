@@ -127,8 +127,8 @@ class BrowserCardsTest(unittest.TestCase):
                 (CHAT, 10 << 20, f"ALBUM{i}", i, sha),
             )
             db.execute(
-                "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                "VALUES (?, 'windows', '1', 'en', ?, 'now')",
+                "INSERT INTO projections (resource_kind, resource_key, kind, producer, strength, version, status, "
+                "value, made_at) VALUES ('file', ?, 'ocr', 'windows', 1, '1', 'ok', ?, 'now')",  # read in it (D249)
                 (sha, said),
             )
         db.commit()

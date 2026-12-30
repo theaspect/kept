@@ -131,7 +131,8 @@ of the archive is tried on a copy first.
 5. **After it, one at a time** (Q283: "a"): text in pictures and descriptions, speech, vectors onto projections; link
    captures last. Text in pictures (Q293: "a"): the engines' strength is Settings' engine order (4B, then Windows
    today), so Windows no longer reads a picture the 4B model has read, and the reading shown follows the order as
-   D090's does.
+   D090's does. Built 2026-12-30 (D249, schema 49): readings and descriptions are projections of their files, in
+   archive.sqlite. Speech and vectors next.
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
    what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
    components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.

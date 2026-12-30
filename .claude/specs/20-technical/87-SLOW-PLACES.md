@@ -40,6 +40,14 @@ running at the same time.
 | GET /api/serve/stop | 1 | 611 ms | 611 ms | 1 | to investigate |
 | GET /compare | 1 | 442 ms | 442 ms | 1 | 19 ms warm (2026-12-26); watch |
 
+## Background steps' own queries (2026-12-30)
+
+Not requests, but they run between a step's batches, so their time adds to the step's.
+
+| Query | Time | State |
+| --- | --- | --- |
+| Text in pictures: the pictures left to read (`OcrStep.pending`, every batch of 4) | 1.3 to 1.6 s from `media_text`, 1.7 to 3.1 s from the projections (D249), under a test run's load: a DISTINCT over 52,000 stored files, each with a lookup by its index | to improve: keep the list between batches and look again every few minutes, as the translation does (`REFRESH_SECONDS`), dropping what was kept meanwhile |
+
 ## Confirmed slow
 
 What cannot be made faster, and why. None yet.

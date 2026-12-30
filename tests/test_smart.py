@@ -362,8 +362,8 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
             (3 << 20,),
         )
         self.db.execute(
-            "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-            "VALUES ('bb', 'windows', '1', 'en', 'cats crossing', 'now')"
+            "INSERT INTO projections (resource_kind, resource_key, kind, producer, strength, version, status, value, "
+            "made_at) VALUES ('file', 'bb', 'ocr', 'windows', 1, '1', 'ok', 'cats crossing', 'now')"
         )  # read in its picture
         versions.reindex(self.db, 7, 3 << 20)
         self.db.commit()

@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D249 — Text in pictures and descriptions are projections of their files, Settings' engine order their strength (2026-12-30)
+
+45-TRANSLATION step 5, its first module (Q293: "a"). Each engine's reading of a picture or a video's frames is the
+file's `ocr` projection by that engine (its version: the engine's, and for a video how its frames were picked), its
+text among the texts with the language it was read as; a picture read with no text is still a reading (`ok`, ""),
+as D090 counts it. A vision model's description is the file's `description` projection. An engine's strength is
+Settings' engine order, read when it is used (`ocr.producer`, `readings.stronger`): an engine leaves a picture alone
+that a better one has read, and reordering the engines reads nothing again but changes which reading shows. They move
+from the rebuildable derived.sqlite (`media_text`, `media_description`, dropped) into archive.sqlite, backed up:
+schema 49 carries the user's 48,484 readings and 37,119 descriptions with their dates.
+*Why:* one store for what a producer made of a resource (D236), and readings that take days of the graphics card
+kept in the backed-up file. Rejected: a fixed strength (Q293 "b": the user's order would only pick which engines
+run), and every engine reading every picture (Q293 "c": Windows read 2,913 pictures the 4B model had read).
+
 ## D248 — A circle held by something other than its turn is drawn apart: amber, with "!" (2026-12-30)
 
 The user: "if the job is blocked i want you to render bubble differently so you can see that it has a job but
