@@ -573,6 +573,24 @@ What a rename touches:
   the local folder is the user's choice. Commits keep their history.
 - Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 
+## An event bus: what changes, said once, every view following (2027-01-01)
+
+The user, after downloading the Faces models: Data and models says "here", while This PC still says "People (faces):
+onnxruntime.dll is not downloaded": "i downloaded faces but stats didn't update", "it's a goodcandidate for event
+bus". Each view reads its state once (This PC's list when Settings opens, a component's conditions, a circle's held
+reason, the Doctor's count) and nothing tells it when the state changed.
+
+- **The bus:** in plugpoints, as OSGi's EventAdmin: a module posts an event on a topic with its properties
+  (`kept/model/downloaded` {model}, `kept/settings/changed` {names}, `kept/disk/away` and `kept/disk/back`
+  {folder}, `kept/files/stored` {chat}, `kept/run/ended` {run}); a handler subscribes by topic, wildcards allowed
+  (`kept/model/*`). Delivered after the change is committed, never inside a transaction; a failing handler is logged,
+  never breaks the poster. Across kept's processes (a job's download, serve's page) by serve's agent or a file it
+  watches.
+- **First subscribers:** This PC's list and the module states (`kept/model/*`, `kept/settings/changed`), the run's
+  circles and their held reasons, the other disk's step (`kept/disk/back`: it goes on at once, not at its next look),
+  the Statistics page (Q303), the Doctor's counts; the page hears them through its one status stream, no polling.
+- **Until then:** the settings page asks This PC's list again when a model's download ends.
+
 ## Big portraits in previews, and the user's own CSS (2027-01-01)
 
 The user, on a mirror's preview of an X post filling the card's width with the author's profile picture: "we have a
