@@ -221,9 +221,25 @@ HEARD = (  # a file this engine heard as it hears now
 
 
 def producer(engine: "WhisperEngine") -> projections.Producer:
-    """The engine as a producer of what is said in a file, the only one (Telegram's own transcripts are the
-    message's)."""
+    """The engine as a producer of what is said in a file, below Telegram's own transcripts (strength 2: Q299 "a")."""
     return projections.Producer(SPEECH, engine.name, 1, engine.version, (FILE,), engine.title)
+
+
+# a file with a stronger transcript than Whisper's (Telegram's, Q299 "a"): not heard; one Telegram has none for (not
+# asked, refused, could not) is (the user: "but you should allow whisper too if transcript isn't available")
+STRONGER = (
+    "NOT EXISTS (SELECT 1 FROM projections t WHERE t.resource_kind = 'file' AND t.resource_key = f.sha256 AND "
+    "t.kind = 'speech' AND t.status = 'ok' AND t.strength > 1)"
+)
+
+# each file's strongest transcript only (Whisper's beside Telegram's says it twice), and not Telegram's on the message
+# that holds it in its own text (shown there already)
+SHOWN = (
+    "NOT EXISTS (SELECT 1 FROM projections t WHERE t.resource_kind = 'file' AND t.resource_key = s.resource_key AND "
+    "t.kind = 'speech' AND t.status = 'ok' AND t.strength > s.strength AND trim(t.value) != '') AND NOT (s.producer "
+    "= 'telegram' AND EXISTS (SELECT 1 FROM message_facts x WHERE x.chat_id = f.chat_id AND x.message_id = "
+    "f.message_id AND x.transcribed = 1))"
+)
 
 
 # Videos worth hearing: stored, with sound (not GIFs), of messages without X's captions, not heard by this model
@@ -233,7 +249,7 @@ VIDEOS = (
     "AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' AND f.role NOT LIKE '%thumbnail%' "
     "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND c.message_id = f.message_id "
     "AND c.kind = 'captions' AND c.status = 'ok') "
-    "AND NOT " + HEARD
+    "AND " + STRONGER + " AND NOT " + HEARD
 )
 
 # Voice messages worth hearing: no transcript in the message, and Telegram refused one (or is not asked: {telegram})
@@ -241,7 +257,7 @@ VOICES = (
     "SELECT DISTINCT f.sha256, m.extension, m.storage, 0 FROM message_files f JOIN media m USING (sha256) "
     "JOIN message_facts x ON x.chat_id = f.chat_id AND x.message_id = f.message_id WHERE f.status = 'stored' "
     "AND x.kind = 'voice' AND f.role LIKE '%voice%' AND x.transcribed = 0 {telegram} "
-    "AND NOT " + HEARD
+    "AND " + STRONGER + " AND NOT " + HEARD
 )
 TELEGRAM_REFUSED = (
     "AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND "
@@ -453,7 +469,7 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> di
     heard = db.execute(
         f"SELECT DISTINCT f.message_id, s.value FROM message_files f JOIN projections s ON s.resource_kind = 'file' "
         f"AND s.resource_key = f.sha256 AND s.kind = 'speech' AND s.status = 'ok' WHERE f.chat_id = ? AND "
-        f"f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.value) != ''",
+        f"f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.value) != '' AND {SHOWN}",
         (chat_id, *message_ids),
     ).fetchall()
     languages = projections.languages_of(db, [text for _, text in heard])  # as heard, kept with the text
@@ -598,12 +614,15 @@ ENGINES = (  # Whisper among the transcript sources (D068): for videos and for v
 
 def documents(db: sqlite3.Connection, sha256: str | None = None) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's transcript; one file's with `sha256` (D184)."""
-    one, args = (" AND resource_key = ?", [sha256]) if sha256 else ("", [])
+    one, args = (" AND s.resource_key = ?", [sha256]) if sha256 else ("", [])
     return [
         ("transcript", sha, text)
         for sha, text in db.execute(
-            "SELECT resource_key, group_concat(value, char(10)) FROM projections WHERE resource_kind = 'file' AND "
-            f"kind = 'speech' AND status = 'ok' AND trim(value) != ''{one} GROUP BY resource_key",
+            "SELECT resource_key, group_concat(value, char(10)) FROM projections s WHERE resource_kind = 'file' AND "
+            "kind = 'speech' AND "
+            "status = 'ok' AND trim(value) != '' AND NOT EXISTS (SELECT 1 FROM projections t WHERE t.resource_kind = "
+            "'file' AND t.resource_key = s.resource_key AND t.kind = 'speech' AND t.status = 'ok' AND t.strength > "
+            f"s.strength AND trim(t.value) != ''){one} GROUP BY resource_key",  # its strongest only, once
             args,
         )
     ]
@@ -616,7 +635,7 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
         for r in db.execute(
             "SELECT DISTINCT s.value FROM message_files f JOIN projections s ON s.resource_kind = 'file' AND "
             "s.resource_key = f.sha256 AND s.kind = 'speech' AND s.status = 'ok' WHERE f.chat_id = ? AND "
-            "f.message_id = ? AND f.status = 'stored' AND trim(s.value) != ''",
+            "f.message_id = ? AND f.status = 'stored' AND trim(s.value) != '' AND " + SHOWN,
             (chat_id, message_id),
         )
     ]

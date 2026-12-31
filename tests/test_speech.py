@@ -12,7 +12,8 @@ from cards import cards, flat
 from kept.core import config
 from kept.sources.telegram import raw_messages
 from kept.steps import speech
-from kept.store import archive, media
+from kept.store import archive, media, projections
+from kept.store.projections import FILE
 from kept.viewer import viewer
 
 
@@ -155,6 +156,86 @@ class SpeechTest(unittest.TestCase):
         self.db.commit()
         self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)  # no Premium: Whisper hears it
         self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
+
+    def voice(self, message_id, sha, said=None):
+        """A stored voice message (inline), Telegram's transcript in it when `said`."""
+        note = {
+            "@type": "voiceNote",
+            "voice": {"@type": "file", "id": 2, "size": 3, "remote": {"id": "R", "unique_id": f"V{message_id}"}},
+        }
+        if said:
+            note["speech_recognition_result"] = {"@type": "speechRecognitionResultText", "text": said}
+        raw_messages.record(
+            self.db,
+            {
+                "@type": "message",
+                "id": message_id,
+                "chat_id": 7,
+                "date": 1767225600,
+                "is_outgoing": True,
+                "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                "content": {"@type": "messageVoiceNote", "caption": {"@type": "formattedText", "text": ""},
+                            "voice_note": note},
+            },
+            "history",
+        )  # fmt: skip
+        self.db.execute(
+            "INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
+            "(?, 3, 'audio/ogg', '.ogg', 'inline', x'000102', 'now')",
+            (sha,),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, ?, 'voice_note.voice', 3, 'audio/ogg', 2, 'stored', ?, 'now')",
+            (message_id, f"V{message_id}", sha),
+        )
+        self.db.execute(  # Telegram asked for each: the transcribed one answered, the others refused (no Premium)
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+            "VALUES (7, ?, 'k', 'transcript', 'k', 'now', ?)",
+            (message_id, "ok" if said else "unavailable"),
+        )
+        self.db.commit()
+
+    def test_telegrams_transcript_is_the_voice_files_and_whisper_hears_the_rest(self):
+        """Q299 "a": Telegram's transcript is the file's `speech`, stronger than Whisper: a forwarded copy shows it,
+        and Whisper skips the file; a file Telegram has none for is still heard (the user: "but you should allow
+        whisper too if transcript isn't available")."""
+        from kept.sources.telegram import extras
+
+        shared, other = "v" * 64, "w" * 64
+        said = "a made-up voice note about the weather"
+        self.voice(31 << 20, shared, said)  # transcribed by Telegram
+        self.voice(32 << 20, shared)  # its forwarded copy: the same file, no transcript of its own
+        self.voice(33 << 20, other)  # Telegram refused: no transcript anywhere
+        self.assertEqual(extras.keep_transcripts(self.db, 7), 1)
+        self.db.commit()
+        self.assertEqual(extras.keep_transcripts(self.db, 7), 0)  # once
+        voices = FakeEngine({other: "another made-up sentence"})
+        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)
+        self.assertEqual(voices.heard, [f"{other}.ogg"])  # not the transcribed file, not even for its copy
+        heard = speech.texts_of(self.db, 7, [31 << 20, 32 << 20, 33 << 20])
+        self.assertNotIn(31 << 20, heard)  # its own text shows Telegram's transcript: not twice
+        self.assertEqual([text for _, text in heard[32 << 20]], [said])  # the copy: Telegram's, by its file
+        self.assertEqual([text for _, text in heard[33 << 20]], ["another made-up sentence"])
+        self.assertEqual(speech.documents(self.db, shared), [("transcript", shared, said)])
+
+    def test_whispers_earlier_hearing_gives_way_to_telegrams(self):
+        """A round video Whisper heard before Telegram's transcript came: both kept, Telegram's shown."""
+        from kept.sources.telegram import extras
+
+        sha = "r" * 64
+        self.voice(34 << 20, sha)
+        self.voice(35 << 20, sha, "what Telegram heard")
+        projections.remember_text(self.db, "what Whisper heard", "en")
+        projections.keep(self.db, speech.producer(FakeEngine({})), FILE, sha, projections.OK, "what Whisper heard")
+        extras.keep_transcripts(self.db, 7)
+        self.db.commit()
+        self.assertEqual(
+            [text for _, text in speech.texts_of(self.db, 7, [34 << 20])[34 << 20]], ["what Telegram heard"]
+        )
+        self.assertEqual(
+            self.db.execute("SELECT count(*) FROM projections WHERE resource_key = ?", (sha,)).fetchone()[0], 2
+        )
 
     def test_transcripts_kept_in_derived_become_projections(self):
         """Schema 50 (D250): each transcript, kept in derived.sqlite by 1.3.0, becomes its file's `speech` projection

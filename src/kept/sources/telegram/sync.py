@@ -1018,6 +1018,8 @@ def download_pending(
     progress.finish()
     if replaced and only is None:
         download_pending(td, db, chat_id, label, throttle, settings, result, only=replaced, on_stored=on_stored)
+    if only is None and extras.keep_transcripts(db, chat_id):  # its voice files given Telegram's transcripts (Q299)
+        db.commit()
 
 
 def store_small_photo(
