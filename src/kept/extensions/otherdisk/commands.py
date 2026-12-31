@@ -38,7 +38,9 @@ def move(argv: list[str]) -> int:
         try:
             limit = int(argv[argv.index("--limit") + 1])
         except (IndexError, ValueError):
-            print("--limit takes a number of files", file=sys.stderr)
+            limit = 0
+        if limit < 1:
+            print("--limit takes a number of files, 1 or more", file=sys.stderr)
             return 2
     from kept.extensions.otherdisk import module
 
@@ -50,14 +52,18 @@ def move(argv: list[str]) -> int:
         work = step.pending(db)
         if not work:
             folder = rules.elsewhere or "this PC"
-            away = rules.elsewhere and not otherdisk.reachable(rules.elsewhere, fresh=True)
+            if rules.elsewhere and not otherdisk.reachable(rules.elsewhere, fresh=True):
+                print(f"{folder} does not answer: nothing moves now.")
+                return 1
+            held = len(mover.MoveStep(rules).pending(db))  # those waiting for a step's work
             print(
-                f"{folder} does not answer: nothing moves now."
-                if away
+                f"{held} file{'s' if held != 1 else ''} wait on this PC until their steps are done (text in pictures, "
+                "transcripts, faces, search by meaning); --all moves them now."
+                if held
                 else f"Every file is where it belongs ({folder})."
             )
-            return 1 if away else 0
-        work = work[:limit] if limit else work
+            return 0
+        work = work[:limit] if limit is not None else work
         total = sum(w.payload[3] for w in work)
         print(f"Moving {len(work)} file{'s' if len(work) != 1 else ''} ({units.size(total)}), the biggest first.")
         moved = failed = 0
