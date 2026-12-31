@@ -2,6 +2,33 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D257 — A guide inside kept for the other disk, each step checked as it is done (2027-01-01)
+
+The user, after setting up the NAS step by step in a chat: "inside kept you should have a detailed guidace how to set
+up external share". Settings > Data and models, "Stored files on another disk", opens a guide with a check beside
+each step, run on a click and said in words (what passed, or what failed and what to do):
+
+1. **A share on the NAS:** Synology's steps (Control Panel > Shared Folder > Create: on its volume, the Recycle Bin
+   for administrators, the data checksum on Btrfs, no share encryption, compression off; read and write for the
+   user), QNAP's, and any other's in general words. Its address as Windows sees it (`\\NAS\kept`).
+2. **Reachable from this PC:** the check writes a small file there, reads it back and removes it; refused, it says to
+   open the share in Explorer once and keep the credentials ("Remember my credentials"), as kept runs as this user.
+3. **The check on the NAS itself (optional):** the SSH client (Windows' own, found or how to turn it on; another by
+   its path), SSH on the NAS (Synology: Terminal & SNMP; DSM 7 lets administrators in only), a key for kept alone
+   (the `ssh-keygen` line with the paths filled in), putting it there (the line filled with the user, address and
+   port), the script that lets that key hash only the share's files and the `authorized_keys` prefix (both written
+   out with the paths filled in, and the checks that the script and its folders are not writable by others), and the
+   `~/.ssh/config` block (filled in, `LogLevel ERROR`). Its check writes a file to the share, has the NAS hash it over
+   SSH and compares, then tries a command the key must refuse. Kept shows these texts to copy; it never edits
+   `~/.ssh` or the NAS itself.
+4. **Moving:** what moves (Q308), where downloads land (Q306), the speed cap; then the step starts, its progress on
+   the step's bar.
+
+*Why:* the setup took an hour in a chat, through a missing `ssh-keygen`, a placeholder host name, a non-default port,
+an administrators-only SSH login and a script writable by everyone, each found only by trying; a checked step finds
+each at once. Rejected: kept editing `~/.ssh` or the NAS (another program's and another machine's files: shown to
+copy instead), and a page of instructions without checks (each mistake above would pass unnoticed until the move).
+
 ## D256 — The stored files move to another disk (a NAS) gradually, one checked file at a time (2027-01-01)
 
 The user: "ok let's first design move files to the nas", "i want some setting or job to gradually move", "it's too big
