@@ -1,5 +1,5 @@
 """The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
-the viewer, the app's and the backup folder, the background work's level (Off, Low or Full power: D106, D132),
+the viewer, the app's and the data folder, the background work's level (Off, Low or Full power: D106, D132),
 locking or unlocking the secret store and stopping serve; above Stop serve, the items the modules provide
 (`registry.TrayItem`, D210: Start with Windows), which the tray draws without knowing them. The icon says the level, whether a job runs and whether
 the store is locked (icon.py, D172; the tab's icon is the same), its tooltip the same in words. Windows' own
@@ -25,7 +25,7 @@ log = logging.getLogger("kept.tray")
 # its point (D210, D218): the modules' items in the menu, above Stop serve, in the build's order
 TRAY = registry.declare(registry.Point("kept.tray", registry.TrayItem))
 
-OPEN, LOCK, STOP, UNLOCK, APP_FOLDER, BACKUP_FOLDER, LOG = 1, 2, 3, 4, 5, 6, 11  # 7-10: the levels, a heading
+OPEN, LOCK, STOP, UNLOCK, APP_FOLDER, DATA_FOLDER, LOG = 1, 2, 3, 4, 5, 6, 11  # 7-10: the levels, a heading
 LEVEL_ITEMS = {7: "off", 8: "low", 9: "full"}  # the background work's levels, one menu item each (D132)
 LEVEL_LABELS = {"off": "Off: pause everything", "low": "Low power", "full": "Full power"}
 HEADING = 10  # "Background work:", greyed
@@ -51,7 +51,7 @@ def menu_items(
     items = [
         (OPEN, "Open the viewer", True, False),
         (APP_FOLDER, "Open the app folder", True, False),
-        (BACKUP_FOLDER, "Open the backup folder", True, False),
+        (DATA_FOLDER, "Open the data folder", True, False),
         (LOG, "Open the log", True, False),
         (0, "", False, False),
     ]
@@ -99,14 +99,14 @@ class Tray:
         background: Callable[[], str] | None = None,
         on_background: Callable[[str], object] | None = None,
         on_app_folder: Callable[[], object] | None = None,
-        on_backup_folder: Callable[[], object] | None = None,
+        on_data_folder: Callable[[], object] | None = None,
         on_log: Callable[[], object] | None = None,
         on_unlock: Callable[[], object] | None = None,
         state: Callable[[], icon.State] | None = None,
     ) -> None:
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
         self.on_unlock = on_unlock
-        self.on_app_folder, self.on_backup_folder, self.on_log = on_app_folder, on_backup_folder, on_log
+        self.on_app_folder, self.on_data_folder, self.on_log = on_app_folder, on_data_folder, on_log
         self.background, self.on_background = background, on_background  # its level; set it (D106, D132)
         self.hwnd = None
         self.ready = threading.Event()
@@ -281,7 +281,7 @@ class Tray:
             STOP: self.on_stop,
             UNLOCK: self.on_unlock,
             APP_FOLDER: self.on_app_folder,
-            BACKUP_FOLDER: self.on_backup_folder,
+            DATA_FOLDER: self.on_data_folder,
             LOG: self.on_log,
         }
         names = {}
@@ -306,7 +306,7 @@ class Tray:
                     UNLOCK: "unlock",
                     **{c: "the background level" for c in LEVEL_ITEMS},
                     APP_FOLDER: "the app folder",
-                    BACKUP_FOLDER: "the backup folder",
+                    DATA_FOLDER: "the data folder",
                     LOG: "the log",
                     **names,
                 }[command],
@@ -386,7 +386,7 @@ def start(
     background: Callable[[], str] | None = None,
     on_background: Callable[[str], object] | None = None,
     on_app_folder: Callable[[], object] | None = None,
-    on_backup_folder: Callable[[], object] | None = None,
+    on_data_folder: Callable[[], object] | None = None,
     on_unlock: Callable[[], object] | None = None,
     state: Callable[[], icon.State] | None = None,
     on_log: Callable[[], object] | None = None,
@@ -403,7 +403,7 @@ def start(
         background=background,
         on_background=on_background,
         on_app_folder=on_app_folder,
-        on_backup_folder=on_backup_folder,
+        on_data_folder=on_data_folder,
         on_log=on_log,
         on_unlock=on_unlock,
         state=state,

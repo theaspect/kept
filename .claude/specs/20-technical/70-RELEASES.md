@@ -40,7 +40,7 @@ to semantic versioning".
 
 ## The data's record: who wrote it last
 
-`backup/kept.json` (per environment, backed up with the rest of `backup/`): the build that last opened the data
+`crucial/kept.json` (per environment, backed up with the rest of `crucial/`): the build that last opened the data
 and the formats it left it in:
 
 ```json

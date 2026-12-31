@@ -9,11 +9,11 @@ would lock that unlock out).
 
 ## Warning: the login folder
 
-**`backup/telegram/` in the data folder is the Telegram account.** With a copy of it and the secret store (and any
+**`crucial/telegram/` in the data folder is the Telegram account.** With a copy of it and the secret store (and any
 way into the store: Windows Hello on that PC, a passkey, the passphrase or the recovery key), anyone is signed in as
 the user, with no login code, until the session is ended in Telegram > Settings > Devices. It is never copied,
-uploaded, printed or committed; it exists once (Q80, Q85). A backup of `backup/` therefore holds the account: keep
-it as private as the PC itself, and end the session in Telegram if a copy is ever lost. Details:
+uploaded, printed or committed; it exists once (Q80, Q85): `kept backup` copies `crucial/` without it. A copy of
+`crucial/` made by hand therefore holds the account: keep it as private as the PC itself, and end the session in Telegram if a copy is ever lost. Details:
 [10-ARCHITECTURE, the login folder](10-ARCHITECTURE.md#the-login-folder-tdlibs-database).
 
 ## What is protected, and what is not

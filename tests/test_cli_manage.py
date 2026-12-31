@@ -320,7 +320,10 @@ class ManageTest(unittest.TestCase):
 
         parts = json.loads(self.kept("data", "show", "--output", "json")[1])
         self.assertEqual(parts["folder"], str(Path(self.tmp.name)))
-        self.assertEqual({p["name"] for p in parts["parts"]}, {"backup", "rebuildable", "downloadable"})
+        self.assertEqual(
+            {p["name"] for p in parts["parts"]},
+            {"crucial", "media", "costly", "rebuildable", "downloadable", "scratch"},
+        )
         with mock.patch.object(datafolder, "request_move") as move:  # the program's settings file: not written here
             self.assertEqual(self.kept("data", "move", "D:/kept")[0], 0)
         self.assertEqual(str(move.call_args.args[0]).replace("\\", "/"), "D:/kept")

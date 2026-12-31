@@ -70,6 +70,12 @@ LIST = Path(os.environ.get("PRIVATE_WORDS") or Path.home() / ".config" / "privat
 NOREPLY = "@users.noreply.github.com"
 
 
+def archive_of(folder: Path) -> Path:
+    """A data folder's archive: in crucial/ (D254), or backup/ in a folder kept has not opened since."""
+    levelled = folder / "crucial" / "archive.sqlite"
+    return levelled if levelled.is_file() else folder / "backup" / "archive.sqlite"
+
+
 def data_folders() -> list[Path]:
     named = os.environ.get("PRIVACY_ARCHIVES")
     if named is not None:
@@ -79,7 +85,7 @@ def data_folders() -> list[Path]:
             Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "kept",
             REPO / "dev-data",
         ]
-    return [f for f in candidates if (f / "backup" / "archive.sqlite").is_file()]
+    return [f for f in candidates if archive_of(f).is_file()]
 
 
 class Shared:
@@ -184,7 +190,7 @@ class Terms:
             self.kinds.setdefault(term, kind)
 
     def _read(self, folder: Path) -> None:
-        db = read_only(folder / "backup" / "archive.sqlite")
+        db = read_only(archive_of(folder))
         try:
             for (title,) in db.execute("SELECT title FROM chats"):
                 self._add(title, "chat title")

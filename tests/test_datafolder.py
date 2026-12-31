@@ -19,8 +19,8 @@ class MoveTest(unittest.TestCase):
         base = Path(self.tmp.name)
         self.home, self.target = base / "home", base / "elsewhere" / "kept"
         for name, text in {
-            "backup/archive.sqlite": "archive",
-            "backup/telegram/td.binlog": "login",
+            "crucial/archive.sqlite": "archive",
+            "crucial/telegram/td.binlog": "login",
             "rebuildable/derived.sqlite": "index",
             "downloadable/models/m.gguf": "weights",
             "README.txt": "kept's data",
@@ -45,25 +45,25 @@ class MoveTest(unittest.TestCase):
     def test_a_target_must_be_somewhere_else_and_free(self):
         self.assertIn("full path", datafolder.check_target(Path("kept")))
         self.assertIn("already there", datafolder.check_target(self.home))
-        self.assertIn("inside", datafolder.check_target(self.home / "backup" / "x"))
-        (self.target / "backup").mkdir(parents=True)
-        self.assertIn("already holds backup", datafolder.check_target(self.target))
-        (self.target / "backup").rmdir()
+        self.assertIn("inside", datafolder.check_target(self.home / "crucial" / "x"))
+        (self.target / "crucial").mkdir(parents=True)
+        self.assertIn("already holds crucial", datafolder.check_target(self.target))
+        (self.target / "crucial").rmdir()
         self.assertEqual(datafolder.check_target(self.target), "")
 
     def test_a_move_is_asked_for_then_done_at_the_next_start(self):
         datafolder.request_move(self.target)
         self.assertEqual(config.pending_move(), str(self.target.resolve()))
-        self.assertTrue((self.home / "backup" / "archive.sqlite").exists())  # nothing moves yet
+        self.assertTrue((self.home / "crucial" / "archive.sqlite").exists())  # nothing moves yet
         self.assertTrue(datafolder.move_pending(say=lambda *_: None))
         for name, text in {
-            "backup/archive.sqlite": "archive",
-            "backup/telegram/td.binlog": "login",
+            "crucial/archive.sqlite": "archive",
+            "crucial/telegram/td.binlog": "login",
             "rebuildable/derived.sqlite": "index",
             "downloadable/models/m.gguf": "weights",
         }.items():
             self.assertEqual((self.target / name).read_text(encoding="utf-8"), text, name)
-        self.assertFalse((self.home / "backup").exists())  # moved, never copied
+        self.assertFalse((self.home / "crucial").exists())  # moved, never copied
         self.assertTrue((self.home / "run" / "agent.json").exists())  # kept's own, stays
         self.assertEqual(config.chosen_data_folder(), str(self.target.resolve()))
         self.assertEqual(config.pending_move(), "")
@@ -86,7 +86,7 @@ class MoveTest(unittest.TestCase):
 
         with mock.patch.object(datafolder, "_move", side_effect=failing):
             self.assertFalse(datafolder.move_pending(say=lambda *_: None))
-        self.assertEqual((self.home / "backup" / "archive.sqlite").read_text(encoding="utf-8"), "archive")
+        self.assertEqual((self.home / "crucial" / "archive.sqlite").read_text(encoding="utf-8"), "archive")
         self.assertEqual((self.home / "rebuildable" / "derived.sqlite").read_text(encoding="utf-8"), "index")
         self.assertEqual(config.chosen_data_folder(), "")  # still the default
         self.assertEqual(config.pending_move(), str(self.target.resolve()))  # the request stays, said why

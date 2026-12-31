@@ -60,7 +60,7 @@ class Importer:
     def _temp_root() -> Path:
         from kept.core import config
 
-        folder = config.rebuild_dir() / "tmp"
+        folder = config.scratch_dir() / "tmp"
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 

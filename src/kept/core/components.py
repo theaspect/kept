@@ -91,7 +91,7 @@ class State:
 
 
 def _failures_file() -> Any:
-    return config.rebuild_dir() / "failures.json"
+    return config.scratch_dir() / "failures.json"
 
 
 def failures() -> dict[str, dict[str, str]]:

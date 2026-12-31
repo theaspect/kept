@@ -7,7 +7,7 @@ kept compares each data format of the data folder with the version this build wr
 - the data's is newer, or no transition leads from it: refused untouched, with what to do.
 
 Every command makes the plan first (`__main__`); `kept upgrade --check` prints it and changes nothing. After a run
-the data's record, backup/kept.json, says which build wrote it last and in which formats. This module is the only one
+the data's record, crucial/kept.json, says which build wrote it last and in which formats. This module is the only one
 that imports `kept.transitional`.
 """
 
@@ -46,7 +46,7 @@ class Step:
 
 
 def record_path() -> Path:
-    return config.backup_dir() / RECORD_NAME
+    return config.crucial_dir() / RECORD_NAME
 
 
 def read_record() -> dict[str, Any]:
@@ -108,8 +108,16 @@ def formats() -> dict[str, Any]:
 
 
 def plan() -> list[Step]:
-    """One step per data format, from what the data folder holds now (read only)."""
+    """One step per data format, from what the data folder holds now (read only). A data folder still in its old
+    layout says so alone: its formats are read once it is moved (prepare_folders)."""
     transitional.load()
+    from kept.transitional import folders_levels
+
+    if folders_levels.roots(config.DATA_DIR):
+        return [
+            Step("data folder", "backup, rebuildable", "levels", "migrate", "laid out by level: crucial, media, "
+                 "costly, rebuildable, downloadable, scratch; its formats are checked after it")
+        ]  # fmt: skip
     wanted = formats()
     steps = [
         _numbered(
@@ -117,7 +125,7 @@ def plan() -> list[Step]:
             _archive_version(),
             wanted["archive"],
             transitional.ARCHIVE,
-            "the archive is copied to rebuildable/before-upgrade first",
+            "the archive is copied to scratch/before-upgrade first",
         ),
         _numbered("vault", _vault_version(), wanted["vault"], transitional.VAULT, "the secret store's format"),
     ]
@@ -181,8 +189,8 @@ def _migrate_vault(have: int, want: int) -> None:
 
 
 def write_record() -> None:
-    """backup/kept.json: the build that last opened the data, and its formats."""
-    if not config.backup_dir().exists():
+    """crucial/kept.json: the build that last opened the data, and its formats."""
+    if not config.crucial_dir().exists():
         return
     record = {"written_by": build.identity()["build"], "formats": formats()}
     if read_record() == record:
@@ -190,6 +198,20 @@ def write_record() -> None:
     temp = record_path().with_suffix(".tmp")
     temp.write_text(json.dumps(record, indent=1), encoding="utf-8")
     os.replace(temp, record_path())
+
+
+def prepare_folders(say: Callable[[str], object] = print) -> bool:
+    """The data folder's layout brought to this build's, before anything opens the data or the log (D254): whether
+    anything moved. UpgradeRefused when an older kept still has it open: nothing was moved."""
+    transitional.load()
+    moved = False
+    for move in transitional.FOLDERS:
+        try:
+            moved = move(config.DATA_DIR, say) or moved
+        except Exception as e:  # StillRunning, or a file in the way: what to do
+            raise UpgradeRefused(f"the data folder was not laid out by level: {e}; stop kept from its tray icon "
+                                 "and start it again") from e  # fmt: skip
+    return moved
 
 
 def prepare(say: Callable[[str], object] = print) -> list[Step]:

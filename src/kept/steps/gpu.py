@@ -172,7 +172,7 @@ def need_of(step: "Step") -> Need:
 
 
 def _path() -> Path:
-    return config.DATA_DIR / "rebuildable" / "users.json"
+    return config.DATA_DIR / "scratch" / "users.json"
 
 
 def _locked() -> AbstractContextManager[None]:

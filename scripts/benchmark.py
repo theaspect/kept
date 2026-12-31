@@ -27,11 +27,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 def copy_data(data: Path, into: Path) -> None:
     """The archive and derived.sqlite copied (backup API), media.sqlite linked (read only), as a data folder lays
-    them out."""
-    (into / "backup").mkdir(parents=True)
-    (into / "rebuildable").mkdir(parents=True)
+    them out (its levels, D254; a data folder kept has not opened since still read in its old layout)."""
+    old = not (data / "crucial").is_dir()
+    for level in ("crucial", "media", "rebuildable"):
+        (into / level).mkdir(parents=True)
     for source, target in (
-        (data / "backup" / "archive.sqlite", into / "backup" / "archive.sqlite"),
+        (data / ("backup" if old else "crucial") / "archive.sqlite", into / "crucial" / "archive.sqlite"),
         (data / "rebuildable" / "derived.sqlite", into / "rebuildable" / "derived.sqlite"),
     ):
         if not source.exists():
@@ -43,12 +44,12 @@ def copy_data(data: Path, into: Path) -> None:
         src.close()
         dst.close()
         print(f"copied {source.name}: {source.stat().st_size / 1e9:.1f} GB in {time.perf_counter() - started:.0f} s")
-    media = data / "backup" / "media.sqlite"
+    media = data / ("backup" if old else "media") / "media.sqlite"
     if media.exists():
         try:
-            os.link(media, into / "backup" / "media.sqlite")
+            os.link(media, into / "media" / "media.sqlite")
         except OSError:
-            shutil.copyfile(media, into / "backup" / "media.sqlite")
+            shutil.copyfile(media, into / "media" / "media.sqlite")
 
 
 def operations(a) -> list[tuple[str, object]]:
@@ -154,7 +155,7 @@ def timings(ops, runs: int) -> dict[str, list[float]]:
 
 def _writer(work: Path) -> sqlite3.Connection:
     """The copies only, writable: media.sqlite is linked to the data folder's own and stays untouched."""
-    db = sqlite3.connect(work / "backup" / "archive.sqlite")
+    db = sqlite3.connect(work / "crucial" / "archive.sqlite")
     db.execute("ATTACH DATABASE ? AS derived", (str(work / "rebuildable" / "derived.sqlite"),))
     return db
 

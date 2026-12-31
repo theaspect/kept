@@ -3,16 +3,18 @@
 **The program** (D074): run from the source tree (`<repo>/src/kept`, binaries in `<repo>/build`) or installed as
 the kept app (`<app>/app/kept`, binaries in `<app>/bin`, Python in `<app>/python`).
 
-**The data**, apart from the program, laid out by what it takes to get each part back (the user: "make sure the
-layout clearly signals what is copyable, regeneratable and downloadable"):
+**The data**, apart from the program, a folder for each level of what losing it costs (Q296, Q302, D254; the user
+earlier: "make sure the layout clearly signals what is copyable, regeneratable and downloadable"):
 
     DATA_DIR/                 [data] folder in the program folder's settings.toml (Q83); else
                               %LOCALAPPDATA%/kept for the app, <repo>/dev-data for the source tree
-      backup/                 copy it to back up: it cannot be made again (the archive, media, the login, secrets,
-                              settings)
-      rebuildable/            kept makes it again on its own: safe to delete (indexes, caches, logs)
+      crucial/                cannot be made again: the archive, settings, the secret store, the login
+      media/                  the stored files, which Telegram may have deleted since
+      costly/                 days of the graphics card to make again (translations, readings, speech, vectors)
+      rebuildable/            kept makes it again on its own: the word index, facts, fingerprints
       downloadable/models/    fetched again when needed
-      test/backup, test/rebuildable   the same for Telegram's test servers (--test, D012)
+      scratch/                kept's work: temp files, live state, logs, caches, the copies before upgrades
+      test/<the same>         for Telegram's test servers (--test, D012)
 
 `OUTPUT_DIR` is the current environment's part of it (DATA_DIR, or DATA_DIR/test); tests point it, and DATA_DIR, at a
 temporary folder.
@@ -57,17 +59,20 @@ def home() -> Path:
     return _local() / APP_NAME
 
 
+LEVELS = ("crucial", "media", "costly", "rebuildable", "downloadable", "scratch")  # most precious first (D254)
+
+
 def agent_info() -> Path:
     """The key agent's file: its process, port and token (keys/agent.py writes it; core/processes.py reads its pid).
     In the data folder whose secret store it holds, not the profile: a viewer of another data folder (the source
     tree's dev-data) starts its own agent, and took the installed one's file when they shared it (D160)."""
-    return DATA_DIR / "rebuildable" / "run" / "agent.json"
+    return DATA_DIR / "scratch" / "run" / "agent.json"
 
 
 def serve_info() -> Path:
     """Serve's file: its process, address and the page's write token (`kept stop` asks it to stop, D160). In its data
     folder, not the profile: a viewer of another data folder (the source tree's dev-data) has its own."""
-    return rebuild_dir() / "run" / "serve.json"
+    return scratch_dir() / "run" / "serve.json"
 
 
 def program_settings_file() -> Path:
@@ -139,14 +144,24 @@ def write_data_folder(folder: Path | None) -> None:
 DATA_DIR: Path = default_data_dir()
 
 USE_TEST_DC = False  # --test sets it (D012)
-OUTPUT_DIR: Path  # this environment's data: backup/ and rebuildable/ (D007: not encrypted)
+OUTPUT_DIR: Path  # this environment's data: its levels' folders (D007: not encrypted)
 TDLIB_DIR: Path  # TDLib's encrypted database: the account's auth key (secret)
 TDLIB_FILES_DIR: Path  # TDLib's downloads (not encrypted by TDLib; a cache)
 
 
-def backup_dir() -> Path:
-    """What cannot be made again: the archive, the media, TDLib's database (the login)."""
-    return OUTPUT_DIR / "backup"
+def crucial_dir() -> Path:
+    """What cannot be made again: the archive, TDLib's database (the login)."""
+    return OUTPUT_DIR / "crucial"
+
+
+def media_level_dir() -> Path:
+    """The stored files and media.sqlite: Telegram may have deleted them since."""
+    return OUTPUT_DIR / "media"
+
+
+def costly_dir() -> Path:
+    """What takes days of the graphics card to make again (projections, vectors, faces)."""
+    return OUTPUT_DIR / "costly"
 
 
 def rebuild_dir() -> Path:
@@ -154,13 +169,18 @@ def rebuild_dir() -> Path:
     return OUTPUT_DIR / "rebuildable"
 
 
-def shared_backup_dir() -> Path:
-    """kept for both environments, backed up: the settings and the secret store."""
-    return DATA_DIR / "backup"
+def scratch_dir() -> Path:
+    """kept's work: temp files, live state, caches, the copies before upgrades. Safe to delete while kept is stopped."""
+    return OUTPUT_DIR / "scratch"
+
+
+def shared_crucial_dir() -> Path:
+    """kept for both environments, crucial: the settings and the secret store."""
+    return DATA_DIR / "crucial"
 
 
 def logs_dir() -> Path:
-    return DATA_DIR / "rebuildable" / "logs"
+    return DATA_DIR / "scratch" / "logs"
 
 
 def models_dir() -> Path:
@@ -170,7 +190,7 @@ def models_dir() -> Path:
 
 def temp_dir() -> Path:
     """Scratch space for a step's work files (frames, pictures for a model): on the data's disk, rebuildable."""
-    folder = rebuild_dir() / "temp"
+    folder = scratch_dir() / "temp"
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
@@ -184,7 +204,7 @@ def clean_temp(older_than: float = TEMP_LEFT_SECONDS) -> int:
     import shutil
     import time
 
-    folder = rebuild_dir() / "temp"
+    folder = scratch_dir() / "temp"
     if not folder.is_dir():
         return 0
     cutoff, removed = time.time() - older_than, 0
@@ -212,35 +232,37 @@ def use_environment(production: bool) -> None:
     global USE_TEST_DC, TDLIB_DIR, TDLIB_FILES_DIR, OUTPUT_DIR
     USE_TEST_DC = not production
     OUTPUT_DIR = DATA_DIR if production else DATA_DIR / "test"
-    TDLIB_DIR = OUTPUT_DIR / "backup" / "telegram"
-    TDLIB_FILES_DIR = OUTPUT_DIR / "rebuildable" / "telegram-files"
+    TDLIB_DIR = OUTPUT_DIR / "crucial" / "telegram"
+    TDLIB_FILES_DIR = OUTPUT_DIR / "scratch" / "telegram-files"
 
 
-README = """kept's data
+README = """kept's data, a folder for each level of what losing it costs, the most precious first
 
-backup\\        COPY THIS FOLDER to back up. It cannot be made again.
+crucial\\       BACK IT UP. It cannot be made again.
                  archive.sqlite      messages, their versions, your tags, notes and decisions
-                 media.sqlite, media\\  pictures, videos and files (Telegram may have deleted them since)
                  telegram\\           TDLib's database: YOUR TELEGRAM LOGIN (see the warning below)
                  secrets\\vault.json  the secret store (sealed)
                  settings.toml       optional settings, over the program's own settings.toml
-rebuildable\\   kept makes these again on its own. Safe to delete (kept must not be running):
-                 the search index, OCR and descriptions, caches, TDLib's download cache, logs,
-                 and copies of the archive made before upgrades.
+media\\         BACK IT UP. Pictures, videos and files: Telegram may have deleted them since.
+costly\\        Worth backing up: days of the graphics card to make again (translations, text in
+                 pictures, speech).
+rebuildable\\   kept makes these again on its own in hours: the search index, facts, fingerprints.
 downloadable\\  Fetched again when needed: the models (Whisper, embeddings, vision).
+scratch\\       kept's work: temp files, live state, logs, caches, TDLib's download cache, and copies
+                 of the archive made before upgrades. Safe to delete while kept is stopped.
 test\\          The same, for Telegram's test servers (--test), when used.
 
 The program lives elsewhere; its settings.toml names this folder ([data] folder) when it is not the default.
 
-WARNING: backup\\telegram\\ is your Telegram account. With a copy of it and of the secret store (and any way to
-open the store), anyone is signed in as you, with no login code. kept never copies it. Keep every backup of backup\\
-as private as this PC; if one is ever lost, end kept's session in Telegram > Settings > Devices. Losing the folder
-itself loses nothing archived: log in again with `kept telegram login`.
+WARNING: crucial\\telegram\\ is your Telegram account. With a copy of it and of the secret store (and any way to
+open the store), anyone is signed in as you, with no login code. kept never copies it, `kept backup` neither. If you
+copy crucial\\ yourself, keep the copy as private as this PC; if one is ever lost, end kept's session in Telegram >
+Settings > Devices. Losing the folder itself loses nothing archived: log in again with `kept telegram login`.
 """
 
 
 def write_readme() -> None:
-    """README.txt beside backup/ and rebuildable/ (the data folder; test/ for the test servers): what each part is,
+    """README.txt beside the levels' folders (the data folder; test/ for the test servers): what each part is,
     what to back up, the login folder's warning. Written when missing, and brought up to date while it is still
     kept's own (it starts with kept's heading); a file the user made their own is left alone."""
     path = OUTPUT_DIR / "README.txt"

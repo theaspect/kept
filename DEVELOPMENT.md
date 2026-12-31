@@ -45,18 +45,21 @@ flowchart LR
     job1 & job3 -- asks for the key --> agent
 ```
 
-The data folder (`%LOCALAPPDATA%\kept` for the app, `dev-data\` from the source tree):
+The data folder (`%LOCALAPPDATA%\kept` for the app, `dev-data\` from the source tree), a folder for each level of
+what losing it costs (D254):
 
 | Where | What | Kept safe? |
 | --- | --- | --- |
-| `backup/archive.sqlite` | messages, their versions, chats, links, captures, overlays (the user's own edits) | yes |
-| `backup/media.sqlite`, `backup/media/` | the files, small ones inside the database, big ones beside it | yes |
-| `backup/telegram/` | TDLib's database: **the account's login**, encrypted | yes, never copied |
-| `backup/secrets/` | the secret store: API keys, the TDLib key, sealed with Windows Hello | yes |
-| `rebuildable/derived.sqlite` | what the modules work out: text in pictures, transcripts, the search index, faces | remade if lost |
-| `rebuildable/limits.json`, `users.json` | who holds which named resource, and which graphics card memory | live state |
-| `rebuildable/logs/` | `kept.log`, `tdlib.log`, each job's own log | |
+| `crucial/archive.sqlite` | messages, their versions, chats, links, captures, overlays (the user's own edits), projections | yes |
+| `crucial/telegram/` | TDLib's database: **the account's login**, encrypted | yes, never copied |
+| `crucial/secrets/`, `settings.toml` | the secret store (API keys, the TDLib key, sealed with Windows Hello); settings | yes |
+| `media/media.sqlite`, `media/files/` | the files, small ones inside the database, big ones beside it | yes |
+| `costly/` | days of the graphics card to make again (projections, vectors and faces move here) | worth it |
+| `rebuildable/derived.sqlite` | what the modules work out: the search index, facts, vectors, faces | remade if lost |
 | `downloadable/models/` | the AI models, fetched from Data and models, checked by SHA-256 | refetched |
+| `scratch/limits.json`, `users.json`, `live/` | who holds which named resource and graphics card memory; progress | live state |
+| `scratch/logs/` | `kept.log`, `tdlib.log`, each job's own log | |
+| `scratch/before-upgrade/`, `temp/`, `telegram-files/` | copies before upgrades, work files, TDLib's downloads | |
 
 ### The core and its modules
 

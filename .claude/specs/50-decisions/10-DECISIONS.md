@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D254 — The data folder laid out by level: crucial, media, costly, rebuildable, downloadable, scratch (2027-01-01)
+
+The user's backup levels (Q296), as six flat folders (Q302: "a"): `crucial/` (the archive, the record `kept.json`,
+settings, the secret store, the login, the relink log), `media/` (media.sqlite, the stored files in `files/`),
+`costly/` (days of the graphics card: projections, vectors and faces move here next), `rebuildable/` (derived.sqlite,
+the search caches, Compare's), `downloadable/` (models, tools), `scratch/` (temp files, live state, logs, the viewer's
+cache, Telegram's downloads, the copies before upgrades). `config` has a function a level, `LEVELS` most precious
+first; Settings > Data and models shows each level's size and what losing it costs; the tray's and the menu's folder
+is the data folder, which holds them all. An old layout is moved once by `transitional/folders_levels.py` when kept
+starts (`upgrade.prepare_folders`), before a data-folder move, the log or anything else opens the data: renames on
+one disk, the archive first, so a kept still running (its run files, or the archive held open) refuses the move with
+nothing moved; anything else `backup/` held goes to `crucial/`. `kept upgrade --check` shows the move alone and
+changes nothing. The login stays in `crucial/` and is still never copied (Q80, Q85): `kept backup` copies `crucial/`
+without it.
+*Why:* a folder says at a glance what it costs to lose, and a backup chooses levels, not files. Rejected: the levels
+inside the two old folders (`backup/{crucial,media,costly}`, Q302 b: a level one folder deeper, the names repeated),
+and levels as a listing over the old folders (the README's "copy this folder" would no longer be true of any folder);
+the relink log in `media/`, as Q302's sketch had it (it holds the old texts needed to undo edits: crucial).
+
 ## D253 — The same post found in several chats is one search result, its oldest copy, the others folded under it (2026-12-30)
 
 The user, on a search showing an original and its forward one under the other: "there are could be several messages

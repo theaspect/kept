@@ -12,10 +12,10 @@ llama.cpp built from source with Visual Studio 2022's MSVC, CMake and Ninja, the
 ## Secrets
 
 - **The TDLib database directory holds the account's auth keys.** Anyone with a copy is logged in as the user. It
-  lives in the data folder's `backup/telegram/` (outside the repo: `%LOCALAPPDATA%\kept`; `dev-data/` from the source
+  lives in the data folder's `crucial/telegram/` (outside the repo: `%LOCALAPPDATA%\kept`; `dev-data/` from the source
   tree, git-ignored), encrypted with a key kept in the secret store ([key storage](specs/20-technical/20-KEY-STORAGE.md)).
   Never commit, upload, print or copy it elsewhere, and never log or persist the unsealed key.
-- **`api_id` and `api_hash`** live only in the secret store (`backup/secrets/vault.json`, sealed; D063). Never write
+- **`api_id` and `api_hash`** live only in the secret store (`crucial/secrets/vault.json`, sealed; D063). Never write
   them to a file, a log or the console.
 - **Extracted messages are the user's private conversations.** Test fixtures and code examples use made-up content:
   never real messages, links, accounts, channel names or ids (not even ones seen in a screenshot); `example.com`,

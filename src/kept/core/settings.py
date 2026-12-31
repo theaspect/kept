@@ -17,7 +17,7 @@ from typing import Any
 from kept.core import config, registry
 
 PROGRAM_FILE = config.program_settings_file()  # first: beside the program (Q83)
-SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # then the data's; the page's changes on top (archive)
+SETTINGS_FILE = config.shared_crucial_dir() / "settings.toml"  # then the data's; the page's changes on top (archive)
 
 
 @dataclass(frozen=True)
@@ -417,7 +417,7 @@ def page_changes(db: sqlite3.Connection | None = None) -> dict[str, tuple[Any, s
     it put the lower layers back). Read from the archive; {} without one (or before the migration)."""
     own = db is None
     if own:
-        path = config.backup_dir() / "archive.sqlite"
+        path = config.crucial_dir() / "archive.sqlite"
         if not path.exists():
             return {}
         try:

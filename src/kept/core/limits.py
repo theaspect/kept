@@ -131,7 +131,7 @@ def held_elsewhere(provider: Callable[[str], list[dict[str, Any]]]) -> None:
 
 
 def _path() -> Path:
-    return config.DATA_DIR / "rebuildable" / "limits.json"
+    return config.DATA_DIR / "scratch" / "limits.json"
 
 
 def _locked() -> AbstractContextManager[None]:

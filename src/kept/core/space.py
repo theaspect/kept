@@ -14,7 +14,7 @@ GB = 10**9  # as units.size shows sizes: the setting's 50 GB is shown as 50.0 GB
 
 def disk() -> Path:
     """The data folder (or the nearest of its parents that exists): its disk is where kept writes."""
-    folder = config.backup_dir()
+    folder = config.OUTPUT_DIR
     return next((p for p in (folder, *folder.parents) if p.exists()), folder)
 
 

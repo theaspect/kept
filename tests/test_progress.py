@@ -253,7 +253,7 @@ class ProgressTest(unittest.TestCase):
                     chat_id=7,
                     total_bytes=4000,
                 )
-                live = Path(tmp) / "rebuildable" / "live" / f"{p.live_name}.json"  # one file per step (D061)
+                live = Path(tmp) / "scratch" / "live" / f"{p.live_name}.json"  # one file per step (D061)
                 self.assertTrue(p.live_name.startswith(f"{os.getpid()}-"))
                 self.assertTrue(live.exists())  # at once: the bar shows before the first file
                 self.now += 10

@@ -35,7 +35,7 @@ SAMPLES = 5  # before and after, in the plan's summary
 
 
 def folder() -> Path:
-    return config.backup_dir() / "relink"  # the plan and the log of edits: the old texts, needed to undo
+    return config.crucial_dir() / "relink"  # the plan and the log of edits: the old texts, needed to undo
 
 
 def plan_path() -> Path:

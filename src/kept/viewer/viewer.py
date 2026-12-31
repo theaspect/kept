@@ -164,7 +164,7 @@ CODE_STAMP = _code_stamp()
 
 def _cache_db() -> sqlite3.Connection:
     """rebuildable/viewer-cache.sqlite: derived results only (rebuilt if deleted)."""
-    db = sqlite3.connect(config.rebuild_dir() / "viewer-cache.sqlite", timeout=5)
+    db = sqlite3.connect(config.scratch_dir() / "viewer-cache.sqlite", timeout=5)
     db.execute(
         "CREATE TABLE IF NOT EXISTS memo (name TEXT NOT NULL, chat_id INTEGER NOT NULL, code INTEGER NOT NULL, "
         "firm TEXT NOT NULL, noise TEXT NOT NULL, value TEXT NOT NULL, computed_at REAL NOT NULL, "
@@ -3876,7 +3876,7 @@ class Handler(BaseHTTPRequestHandler):
             except (datafolder.MoveError, ValueError, OSError) as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(b'{"ok": true}')
-        if urlsplit(self.path).path == "/api/open":  # the ☰ menu: the app folder, the backup folder, the log (D189)
+        if urlsplit(self.path).path == "/api/open":  # the ☰ menu: the app folder, the data folder, the log (D189)
             from kept.store import datafolder
 
             length = int(self.headers.get("Content-Length") or 0)
@@ -4727,13 +4727,13 @@ def serve(
             background=background_on if with_scheduler else None,
             on_background=switch_background if with_scheduler else None,
             on_app_folder=lambda: datafolder.open_folder(config.ROOT),
-            on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()),
+            on_data_folder=lambda: datafolder.open_folder(config.DATA_DIR),
             on_log=datafolder.open_log,
             state=icon_state,
         )
         if icon is not None:
             print(
-                "Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
+                "Tray: the icon opens the viewer; right-click it for the app and data folders, to lock or "
                 "unlock the secrets or stop. It shows the level (teal: Full power, half: Low, grey: Off), a "
                 "green dot while a job runs, a padlock while the secrets are locked"
             )

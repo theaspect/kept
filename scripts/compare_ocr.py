@@ -103,7 +103,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
         "--chat-template-kwargs",
         json.dumps({"enable_thinking": False}),
     ]
-    log = open(config.rebuild_dir() / "ocr-compare" / f"{name}.server.log", "wb")  # noqa: SIM115 (the server's)
+    log = open(config.scratch_dir() / "ocr-compare" / f"{name}.server.log", "wb")  # noqa: SIM115 (the server's)
     server = subprocess.Popen(
         command, stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
     )
@@ -187,7 +187,7 @@ def main() -> int:
     only = args[args.index("--only") + 1].split(",") if "--only" in args else None  # e.g. --only Qwen3.5-0.8B
     models = [m for m in MODELS if only is None or m[0] in only]
     config.use_environment(production=True)
-    out = config.rebuild_dir() / "ocr-compare"
+    out = config.scratch_dir() / "ocr-compare"
     out.mkdir(parents=True, exist_ok=True)
     db = archive.connect_readonly()
     try:

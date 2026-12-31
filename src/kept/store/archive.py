@@ -530,12 +530,12 @@ CREATE TABLE derived.picture_fingerprints (
 
 
 def path() -> Path:
-    return config.backup_dir() / "archive.sqlite"
+    return config.crucial_dir() / "archive.sqlite"
 
 
 def backup_dir() -> Path:
-    """The archive copied before each migration (the last BACKUPS_KEPT): rebuildable/before-upgrade (D064, D074)."""
-    return config.rebuild_dir() / "before-upgrade"
+    """The archive copied before each migration (the last BACKUPS_KEPT): scratch/before-upgrade (D064, D074, D254)."""
+    return config.scratch_dir() / "before-upgrade"
 
 
 def _schema(db: sqlite3.Connection) -> int:
@@ -575,8 +575,8 @@ def backup(db: sqlite3.Connection, reason: str) -> Path:
 
 
 def _file(name: str) -> Path:
-    """media.sqlite sits with the archive (backup: it cannot be made again); derived.sqlite is rebuildable (D066)."""
-    return (config.rebuild_dir() if name == DERIVED_FILE else config.backup_dir()) / name
+    """media.sqlite with the stored files (the media level); derived.sqlite rebuildable (D066, D254)."""
+    return (config.rebuild_dir() if name == DERIVED_FILE else config.media_level_dir()) / name
 
 
 def _attach(db: sqlite3.Connection, readonly: bool) -> None:
@@ -855,8 +855,8 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
 def connect() -> sqlite3.Connection:
     """Open the archive, making it when there is none; an archive at another schema is refused untouched (an older
     one is upgraded by `kept upgrade`, which every command runs first)."""
-    config.backup_dir().mkdir(parents=True, exist_ok=True)
-    config.rebuild_dir().mkdir(parents=True, exist_ok=True)
+    for level in (config.crucial_dir(), config.media_level_dir(), config.rebuild_dir()):
+        level.mkdir(parents=True, exist_ok=True)
     config.write_readme()
     db = sqlite3.connect(f"file:{path().as_posix()}", uri=True)
     db.row_factory = sqlite3.Row

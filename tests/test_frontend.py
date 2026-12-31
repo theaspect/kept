@@ -183,7 +183,10 @@ class FrontendTest(unittest.TestCase):
 
     def test_the_data_card_reads_the_folder_and_the_models(self):
         found = json.loads(self.get("/api/data")[2])
-        self.assertEqual([p["name"] for p in found["parts"]], ["backup", "rebuildable", "downloadable"])
+        self.assertEqual(
+            [p["name"] for p in found["parts"]],
+            ["crucial", "media", "costly", "rebuildable", "downloadable", "scratch"],
+        )
         self.assertIn("whisper", [m["key"] for m in found["models"]])
         self.assertTrue(all(m["state"] in ("present", "missing", "partial") for m in found["models"]))
         self.assertIn("<kept-data-folder", (COMPONENTS / "settings.js").read_text(encoding="utf-8"))
@@ -222,9 +225,9 @@ class FrontendTest(unittest.TestCase):
             mock.patch.object(datafolder, "open_folder", side_effect=lambda folder=None: opened.append(folder)),
             mock.patch.object(datafolder, "open_log", side_effect=lambda: opened.append("log")),
         ):
-            self.assertEqual([ask(w) for w in ("app", "backup", "log")], [200, 200, 200])
+            self.assertEqual([ask(w) for w in ("app", "data", "log")], [200, 200, 200])
             self.assertEqual(ask(r"C:\Windows"), 400)  # a path is not a place's name
-        self.assertEqual(opened, [config.ROOT, config.backup_dir(), "log"])
+        self.assertEqual(opened, [config.ROOT, config.DATA_DIR, "log"])
 
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):

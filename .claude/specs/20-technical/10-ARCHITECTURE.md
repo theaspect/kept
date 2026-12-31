@@ -38,11 +38,14 @@ kept/upgrade.py      the upgrade plan; kept/transitional/: the code that upgrade
 ```
 
 The data, apart from the program (`%LOCALAPPDATA%\kept` for the app; D074, [50-DEPLOYMENT](50-DEPLOYMENT.md)):
-`backup/` (the archive, the media, **the login folder**, the secret store), `rebuildable/`, `downloadable/`.
+a folder for each level of what losing it costs (Q302, D254): `crucial/` (the archive, settings, the secret store,
+**the login folder**), `media/` (the stored files), `costly/` (days of the graphics card: projections, vectors, faces),
+`rebuildable/` (the word index, facts, fingerprints), `downloadable/` (models, tools), `scratch/` (temp files, live
+state, logs, caches, the copies before upgrades).
 
 ## The login folder (TDLib's database)
 
-`backup/telegram/` (`config.TDLIB_DIR`, TDLib's `database_directory`) is what keeps kept signed in to Telegram:
+`crucial/telegram/` (`config.TDLIB_DIR`, TDLib's `database_directory`) is what keeps kept signed in to Telegram:
 
 | File | What |
 | --- | --- |

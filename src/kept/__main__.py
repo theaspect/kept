@@ -25,6 +25,14 @@ def main(argv: list[str]) -> int:
 
     if install.wait_for_previous() and command == "serve":  # restarted by the guide (D128): its page reloads itself
         argv = [*argv, "--no-browser"]
+    laid_out = False
+    checking = command == "upgrade" and "--check" in argv
+    if command != "agent" and not checking and not os.environ.get("KEPT_JOB_RUN"):  # before a move, the log, the data
+        try:
+            laid_out = upgrade.prepare_folders()
+        except upgrade.UpgradeRefused as e:
+            print(f"Not opened: {e}. Nothing was changed.")
+            return 5
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
         from kept.keys import agent
         from kept.store import datafolder
@@ -45,6 +53,8 @@ def main(argv: list[str]) -> int:
     logfile.logger.info(
         "%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(), build.identity()["build"]
     )
+    if laid_out:
+        logfile.logger.info("upgrade: the data folder is laid out by level (D254)")
     if command == "version" and argv[2:3] == ["check"]:  # asks GitHub, only when asked (D123)
         from kept.core import updates
 

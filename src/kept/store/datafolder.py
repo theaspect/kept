@@ -13,10 +13,13 @@ from typing import Any
 
 from kept.core import config, registry
 
-PARTS = (
-    ("backup", "copy it to back up: it cannot be made again"),
-    ("rebuildable", "kept makes it again on its own"),
-    ("downloadable", "fetched again when needed"),
+PARTS = (  # the levels (D254), most precious first: what losing each costs
+    ("crucial", "cannot be made again: messages, your tags and notes, settings, the secret store, the login"),
+    ("media", "the stored files: Telegram may have deleted them since"),
+    ("costly", "days of the graphics card to make again: translations, text in pictures, speech"),
+    ("rebuildable", "kept makes it again on its own in hours: the search index, facts, fingerprints"),
+    ("downloadable", "fetched again when needed: the models and tools"),
+    ("scratch", "kept's work, safe to delete while kept is stopped: temp files, logs, caches"),
 )
 
 
@@ -115,7 +118,7 @@ def empty(key: str) -> int:
 
 
 # What a move carries: the data's own parts (kept's home also holds run/, which stays with the program's user).
-MOVED = ("backup", "rebuildable", "downloadable", "test", "README.txt")
+MOVED = (*config.LEVELS, "test", "README.txt")
 
 
 class MoveError(Exception):
@@ -228,15 +231,15 @@ def open_log() -> None:
         subprocess.Popen(["xdg-open", str(log_file)])
 
 
-PLACES = {"app": "the app folder", "backup": "the backup folder", "log": "the log"}  # what the page may open (D189)
+PLACES = {"app": "the app folder", "data": "the data folder", "log": "the log"}  # what the page may open (D189)
 
 
 def open_place(what: str) -> None:
     """One of PLACES, by its name: the page names a place, never a path."""
     if what == "app":
         open_folder(config.ROOT)
-    elif what == "backup":
-        open_folder(config.backup_dir())
+    elif what == "data":
+        open_folder(config.DATA_DIR)
     elif what == "log":
         open_log()
     else:

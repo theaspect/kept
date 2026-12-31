@@ -18,7 +18,7 @@ class TrayTest(unittest.TestCase):
             [
                 (tray.OPEN, True),
                 (tray.APP_FOLDER, True),
-                (tray.BACKUP_FOLDER, True),
+                (tray.DATA_FOLDER, True),
                 (tray.LOG, True),
                 (0, False),
                 (tray.LOCK, True),
@@ -74,8 +74,8 @@ class TrayTest(unittest.TestCase):
     def test_the_folder_items_open_the_app_and_the_backup_folder(self):  # and the log (D189)
         labels = {c: label for c, label, _, _ in tray.menu_items(True)}
         self.assertEqual(
-            (labels[tray.APP_FOLDER], labels[tray.BACKUP_FOLDER], labels[tray.LOG]),
-            ("Open the app folder", "Open the backup folder", "Open the log"),
+            (labels[tray.APP_FOLDER], labels[tray.DATA_FOLDER], labels[tray.LOG]),
+            ("Open the app folder", "Open the data folder", "Open the log"),
         )
         opened = []
         icon = tray.Tray(
@@ -85,13 +85,13 @@ class TrayTest(unittest.TestCase):
             on_stop=None,
             is_open=lambda: True,
             on_app_folder=lambda: opened.append("app"),
-            on_backup_folder=lambda: opened.append("backup"),
+            on_data_folder=lambda: opened.append("data"),
             on_log=lambda: opened.append("log"),
         )
-        icon._do(tray.BACKUP_FOLDER)
+        icon._do(tray.DATA_FOLDER)
         icon._do(tray.APP_FOLDER)
         icon._do(tray.LOG)
-        self.assertEqual(opened, ["backup", "app", "log"])
+        self.assertEqual(opened, ["data", "app", "log"])
 
     def test_the_modules_items_are_drawn_above_stop_serve_and_chosen(self):  # D210: modules provide, the tray shows
         from kept.core import registry

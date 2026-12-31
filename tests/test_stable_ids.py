@@ -188,7 +188,7 @@ class StableIdsTest(unittest.TestCase):
         fresh_folder = Path(self.tmp.name) / "fresh"
         config.OUTPUT_DIR = config.DATA_DIR = fresh_folder
         fresh = archive.connect()
-        upgraded = sqlite3.connect(Path(self.tmp.name) / "backup" / archive.path().name)
+        upgraded = sqlite3.connect(Path(self.tmp.name) / "crucial" / archive.path().name)
         try:
             for kind_name in NEW_ONLY:
                 kind, name = kind_name.split()

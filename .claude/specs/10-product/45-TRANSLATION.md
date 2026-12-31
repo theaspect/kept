@@ -162,6 +162,10 @@ of the archive is tried on a copy first.
    consistently while kept runs; the copy before an upgrade holds the crucial level only. Projections leave the archive
    for their own file in the costly level (Q284's "in the archive, backed up" becomes "in the costly level, backed up
    when chosen"), and the vectors join them there (D251 revisited).
+   Its steps (Q300, Q301, Q302: "a" each), one commit each: 1. the levels' folders, moved once (D254, built
+   2027-01-01); 2. projections into `costly/projections.sqlite`, attached; 3. vectors and faces into `costly/`;
+   4. `kept backup`: one mirror folder chosen in Settings, updated in place (the databases copied consistently,
+   a stored file only when new), on demand (the command, a button) and on an optional schedule, off by default.
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
    what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
    components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.

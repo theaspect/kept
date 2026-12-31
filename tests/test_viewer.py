@@ -728,7 +728,7 @@ class ViewerTest(unittest.TestCase):
     def test_a_running_sync_shows_its_progress_bar(self):
         import time
 
-        live = config.rebuild_dir() / "live"
+        live = config.scratch_dir() / "live"
         live.mkdir(parents=True, exist_ok=True)
         state = {
             "pid": 1111,

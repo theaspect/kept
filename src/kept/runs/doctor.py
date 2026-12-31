@@ -381,7 +381,7 @@ def fix(
 
 
 def report_path() -> Path:
-    return config.rebuild_dir() / "doctor.json"
+    return config.scratch_dir() / "doctor.json"
 
 
 def save(db: sqlite3.Connection, found: list[Finding], fixed: dict[str, Any] | None, seconds: float) -> None:

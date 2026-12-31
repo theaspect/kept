@@ -10,6 +10,7 @@ before the first release and that code removed (2026-12-15); what came after is 
 
 import sqlite3
 from collections.abc import Callable
+from pathlib import Path
 
 # archive schema number -> what makes it from the number before (applied after a backup, in order, each in one
 # transaction): the SQL, or a function given the connection when SQL alone cannot (re-keying JSON, D111)
@@ -17,6 +18,10 @@ ARCHIVE: dict[int, str | Callable[[sqlite3.Connection], None]] = {}
 
 # secret store format number -> a function(data: dict) -> dict that makes it from the number before
 VAULT: dict[int, Callable[[dict], dict]] = {}
+
+# the data folder's layout: functions (data folder, say) -> whether they moved anything, run when kept starts before
+# anything opens the data (D254)
+FOLDERS: list[Callable[[Path, Callable[[str], object]], bool]] = []
 
 MODULES: list[str] = [  # the transitions' module names, imported by load() so each registers itself
     "archive_0033_job_queue",
@@ -48,11 +53,12 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0059_x_post_projections",
     "archive_0060_linked_projections",
     "archive_0061_drop_grok_captures",
+    "folders_levels",
 ]
 
 
 def load() -> None:
-    """Import every transition (each fills ARCHIVE or VAULT)."""
+    """Import every transition (each fills ARCHIVE, VAULT or FOLDERS)."""
     import importlib
 
     for name in MODULES:

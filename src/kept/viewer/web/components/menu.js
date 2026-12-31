@@ -11,7 +11,7 @@ import { post } from '@kept/base.js';
 
 const PLACES = [  // what the ☰ menu opens on this PC, as the tray does (D189)
   ['app', '📁', 'Open the app folder', 'where kept is installed: its program and its own Python'],
-  ['backup', '🗄', 'Open the backup folder', 'what to back up: the archive, the media, the secret store'],
+  ['data', '🗄', 'Open the data folder', 'a folder for each level of what losing it costs: crucial, media, costly, ...'],
   ['log', '📜', 'Open the log', "kept's log, in this PC's viewer for text files"],
 ];
 const LOCKED_TIP = "The secret store is locked: Telegram's syncs and downloads wait. Click to unlock it";

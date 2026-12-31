@@ -197,7 +197,7 @@ _LIVE_NUMBERS = itertools.count(1)
 def live_dir() -> Path:
     from kept.core import config
 
-    return config.rebuild_dir() / "live"
+    return config.scratch_dir() / "live"
 
 
 LIVE_STALE = 60  # seconds: a live file this old counts only while its process still runs (asked of Windows)

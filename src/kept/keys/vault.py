@@ -64,7 +64,7 @@ class Locked(VaultError):
 
 
 def path() -> Path:
-    return config.shared_backup_dir() / "secrets" / "vault.json"
+    return config.shared_crucial_dir() / "secrets" / "vault.json"
 
 
 def _b64(data: bytes) -> str:

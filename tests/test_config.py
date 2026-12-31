@@ -15,8 +15,12 @@ from kept.core import config
 class LayoutTest(unittest.TestCase):
     def test_the_layout_names_what_it_takes_to_get_it_back(self):
         with mock.patch.object(config, "OUTPUT_DIR", Path("D:/k")), mock.patch.object(config, "DATA_DIR", Path("D:/k")):
-            self.assertEqual(config.backup_dir(), Path("D:/k/backup"))
+            self.assertEqual(config.crucial_dir(), Path("D:/k/crucial"))
+            self.assertEqual(config.media_level_dir(), Path("D:/k/media"))
+            self.assertEqual(config.costly_dir(), Path("D:/k/costly"))
             self.assertEqual(config.rebuild_dir(), Path("D:/k/rebuildable"))
+            self.assertEqual(config.scratch_dir(), Path("D:/k/scratch"))
+            self.assertEqual(config.logs_dir(), Path("D:/k/scratch/logs"))
             self.assertEqual(config.models_dir(), Path("D:/k/downloadable/models"))
             self.assertEqual(config.model_path("x.gguf"), Path("D:/k/downloadable/models/x.gguf"))
             self.assertEqual(config.model_path("C:/models/y.gguf"), Path("C:/models/y.gguf"))
@@ -42,7 +46,7 @@ class LayoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "OUTPUT_DIR", Path(tmp) / "data"):
             config.write_readme()
             readme = Path(tmp) / "data" / "README.txt"
-            self.assertIn("COPY THIS FOLDER", readme.read_text(encoding="utf-8"))
+            self.assertIn("crucial\\       BACK IT UP", readme.read_text(encoding="utf-8"))
             self.assertIn("is your Telegram account", readme.read_text(encoding="utf-8"))  # the login's warning
             readme.write_text("kept's data\n(an older text)", encoding="utf-8")
             config.write_readme()
