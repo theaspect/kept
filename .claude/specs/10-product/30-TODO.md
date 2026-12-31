@@ -22,6 +22,44 @@ The floor of free space is built (D247). Three limits proposed with it, postpone
 - **A total per source:** a cap on what each source may take in all (Tube at most 200 GB, say), its downloads
   stopping once reached and the circle held (D248) with why.
 
+## Levels on other disks: the files on a NAS, kept working without it (2027-01-01)
+
+**The stored files first, designed (D256, Q306-Q309):** a setting naming the folder, a background step moving them
+one checked file at a time, a health check job; to build. The rest below stays a sketch.
+
+The user: "what if we move big downloadable file into nas and system should be able to work even if the some of
+database files isn't available. so i will keep only crucial on my laptop and move files onto nas, or even database.
+It's a big work how to make it failsafe/failover. if not available at the moment, just skip or pause. it's a good
+fit into requirement/limitation framework. after i'm back into my hom network it should gradually pickup and
+continue work". A design to settle before building (D254's levels make it possible):
+
+1. **Each level's folder is a setting** (Settings > Data and models), the data folder's by default; `crucial` stays
+   on this PC.
+2. **Files and databases differ.** The stored files (`media/files`: 310 GB) are written once and never changed, named
+   by their hash: they fit a NAS, read and written over SMB. A SQLite database must not be written on a share: WAL
+   needs shared memory on one machine and SMB's locks are not trusted (SQLite's own advice), so a database there
+   risks corruption. The databases (media.sqlite 7 GB with the small files inside, projections 0.5 GB, derived
+   3.8 GB) stay on this PC, their copy on the NAS made by `kept backup` (5b.4); a level holding a database moves
+   only as a whole, read-only while away, if at all.
+3. **Away is a condition, not a failure** (D239's conditions, the held state D245): a level's folder is looked at
+   cheaply (a stat in a thread with a timeout, as an unreachable share can hang it for 20 s and more; the answer kept
+   a minute). While it is away:
+   - the steps needing it are held, said as such ("the files are on \\nas\kept, not reachable now"), the circle
+     amber; nothing is marked failed, missing or gone;
+   - the Doctor's "stored files missing from disk" skips an away folder: it never queues 300 GB to download again;
+   - new downloads land in a folder on this PC within the free-space floor (D247) and move to the NAS once it is back;
+   - a card shows what is on this PC (the text, small files and thumbnails inside media.sqlite) and says of a big file
+     "on the NAS, not reachable now".
+4. **Back home:** the held steps go on, the files that landed here move over at an unhurried pace, below normal
+   priority; nothing in a burst.
+5. **Never:** removing, "repairing" or downloading again anything because a folder is away; a timeout is not an
+   absence.
+
+Ties: the offline switch (below), the free-space floor and its other limits (above), the backup levels (5b.4), the
+network-path check offered on 2026-12-30 ("is it possible to run from network samba mount?"), and Q258's "later
+kept will migrate on nas". To ask before building: which levels go to the NAS beyond the stored files; whether
+videos play straight off the NAS at home; how much may land on this PC while away.
+
 ## The lean core: what is left (2026-12-20; items 1 to 13 done: D145, D148)
 
 A structure analysis (at `a0a9650`) measured the code against 90-MODULES: 12 dependencies it forbids and one

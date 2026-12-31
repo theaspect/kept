@@ -2,6 +2,29 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D256 — The stored files move to another disk (a NAS) gradually, one checked file at a time (2027-01-01)
+
+The user: "ok let's first design move files to the nas", "i want some setting or job to gradually move", "it's too big
+and couldn't be moved instantly" (310 GB). Settings > Data and models, "Stored files on another disk": a folder
+(`\\nas\kept`, `D:\kept-files`), empty by default; changing it moves nothing at once. A background step moves the
+files there one at a time, biggest first, at low priority and the background power level, an optional speed cap (none
+by default): each copied as `.part`, checked, renamed into place, recorded in its media row as being there (so kept
+never probes the NAS to find a file), then deleted here; stopped anywhere, the next run goes on. Emptying the setting
+moves them back the same way. Which files (Q308: "a, configurable"): every file stored beside the database (24,469,
+310 GB), or those over a size, or videos only; media.sqlite and its small files, and every database, stay on this PC
+(SQLite is not written on a share: WAL needs one machine, SMB's locks are not trusted). New downloads (Q306: "a
+configurable") land here and the step moves them, or go straight there while it is reachable. The check before this
+PC's copy is deleted (Q307, Q309: "a, configurable with b as a substitution"): the copy's SHA-256 worked out on the NAS
+over SSH (`sha256sum` there: only the hash travels; the SSH client's path, the host as `~/.ssh/config` names it, and
+the folder's path as the NAS sees it are settings; the user's own keys, kept stores no secret), else the copy read back
+and hashed here. A health check job checks what is there: sizes only (quick), or every hash, on the NAS when SSH is set.
+While the folder is unreachable the step is held (D245's look), nothing is marked failed or missing, the Doctor's
+missing-file check skips it, a card says "on the NAS, not reachable now", and back home everything goes on gradually.
+*Why:* 310 GB cannot move at once and the laptop must stay usable meanwhile; a file is in exactly one place at any
+moment, recorded. Rejected: moving the data folder (today's move, at the next start, all at once), a database on the
+share, probing both places for every file, and a check of sizes only before deleting (the laptop's copy is the only
+one, and Telegram may have deleted the original).
+
 ## D255 — What kept fetches for a message is what the message itself links: one level, never deeper (2027-01-01)
 
 The user, on a message linking two videos whose card showed nine downloaded: "how we get other?", then "it could go
