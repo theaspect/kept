@@ -573,6 +573,19 @@ What a rename touches:
   the local folder is the user's choice. Commits keep their history.
 - Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 
+## Big portraits in previews, and the user's own CSS (2027-01-01)
+
+The user, on a mirror's preview of an X post filling the card's width with the author's profile picture: "we have a
+huge portraits it's useless mostly. i want to be able to have some css overrides to hide it later". Two parts:
+
+1. **The user's own stylesheet:** a `user.css` in the data folder's `crucial/` (kept with the settings, backed up),
+   loaded after kept's own on every page, its path and an Edit button on Settings > Viewer; a broken rule only
+   breaks the look, never a page. The cards carry stable classes to aim at (a preview's picture as `preview-photo`,
+   an author's avatar as `avatar`, a mirror's preview by its mirror's name).
+2. **Portraits told apart:** a preview's picture that is the author's profile picture (an X preview's
+   `profile_images` address, a small square picture scaled up) drawn small beside the name, not across the card;
+   a CSS rule can then hide it altogether.
+
 ## Download on demand (Q305, 2027-01-01)
 
 The user: "for future write an idea ability to download on-demand". A linked video, a file or a page kept does not
