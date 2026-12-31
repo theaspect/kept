@@ -182,10 +182,13 @@ def _locked() -> AbstractContextManager[None]:
     return filelock.locked(_path().parent / "users.lock", "the GPU record", RECORD_WAIT)
 
 
-def _alive(pid: int) -> bool:
+def _alive(entry: dict[str, Any]) -> bool:
+    """Its process runs, and started before it used the card (a number Windows gave again is not it)."""
     from kept.core import processes
 
-    return pid == os.getpid() or processes.running(pid)
+    pid = int(entry.get("pid", 0))
+    since = entry.get("since")
+    return pid == os.getpid() or processes.running(pid, float(since) if isinstance(since, (int, float)) else None)
 
 
 def _load() -> list[dict[str, Any]]:
@@ -193,7 +196,7 @@ def _load() -> list[dict[str, Any]]:
         entries = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [e for e in entries if isinstance(e, dict) and _alive(int(e.get("pid", 0)))]
+    return [e for e in entries if isinstance(e, dict) and _alive(e)]
 
 
 def _save(entries: list[dict[str, Any]]) -> None:

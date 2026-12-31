@@ -158,7 +158,9 @@ class JobsTest(unittest.TestCase):
             return ended.add(pid) if pid == 4242 else None
 
         with (
-            mock.patch.object(jobs, "alive", side_effect=lambda pid: pid not in ended and pid not in killed),
+            mock.patch.object(
+                jobs, "alive", side_effect=lambda pid, started_at=None: pid not in ended and pid not in killed
+            ),
             mock.patch("os.kill", side_effect=signal),
             mock.patch("os.killpg", side_effect=signal, create=True),
         ):

@@ -168,7 +168,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     runs = []
     for row in db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT 30").fetchall():
-        live = row["finished_at"] is None and jobs.alive(row["pid"])
+        live = row["finished_at"] is None and jobs.alive(row["pid"], row["started_at"])
         job = jobs.JOBS.get(row["job"])
         runs.append(
             {
@@ -270,12 +270,12 @@ def log_html(db: sqlite3.Connection, run: int) -> str | None:
 
 def log_json(db: sqlite3.Connection, run: int) -> dict[str, Any] | None:
     """The log page's refresh: the end of the log, and whether the run goes on."""
-    row = db.execute("SELECT log, finished_at, pid FROM job_runs WHERE id = ?", (run,)).fetchone()
+    row = db.execute("SELECT log, finished_at, pid, started_at FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None:
         return None
     return {
         "text": jobs.tail(row["log"]) if row["log"] else "",
-        "running": not row["finished_at"] and jobs.alive(row["pid"]),
+        "running": not row["finished_at"] and jobs.alive(row["pid"], row["started_at"]),
     }
 
 

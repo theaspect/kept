@@ -405,7 +405,7 @@ class ManageTest(unittest.TestCase):
                 },
             )
             with (
-                mock.patch.object(processes, "running", side_effect=lambda pid: serving.is_alive()),
+                mock.patch.object(processes, "running", side_effect=lambda pid, since=None: serving.is_alive()),
                 mock.patch("builtins.input", return_value="n"),
             ):
                 code, out, _ = self.kept("stop")  # asked, and declined

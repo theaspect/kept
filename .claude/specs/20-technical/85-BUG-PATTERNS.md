@@ -33,6 +33,8 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - A deferred SQLite transaction read a stale snapshot and failed at once when another job had written. The sync of
   Saved Messages died that way (2026-12-16, `archive.connect`'s IMMEDIATE).
 - Resource slots and the GPU record's lock file could wait forever.
+- A dead run's lease held Telegram's session and the graphics card for two days: its process number had gone to
+  Steam's, and a holder was checked by its number alone (2027-01-01: `kept telegram whoami` waited for it).
 - The opposite: a loop that never waits. The scheduler's `continue` while background work was off jumped past the
   loop's `wait` at its bottom, and serve spun a whole core reopening the archive (2026-12-19).
 
@@ -41,6 +43,8 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - A polling loop waits on every path: no `continue` (nor early `return` into the loop) before its wait; the body in
   a method of its own, the wait in the loop.
 - A holder that has nothing to do gives the lock up when someone waits.
+- A holder is its process only if that process started before it held: `processes.running(pid, since)`, never
+  the number alone (Windows gives numbers again).
 - Every path into a shared native resource (TDLib's `td_receive`) goes through one guard; grep for direct calls.
 
 ## 3. An exception of the wrong class escapes its handler

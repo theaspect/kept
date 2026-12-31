@@ -115,7 +115,7 @@ def run_state(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]
     for row in db.execute("SELECT * FROM job_runs WHERE job = 'folder-compare' ORDER BY id DESC LIMIT 50"):
         if folder not in json.loads(row["argv"] or "[]"):
             continue
-        live = row["finished_at"] is None and jobs.alive(row["pid"])
+        live = row["finished_at"] is None and jobs.alive(row["pid"], row["started_at"])
         return {
             "run": row["id"],
             "state": jobs_page._state(row, live),

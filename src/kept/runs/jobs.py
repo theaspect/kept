@@ -340,18 +340,27 @@ def record_finish(db: sqlite3.Connection, run: int, exit_code: int) -> None:
     db.commit()
 
 
-def alive(pid: int | None) -> bool:
-    """Is a job's process still running (core/processes.py)."""
+def alive(pid: int | None, started_at: str | None = None) -> bool:
+    """Is a job's process still running (core/processes.py); with its run's start, the process that started it (a
+    number Windows gave again is not it)."""
     from kept.core import processes
 
-    return bool(pid) and processes.running(pid)
+    if not pid:
+        return False
+    since = None
+    if started_at:
+        try:
+            since = datetime.fromisoformat(started_at).timestamp()
+        except ValueError:
+            since = None
+    return processes.running(pid, since)
 
 
 def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
     """Runs not finished whose process is alive; a run whose process died without recording its end is closed."""
     found = []
     for row in db.execute("SELECT * FROM job_runs WHERE finished_at IS NULL ORDER BY id").fetchall():
-        if alive(row["pid"]):
+        if alive(row["pid"], row["started_at"]):
             found.append(row)
         else:
             db.execute(
@@ -773,7 +782,7 @@ def stop(db: sqlite3.Connection, run: int, why: int = 1) -> str:
     """Ask a run to stop as Ctrl+C would: it ends within seconds; what it kept stays (D089). `why` is what its log
     says (STOP_REASONS): the Jobs page or `kept jobs stop`, or serve stopping."""
     row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
-    if row is None or row["finished_at"] or not alive(row["pid"]):
+    if row is None or row["finished_at"] or not alive(row["pid"], row["started_at"]):
         return "not running"
     # the flag reaches it always (the run watches it: watch_stop); the signal is quicker, but on Windows only a
     # process of the same console gets it: not a run started before serve was restarted

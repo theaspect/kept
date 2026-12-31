@@ -146,6 +146,32 @@ class LimitsTest(unittest.TestCase):
         with mock.patch("kept.core.processes.running", return_value=False):  # what limits asks (lean core 9)
             limits.take("one", "the living", wait=0).release()
 
+    def test_a_process_started_after_a_lease_is_not_its_holder(self):
+        """Windows gives a process's number again: a dead run's lease held Telegram's session for two days under
+        Steam's number (2027-01-01). The holder is the process only if it started before it held."""
+        import subprocess
+        import time
+
+        from kept.core import processes
+
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            time.sleep(0.5)
+            self.assertTrue(processes.running(child.pid))
+            self.assertTrue(processes.running(child.pid, time.time()))  # started before now: it holds
+            self.assertFalse(processes.running(child.pid, time.time() - 3600))  # started after: another process
+            lease = {"id": "a", "name": "one", "what": "a dead run", "state": "holds", "mode": "write"}
+            path = config.DATA_DIR / "scratch" / "limits.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps([{**lease, "pid": child.pid, "since": time.time() - 3600}]), encoding="utf-8")
+            limits.take("one", "the living", wait=0).release()  # the old lease is not the child's
+            path.write_text(json.dumps([{**lease, "pid": child.pid, "since": time.time()}]), encoding="utf-8")
+            with self.assertRaises(limits.Busy):
+                limits.take("one", "another", wait=0)  # the child's own lease: it holds
+        finally:
+            child.kill()
+            child.wait(10)
+
     def test_running_jobs_hold_their_names_once_and_not_against_themselves(self):
         db = archive.connect()
         try:

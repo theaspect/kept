@@ -94,6 +94,7 @@ class CompareTest(unittest.TestCase):
     def test_the_page_follows_its_run(self):  # "i don't see if it failed stuck or don't even started"
         import json
         import os
+        from datetime import UTC, datetime
 
         from kept.extensions.compare import module
 
@@ -108,8 +109,8 @@ class CompareTest(unittest.TestCase):
         argv = json.dumps(["kept", "compare", "folder", folder])
         self.db.execute(
             "INSERT INTO job_runs (id, job, argv, how, pid, started_at, log) VALUES (71, 'folder-compare', ?, "
-            "'web page', ?, '2026-01-01T00:00:00+00:00', 'logs/jobs/71.log')",
-            (argv, os.getpid()),  # this test's own process: alive
+            "'web page', ?, ?, 'logs/jobs/71.log')",
+            (argv, os.getpid(), datetime.now(UTC).isoformat(timespec="seconds")),  # this test's own process: alive
         )
         found = module.run_state(self.db, {"folder": folder})
         self.assertEqual((found["state"], found["run"], found["log"]), ("running", 71, "/jobs/71/log"))

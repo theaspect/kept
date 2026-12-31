@@ -43,7 +43,7 @@ class MendTest(unittest.TestCase):
             (
                 job,
                 os.getpid() if alive else None,
-                (finished or NOW).isoformat(),
+                (finished or (datetime.now(UTC) if alive else NOW)).isoformat(),  # a live one: after this process began
                 finished.isoformat() if finished else None,
                 0 if finished else None,
             ),
