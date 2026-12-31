@@ -424,7 +424,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
         max=256 * MB,
         unit="KB",
         scale=1024,
-        help="Smaller files go inside SQLite, bigger ones beside it in output/media.",
+        help="Smaller files go inside the archive (media.sqlite), bigger ones beside it in media\\files.",
         applies="sync",
     ),
     "media.always_external_extensions": dict(

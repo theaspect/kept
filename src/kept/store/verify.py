@@ -121,7 +121,7 @@ def report(found: dict[str, list[dict[str, Any]]], total: int, deep: bool) -> st
     words = {
         "size": "size is not the one Telegram declared",
         "type": "type contradicts its role",
-        "missing": "file missing from output/media",
+        "missing": "file missing from where it is kept (here, or the other disk)",
         "corrupt": "contents no longer match their checksum",
     }
     for kind, rows in found.items():
