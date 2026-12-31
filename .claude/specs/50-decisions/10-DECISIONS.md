@@ -6,7 +6,8 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 
 The user's backup levels (Q296), as six flat folders (Q302: "a"): `crucial/` (the archive, the record `kept.json`,
 settings, the secret store, the login, the relink log), `media/` (media.sqlite, the stored files in `files/`),
-`costly/` (days of the graphics card: projections, vectors and faces move here next), `rebuildable/` (derived.sqlite,
+`costly/` (days of the graphics card: `projections.sqlite`, attached as `costly`, holding texts, projections and
+their history since archive 62; vectors and faces next), `rebuildable/` (derived.sqlite,
 the search caches, Compare's), `downloadable/` (models, tools), `scratch/` (temp files, live state, logs, the viewer's
 cache, Telegram's downloads, the copies before upgrades). `config` has a function a level, `LEVELS` most precious
 first; Settings > Data and models shows each level's size and what losing it costs; the tray's and the menu's folder

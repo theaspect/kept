@@ -161,6 +161,69 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(gone.exists())
 
 
+class CostlyTest(unittest.TestCase):
+    """The projections in costly/projections.sqlite (5b.2, D254): moved there by archive 62, ids and all; a lost file
+    is made again empty."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+
+    def tearDown(self):
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_archive_62_moves_the_projections_out_of_the_archive(self):
+        from kept.transitional import (
+            archive_0047_projections,
+            archive_0051_projection_history,
+            archive_0062_costly_projections,
+        )
+
+        db = archive.connect()
+        db.close()
+        db = sqlite3.connect(f"file:{archive.path().as_posix()}", uri=True)  # as the upgrade opens it
+        archive._attach(db, readonly=False)
+        for table in ("projection_history", "projections", "texts"):
+            db.execute(f"DROP TABLE costly.{table}")
+        db.executescript(archive_0047_projections.ARCHIVE[47] + archive_0051_projection_history.ARCHIVE[51])  # 61's
+        db.execute("INSERT INTO main.texts VALUES ('h1', 'A made-up text', 'en', 'now')")
+        db.execute(
+            "INSERT INTO main.projections (id, resource_kind, resource_key, kind, language, producer, strength, version, "
+            "status, value, made_at) VALUES (7, 'text', 'h1', 'translation', 'ru', 'qwen-4b', 2, '1', 'ok', "
+            "'Придуманный текст', 'now')"
+        )
+        db.execute(
+            "INSERT INTO main.projection_history (resource_kind, resource_key, kind, producer, version, value, made_at, "
+            "replaced_at) VALUES ('page', 'https://example.com/a', 'article', 'telegram', '1', '{}', 'then', 'now')"
+        )
+        archive_0062_costly_projections._upgrade(db)
+        db.commit()
+        self.assertEqual(db.execute("SELECT id, value FROM costly.projections").fetchall(), [(7, "Придуманный текст")])
+        self.assertEqual(db.execute("SELECT count(*) FROM costly.texts").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT count(*) FROM costly.projection_history").fetchone()[0], 1)
+        main = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master")}
+        self.assertFalse(main & {"texts", "projections", "projection_history", "projection_history_of"})
+        self.assertEqual(
+            db.execute("SELECT value FROM projections").fetchone()[0], "Придуманный текст"
+        )  # found by name
+        db.close()
+        self.assertTrue((config.costly_dir() / archive.COSTLY_FILE).exists())
+
+    def test_a_lost_projections_file_is_made_again_empty(self):
+        db = archive.connect()
+        db.execute("INSERT INTO texts VALUES ('h1', 'A made-up text', 'en', 'now')")
+        db.close()
+        for side in ("", "-wal", "-shm"):
+            (config.costly_dir() / f"{archive.COSTLY_FILE}{side}").unlink(missing_ok=True)
+        db = archive.connect()
+        try:
+            self.assertEqual(db.execute("SELECT count(*) FROM texts").fetchone()[0], 0)  # there, empty
+        finally:
+            db.close()
+
+
 class FoldersTest(unittest.TestCase):
     """The data folder laid out by level once (Q302, D254): backup/ and rebuildable/ into crucial/, media/,
     rebuildable/ and scratch/, in the data folder and test/, before anything opens the data."""

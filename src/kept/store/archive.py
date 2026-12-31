@@ -27,7 +27,8 @@ from kept.store import changes, originals, places, projections
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 61  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+COSTLY_FILE = "projections.sqlite"  # costly/: projections, their texts and history (D254)
+SCHEMA_VERSION = 62  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -452,8 +453,6 @@ CREATE VIEW chat_settings AS
 
 {originals.TABLE}
 
-{projections.SCHEMA}
-
 {changes.MAIN}"""
 )
 
@@ -575,16 +574,24 @@ def backup(db: sqlite3.Connection, reason: str) -> Path:
 
 
 def _file(name: str) -> Path:
-    """media.sqlite with the stored files (the media level); derived.sqlite rebuildable (D066, D254)."""
-    return (config.rebuild_dir() if name == DERIVED_FILE else config.media_level_dir()) / name
+    """media.sqlite with the stored files (the media level); derived.sqlite rebuildable (D066); projections.sqlite
+    costly (D254)."""
+    if name == DERIVED_FILE:
+        return config.rebuild_dir() / name
+    if name == COSTLY_FILE:
+        return config.costly_dir() / name
+    return config.media_level_dir() / name
 
 
 def _attach(db: sqlite3.Connection, readonly: bool) -> None:
-    """media.sqlite as media_db, derived.sqlite as derived (read-only: only those that exist)."""
-    for alias, name in (("media_db", MEDIA_FILE), ("derived", DERIVED_FILE)):
+    """media.sqlite as media_db, derived.sqlite as derived, projections.sqlite as costly (read-only: only those that
+    exist)."""
+    for alias, name in (("media_db", MEDIA_FILE), ("derived", DERIVED_FILE), ("costly", COSTLY_FILE)):
         file = _file(name)
         if readonly and not file.exists():
             continue
+        if not readonly:
+            file.parent.mkdir(parents=True, exist_ok=True)  # its level's folder, before anything made it (an upgrade)
         db.execute(f"ATTACH DATABASE ? AS {alias}", (f"file:{file.as_posix()}" + ("?mode=ro" if readonly else ""),))
         if not readonly:
             db.execute(f"PRAGMA {alias}.journal_mode = WAL")
@@ -822,7 +829,7 @@ def _create(db: sqlite3.Connection) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         if _schema(db) == 0:
-            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, *derived_scripts()):
+            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, projections.SCHEMA, *derived_scripts()):
                 for statement in _statements(script):
                     db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -852,10 +859,27 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
         raise
 
 
+def _ensure_costly(db: sqlite3.Connection) -> None:
+    """projections.sqlite lost or deleted (it is costly, not crucial: D254): attached empty, its tables made again
+    here; the steps make the projections again as kept runs."""
+    if db.execute("SELECT 1 FROM costly.sqlite_master LIMIT 1").fetchone() is not None:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if db.execute("SELECT 1 FROM costly.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
+            for statement in _statements(projections.SCHEMA):
+                db.execute(statement)
+            log.info("archive: projections.sqlite made again (empty); the steps make the projections again")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
 def connect() -> sqlite3.Connection:
     """Open the archive, making it when there is none; an archive at another schema is refused untouched (an older
     one is upgraded by `kept upgrade`, which every command runs first)."""
-    for level in (config.crucial_dir(), config.media_level_dir(), config.rebuild_dir()):
+    for level in (config.crucial_dir(), config.media_level_dir(), config.costly_dir(), config.rebuild_dir()):
         level.mkdir(parents=True, exist_ok=True)
     config.write_readme()
     db = sqlite3.connect(f"file:{path().as_posix()}", uri=True)
@@ -880,6 +904,7 @@ def connect() -> sqlite3.Connection:
         if version == 0:
             _create(db)
         _ensure_derived(db)
+        _ensure_costly(db)
         _ensure_text_kinds(db)
         _ensure_search_columns(db)
         _ensure_facts_columns(db)

@@ -233,8 +233,10 @@ def history(db: sqlite3.Connection, resource: str, key: str, kind: str) -> list[
     ]
 
 
+# in costly/projections.sqlite, attached as `costly` (D254): days of the graphics card to make again, apart from the
+# archive; the queries name the tables alone and SQLite finds them there
 HISTORY = """
-CREATE TABLE IF NOT EXISTS projection_history (  -- a projection's earlier answers, replaced by another (D252)
+CREATE TABLE IF NOT EXISTS costly.projection_history (  -- a projection's earlier answers, replaced by another (D252)
         id              INTEGER PRIMARY KEY,
         resource_kind   TEXT NOT NULL,
         resource_key    TEXT NOT NULL,
@@ -247,19 +249,19 @@ CREATE TABLE IF NOT EXISTS projection_history (  -- a projection's earlier answe
         replaced_at     TEXT NOT NULL,
         detail          TEXT NOT NULL DEFAULT ''  -- as it was: a page's answer names its capture ("capture 12")
     );
-CREATE INDEX IF NOT EXISTS projection_history_of ON projection_history (resource_kind, resource_key, kind);
+CREATE INDEX IF NOT EXISTS costly.projection_history_of ON projection_history (resource_kind, resource_key, kind);
 """
 
 SCHEMA = (
     """
-CREATE TABLE IF NOT EXISTS texts (             -- a text as a resource (D236): its words once, by their hash
+CREATE TABLE IF NOT EXISTS costly.texts (      -- a text as a resource (D236): its words once, by their hash
         text_hash   TEXT PRIMARY KEY,          -- projections.text_key: the SHA-256 of its words (NFC, trimmed)
         text        TEXT NOT NULL,
         language    TEXT NOT NULL DEFAULT '',  -- its language when its source said or a check found ("en")
         first_seen  TEXT NOT NULL
     );
 
-CREATE TABLE IF NOT EXISTS projections (       -- what a producer made of a resource (D236)
+CREATE TABLE IF NOT EXISTS costly.projections (  -- what a producer made of a resource (D236)
         id              INTEGER PRIMARY KEY,
         resource_kind   TEXT NOT NULL,         -- text, file, item, page
         resource_key    TEXT NOT NULL,         -- a text's hash, a file's SHA-256, "<chat>:<message>", a URL

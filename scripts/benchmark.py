@@ -29,11 +29,12 @@ def copy_data(data: Path, into: Path) -> None:
     """The archive and derived.sqlite copied (backup API), media.sqlite linked (read only), as a data folder lays
     them out (its levels, D254; a data folder kept has not opened since still read in its old layout)."""
     old = not (data / "crucial").is_dir()
-    for level in ("crucial", "media", "rebuildable"):
+    for level in ("crucial", "media", "costly", "rebuildable"):
         (into / level).mkdir(parents=True)
     for source, target in (
         (data / ("backup" if old else "crucial") / "archive.sqlite", into / "crucial" / "archive.sqlite"),
         (data / "rebuildable" / "derived.sqlite", into / "rebuildable" / "derived.sqlite"),
+        (data / "costly" / "projections.sqlite", into / "costly" / "projections.sqlite"),
     ):
         if not source.exists():
             continue
@@ -157,6 +158,7 @@ def _writer(work: Path) -> sqlite3.Connection:
     """The copies only, writable: media.sqlite is linked to the data folder's own and stays untouched."""
     db = sqlite3.connect(work / "crucial" / "archive.sqlite")
     db.execute("ATTACH DATABASE ? AS derived", (str(work / "rebuildable" / "derived.sqlite"),))
+    db.execute("ATTACH DATABASE ? AS costly", (str(work / "costly" / "projections.sqlite"),))
     return db
 
 

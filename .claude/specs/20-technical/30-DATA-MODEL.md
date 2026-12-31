@@ -101,9 +101,10 @@ thing, now named and built once:
   not count: the weaker one goes on.
 - **Once per resource, not per item:** a projection belongs to its resource, so the same post in five chats, or one
   article linked from ten messages, is translated once; an item's projections are those of the resources it holds.
-- **Where:** `archive.sqlite` (backed up; Q284: "a"). A projection can be made again, but at hours of the graphics
-  card each, so losing them costs more than a backup holds. Rebuildable indexes over them (the word index, vectors'
-  search structures) stay in `derived.sqlite`.
+- **Where:** `costly/projections.sqlite`, attached to the archive as `costly` (archive 62, D254; Q284's "in the
+  archive, backed up" until then): a projection can be made again, but at hours of the graphics card each, so losing
+  them costs more than a backup holds, yet less than the archive. A lost file is made again empty and the steps fill
+  it. Rebuildable indexes over them (the word index, vectors' search structures) stay in `derived.sqlite`.
 - **Built step by step (Q283: "a"):** the projections' store, the producers' point and the generic "what is left,
   make it, keep it" first, with translation as its first user (10-product/45-TRANSLATION); then text in pictures and
   descriptions, speech, vectors, one module at a time, each moved with an upgrade tried on a copy of the archive;

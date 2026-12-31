@@ -53,6 +53,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0059_x_post_projections",
     "archive_0060_linked_projections",
     "archive_0061_drop_grok_captures",
+    "archive_0062_costly_projections",
     "folders_levels",
 ]
 

@@ -173,8 +173,19 @@ def _migrate_archive(have: int, want: int) -> None:
                     continue
                 raise
             log.info("archive upgraded to schema %d", number)
+        _compact(db)
     finally:
         db.close()
+
+
+def _compact(db: sqlite3.Connection) -> None:
+    """The archive's file shrunk when an upgrade freed a fifth of it or more (archive 62 moved the projections, 340 MB,
+    to costly/: the crucial level's size says so at once). VACUUM rewrites the file: a minute for 2 GB."""
+    pages, free = (db.execute(f"PRAGMA main.{p}").fetchone()[0] for p in ("page_count", "freelist_count"))
+    if not pages or free * 5 < pages:
+        return
+    log.info("archive: %d of its %d pages freed by the upgrade; the file is made smaller", free, pages)
+    db.execute("VACUUM main")
 
 
 def _migrate_vault(have: int, want: int) -> None:

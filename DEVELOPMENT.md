@@ -50,11 +50,11 @@ what losing it costs (D254):
 
 | Where | What | Kept safe? |
 | --- | --- | --- |
-| `crucial/archive.sqlite` | messages, their versions, chats, links, captures, overlays (the user's own edits), projections | yes |
+| `crucial/archive.sqlite` | messages, their versions, chats, links, captures, overlays (the user's own edits) | yes |
 | `crucial/telegram/` | TDLib's database: **the account's login**, encrypted | yes, never copied |
 | `crucial/secrets/`, `settings.toml` | the secret store (API keys, the TDLib key, sealed with Windows Hello); settings | yes |
 | `media/media.sqlite`, `media/files/` | the files, small ones inside the database, big ones beside it | yes |
-| `costly/` | days of the graphics card to make again (projections, vectors and faces move here) | worth it |
+| `costly/projections.sqlite` | projections: translations, text in pictures, speech, pages' answers (attached as `costly`) | worth it |
 | `rebuildable/derived.sqlite` | what the modules work out: the search index, facts, vectors, faces | remade if lost |
 | `downloadable/models/` | the AI models, fetched from Data and models, checked by SHA-256 | refetched |
 | `scratch/limits.json`, `users.json`, `live/` | who holds which named resource and graphics card memory; progress | live state |
