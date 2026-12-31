@@ -559,7 +559,7 @@ class KeptSettings extends LitElement {
     return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''} ${wide}" id="s-${s.name}"
       data-name=${s.name}>
       <div class="about"><div class="label">${s.label}${this.renderBadge(s)}</div>
-        <div class="help">${s.help}</div>
+        <div class="help">${linked(s.help)}</div>
         <div class="meta"><span>default: ${s.default_text}</span>
           <span class="applies ${s.applies}">${this.data.applies[s.applies]}</span></div></div>
       <div class="control">${this.renderControl(s)}${error ? html`<div class="error">${error}</div>` : nothing}</div>
@@ -596,7 +596,7 @@ class KeptSettings extends LitElement {
     const count = this.changedIn(section);
     const badge = count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing;
     const head = html`<div class="card-head"><span class="icon">${section.icon}</span>
-      <div><h2>${section.title}${badge}</h2><p>${section.about}</p></div></div>`;
+      <div><h2>${section.title}${badge}</h2><p>${linked(section.about)}</p></div></div>`;
     const plain = shown.filter(s => searching || !s.advanced);  // a search shows the rarely changed ones it finds
     const folded = shown.filter(s => !searching && s.advanced);
     const rows = html`${plain.map(s => this.renderSetting(s))}${folded.length ? html`<details class="more">
