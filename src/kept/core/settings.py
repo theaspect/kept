@@ -45,6 +45,9 @@ class MediaSettings:
     elsewhere_bigger_mb: int = 10
     elsewhere_downloads: str = "here"  # Q306: "here", moved later; "there", straight there while it answers
     elsewhere_max_mbps: int = 0  # the move's speed cap in MB a second, 0 for none
+    # a file moves only once no step has work for it (text in pictures, transcripts, faces, vectors): a step reading it
+    # on the other disk would read it over the network
+    elsewhere_after_steps: bool = True
     # the check of a copy on the other disk itself (Q309): its SHA-256 worked out there over SSH; else read back
     ssh_client: str = ""  # the ssh program; "" for Windows' own (System32\OpenSSH\ssh.exe) when it is there
     ssh_host: str = ""  # as ~/.ssh/config names it (kept-nas); "" for no SSH check
@@ -504,6 +507,7 @@ def parse(data: dict[str, Any]) -> Settings:
                 media.get("elsewhere_downloads"), ELSEWHERE_DOWNLOADS, defaults.elsewhere_downloads
             ),
             elsewhere_max_mbps=max(0, int(media.get("elsewhere_max_mbps", defaults.elsewhere_max_mbps))),
+            elsewhere_after_steps=bool(media.get("elsewhere_after_steps", defaults.elsewhere_after_steps)),
             ssh_client=str(media.get("ssh_client", defaults.ssh_client)).strip(),
             ssh_host=str(media.get("ssh_host", defaults.ssh_host)).strip(),
             ssh_folder=str(media.get("ssh_folder", defaults.ssh_folder)).strip().rstrip("/"),

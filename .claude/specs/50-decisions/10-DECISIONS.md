@@ -37,7 +37,7 @@ and couldn't be moved instantly" (310 GB). Settings > Data and models, "Stored f
 files there one at a time (laid out there as in the data folder, its subfolders kept: `media/files/<aa>/<bb>/`, `test/` for the test servers, never loose in the share, as the whole data folder may move there later: the user, "on nas we should not put directly into the folder", "expect it will later move as a whole there"), biggest first, at low priority and the background power level, an optional speed cap (none
 by default): each copied as `.part`, checked, renamed into place, recorded in its media row as being there (so kept
 never probes the NAS to find a file), then deleted here; stopped anywhere, the next run goes on. Emptying the setting
-moves them back the same way. Which files (Q308: "a, configurable"): every file stored beside the database (24,469,
+moves them back the same way. A file moves only once no step has work for it (Settings, "Move a file once its steps are done", on by default: a step reading it there reads it over the network, a video whole, as Whisper would); coming back it never waits. `kept otherdisk move [--limit N] [--all]` runs the move now, `kept otherdisk check` the guide's checks; any SSH client does (the setting's, the PATH's, Windows' own). Which files (Q308: "a, configurable"): every file stored beside the database (24,469,
 310 GB), or those over a size, or videos only; media.sqlite and its small files, and every database, stay on this PC
 (SQLite is not written on a share: WAL needs one machine, SMB's locks are not trusted). New downloads (Q306: "a
 configurable") land here and the step moves them, or go straight there while it is reachable. The check before this

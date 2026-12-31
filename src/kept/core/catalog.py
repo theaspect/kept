@@ -476,6 +476,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="Landing here, a download never waits for the network; the move takes it later.",
         applies="now",
     ),
+    "media.elsewhere_after_steps": dict(
+        label="Move a file once its steps are done",
+        kind="bool",
+        help="A file waits on this PC while a step still has work for it (text in pictures, transcripts, faces, "
+        "search by meaning): a step reading it on the other disk reads it over the network, a video whole. Off: "
+        "every file moves at once.",
+        applies="now",
+    ),
     "media.elsewhere_max_mbps": dict(
         label="Moving speed at most",
         kind="int",

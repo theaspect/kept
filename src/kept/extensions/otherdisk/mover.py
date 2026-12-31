@@ -69,6 +69,9 @@ def check(
     return "" if digest == sha256 else "the copy's SHA-256 is not the file's"
 
 
+BUSY_SECONDS = 600.0
+
+
 class MoveStep:
     """Each stored file beside the archive moved to where Settings, Media storage puts it (D256), checked before the
     old copy goes."""
@@ -80,18 +83,39 @@ class MoveStep:
     doctor = "Stored files not yet where Settings, Media storage puts them"
     accepts, produces = (), ()
 
-    def __init__(self, rules: "MediaSettings", run: Runner = _run, sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(
+        self,
+        rules: "MediaSettings",
+        run: Runner = _run,
+        sleep: Callable[[float], None] = time.sleep,
+        busy: "Callable[[sqlite3.Connection], set[str]] | None" = None,
+    ) -> None:
         self.rules, self.run, self.sleep = rules, run, sleep
+        self.busy = busy  # the files (sha256) a step still has work for: they wait (elsewhere_after_steps)
+        self._busy: tuple[float, set[str]] | None = None
+
+    def waiting(self, db: sqlite3.Connection) -> set[str]:
+        """The files that wait on this PC for a step's work, worked out at most every BUSY_SECONDS (each step's own
+        look at what it has left)."""
+        if not (self.busy and self.rules.elsewhere_after_steps):
+            return set()
+        now = time.monotonic()
+        if self._busy is None or now - self._busy[0] > BUSY_SECONDS:
+            self._busy = (now, self.busy(db))
+        return self._busy[1]
 
     def pending(self, db: sqlite3.Connection) -> list["Work"]:
         from kept.steps.pipeline import Work
 
         found = []
+        waiting = self.waiting(db)
         for sha256, extension, size, mime, place in db.execute(
             "SELECT sha256, extension, size, mime, place FROM media WHERE storage = 'file' ORDER BY size DESC"
         ):
             to = wanted(self.rules, size, mime)
             if to == place or not (otherdisk.reachable(place) and otherdisk.reachable(to)):
+                continue
+            if to and sha256 in waiting:  # a step still works on it here (coming back, it never waits)
                 continue
             found.append(Work(sha256, (extension, place, to, size)))
         return found

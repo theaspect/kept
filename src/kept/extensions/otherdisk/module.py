@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from kept.core import components, registry
-from kept.extensions.otherdisk import guide, mover
+from kept.extensions.otherdisk import commands, guide, mover
 from kept.store import otherdisk
 
 if TYPE_CHECKING:
@@ -22,8 +22,28 @@ def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") ->
     if chat_id is not None:
         return []
     if settings.media.elsewhere or _files_elsewhere():
-        return [mover.MoveStep(settings.media)]
+        return [mover.MoveStep(settings.media, busy=busy_files(settings))]
     return []
+
+
+def busy_files(settings: "Settings") -> Any:
+    """The files every other step still has work for (their own look at what is left: a step's work is keyed by the
+    file's sha256), for the move to leave on this PC until they are done (elsewhere_after_steps)."""
+
+    def busy(db: Any) -> set[str]:
+        from kept.core import dataflow
+
+        found: set[str] = set()
+        for step in dataflow.steps(settings):
+            if getattr(step, "name", "") == mover.MoveStep.name:
+                continue
+            try:
+                found |= {w.key for w in step.pending(db)}
+            except Exception as e:  # one step's look failing does not stop the move: its files are not held
+                log.warning("other disk: %s's look at what it has left failed: %s", getattr(step, "name", step), e)
+        return found
+
+    return busy
 
 
 def _files_elsewhere() -> bool:
@@ -99,6 +119,7 @@ MANIFEST = registry.register(
             "kept.dataflow": (registry.Dataflow(accepts=mover.MoveStep.accepts, produces=mover.MoveStep.produces),),
             "kept.steps": (_steps,),
             "kept.components": (COMPONENT,),
+            "kept.commands": (commands.GROUPS,),
         },
         services={
             components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),

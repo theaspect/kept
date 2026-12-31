@@ -171,6 +171,19 @@ class MoveTest(OtherDiskTest):
         done = fallback.process(self.db, [w for w in fallback.pending(self.db) if w.key == self.small.sha256])
         self.assertEqual(done[0].error, "")
 
+    def test_a_file_waits_while_a_step_works_on_it(self):
+        """The user: Whisper would read a moved video over the network: a file moves once no step has work for it
+        (elsewhere_after_steps, on by default); coming back it never waits; off, every file moves."""
+        from kept.extensions.otherdisk import mover
+
+        busy = mover.MoveStep(self.rules(), busy=lambda db: {self.big.sha256})  # Whisper has not heard the video
+        self.assertEqual([w.key for w in busy.pending(self.db)], [self.small.sha256])
+        anyway = mover.MoveStep(self.rules(elsewhere_after_steps=False), busy=lambda db: {self.big.sha256})
+        self.assertEqual(len(anyway.pending(self.db)), 2)
+        self.run_step(anyway)
+        back = mover.MoveStep(MediaSettings(), busy=lambda db: {self.big.sha256})
+        self.assertEqual(len(back.pending(self.db)), 2)  # coming back: never held
+
     def test_nothing_while_the_other_disk_is_away(self):
         from kept.extensions.otherdisk import mover
 
