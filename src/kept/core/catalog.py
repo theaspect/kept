@@ -508,7 +508,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
         kind="text",
         advanced=True,
         placeholder="C:\\Windows\\System32\\OpenSSH\\ssh.exe",
-        help="Empty: Windows' own, when it is turned on (Optional features > OpenSSH Client).",
+        help="Empty: the ssh that typing ssh starts, else Windows' own; any client does, they read the same "
+        "~/.ssh. Name one here only to use another.",
         applies="now",
     ),
     # throttle

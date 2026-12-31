@@ -34,7 +34,8 @@ fit into requirement/limitation framework. after i'm back into my hom network it
 continue work". A design to settle before building (D254's levels make it possible):
 
 1. **Each level's folder is a setting** (Settings > Data and models), the data folder's by default; `crucial` stays
-   on this PC.
+   on this PC, and so does `downloadable` (the user: "models should be local not on nas": a model is read whole each
+   time a step starts, often onto the graphics card).
 2. **Files and databases differ.** The stored files (`media/files`: 310 GB) are written once and never changed, named
    by their hash: they fit a NAS, read and written over SMB. A SQLite database must not be written on a share: WAL
    needs shared memory on one machine and SMB's locks are not trusted (SQLite's own advice), so a database there

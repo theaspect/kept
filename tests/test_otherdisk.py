@@ -235,6 +235,15 @@ class GuideTest(OtherDiskTest):
     """The guide's checks (D257), said in words: the folder written, read and cleaned; the NAS hashing over SSH and the
     key refusing anything else."""
 
+    def test_any_ssh_client_does(self):
+        """The user: "can't i just use ssh and whichever is available should work": the setting's, else the ssh the
+        PATH finds, else Windows' own by its path."""
+        with mock.patch("shutil.which", return_value=r"C:\Program Files\Git\usr\bin\ssh.exe"):
+            self.assertEqual(otherdisk.ssh_client(MediaSettings()), r"C:\Program Files\Git\usr\bin\ssh.exe")
+            self.assertEqual(otherdisk.ssh_client(MediaSettings(ssh_client=r"D:\tools\ssh.exe")), r"D:\tools\ssh.exe")
+        with mock.patch("shutil.which", return_value=None), mock.patch.object(Path, "is_file", return_value=True):
+            self.assertEqual(otherdisk.ssh_client(MediaSettings()), str(otherdisk.WINDOWS_SSH))
+
     def test_the_folder_check(self):
         from kept.extensions.otherdisk import guide
 

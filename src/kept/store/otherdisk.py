@@ -92,10 +92,13 @@ def _run(words: list[str], timeout: float) -> tuple[int, str, str]:
 
 
 def ssh_client(rules: Any) -> str:
-    """The ssh program: the setting's, else Windows' own when it is turned on; "" for none."""
+    """The ssh program: the setting's, else the `ssh` the PATH finds (the one typing ssh runs: any client does, they
+    read the same ~/.ssh), else Windows' own by its path; "" for none."""
+    import shutil
+
     if rules.ssh_client:
         return rules.ssh_client
-    return str(WINDOWS_SSH) if WINDOWS_SSH.is_file() else ""
+    return shutil.which("ssh") or (str(WINDOWS_SSH) if WINDOWS_SSH.is_file() else "")
 
 
 def ssh_ready(rules: Any) -> bool:

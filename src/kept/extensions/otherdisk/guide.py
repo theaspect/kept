@@ -68,7 +68,7 @@ def ssh(rules: Any) -> dict[str, Any]:
     """Whether the NAS hashes a file of the folder over SSH as kept would, and refuses anything else with that key."""
     client = otherdisk.ssh_client(rules)
     if not client:
-        return _said(False, "No SSH program: turn on Windows' own (Settings > System > Optional features > Add > "
+        return _said(False, "No SSH program on this PC: turn on Windows' own (Settings > System > Optional features > Add > "
                      f"OpenSSH Client), or name another in {SETUP}, SSH program.")  # fmt: skip
     if not Path(client).is_file():
         return _said(False, f"The SSH program {client} is not there: check {SETUP}, SSH program.")

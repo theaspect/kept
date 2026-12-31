@@ -146,13 +146,19 @@ class KeptOtherDiskGuide extends LitElement {
           Each copy's SHA-256 is then worked out on the NAS and only the hash comes back; without it, each copy is read
           back over the network.
           <ol type="a">
-            <li><b>An SSH program:</b> Windows' own (Settings > System > Optional features > Add > OpenSSH Client), or
-              Git's (<code>C:\\Program Files\\Git\\usr\\bin\\ssh.exe</code>, named in Settings > Media storage, SSH
-              program).</li>
+            <li><b>An SSH program:</b> any will do, they all read the same <code>~/.ssh</code>; kept uses the one that
+              typing <code>ssh</code> starts. None yet (PowerShell says <code>ssh</code> is not recognized): turn on
+              Windows' own in Settings > System > Optional features > Add a feature > <b>OpenSSH Client</b> > Add, or in
+              PowerShell opened as administrator:
+              ${this.code('Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0')}
+              then open a new PowerShell window.</li>
             <li><b>SSH on the NAS:</b> Synology: Control Panel > Terminal & SNMP > Enable SSH service (DSM 7 lets
               only administrators in), and Control Panel > User & Group > Advanced > Enable user home service.</li>
             <li><b>A key for kept alone</b> (no passphrase: kept runs unattended; the script below limits it):
-              ${this.code(`ssh-keygen -t ed25519 -f "$env:USERPROFILE\\.ssh\\${KEPT_KEY}" -C "kept"`)}</li>
+              ${this.code(`ssh-keygen -t ed25519 -f "$env:USERPROFILE\\.ssh\\${KEPT_KEY}" -C "kept"`)}
+              <span class="muted">Later told "UNPROTECTED PRIVATE KEY FILE" (Windows' own client wants the key readable by
+              you alone):</span>
+              ${this.code(`icacls "$env:USERPROFILE\\.ssh\\${KEPT_KEY}" /inheritance:r /grant:r "$($env:USERNAME):F"`)}</li>
             <li><b>The key onto the NAS</b> (asks your NAS password once):
               ${this.code(`type "$env:USERPROFILE\\.ssh\\${KEPT_KEY}.pub" | ssh ${at} "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"`)}
               <span class="muted">Still asked for a password afterwards: on the NAS, <code>chmod 755 ${home}</code>.</span></li>
