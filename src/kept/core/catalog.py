@@ -443,6 +443,74 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="MIME types starting with these.",
         applies="sync",
     ),
+    # media on another disk (D256)
+    "media.elsewhere": dict(
+        label="Stored files on another disk",
+        kind="text",
+        placeholder="\\\\nas\\kept",
+        help="A folder on a NAS or another drive. The files stored beside the archive move there one at a time, each "
+        "checked before this PC's copy goes; kept works on meanwhile, and while the folder is away (another network) "
+        "it waits. Emptied, they move back. Data and models has the guide to setting it up.",
+        applies="now",
+    ),
+    "media.elsewhere_files": dict(
+        label="Which files move",
+        kind="choice",
+        choices={"all": "Every file beside the archive", "bigger": "Files over a size", "videos": "Videos only"},
+        help="The small files inside the archive stay on this PC, readable anywhere.",
+        applies="now",
+    ),
+    "media.elsewhere_bigger_mb": dict(
+        label="Over this size",
+        kind="int",
+        min=0,
+        max=100000,
+        unit="MB",
+        help='With "Files over a size": the smaller ones stay here.',
+        applies="now",
+    ),
+    "media.elsewhere_downloads": dict(
+        label="New downloads",
+        kind="choice",
+        choices={"here": "Land on this PC, moved later", "there": "Straight to the other disk while it answers"},
+        help="Landing here, a download never waits for the network; the move takes it later.",
+        applies="now",
+    ),
+    "media.elsewhere_max_mbps": dict(
+        label="Moving speed at most",
+        kind="int",
+        min=0,
+        max=10000,
+        unit="MB/s",
+        advanced=True,
+        help="So the move leaves room on a slow network. 0: no limit.",
+        applies="now",
+    ),
+    "media.ssh_host": dict(
+        label="Check copies on the other disk over SSH: host",
+        kind="text",
+        advanced=True,
+        placeholder="kept-nas",
+        help="The host as ~/.ssh/config names it: each copy's SHA-256 is worked out there and only the hash comes "
+        "back. Empty: each copy is read back and checked here (slower on Wi-Fi).",
+        applies="now",
+    ),
+    "media.ssh_folder": dict(
+        label="The folder as the other disk sees it",
+        kind="text",
+        advanced=True,
+        placeholder="/volume1/kept",
+        help="The same folder, as the NAS names it over SSH.",
+        applies="now",
+    ),
+    "media.ssh_client": dict(
+        label="SSH program",
+        kind="text",
+        advanced=True,
+        placeholder="C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+        help="Empty: Windows' own, when it is turned on (Optional features > OpenSSH Client).",
+        applies="now",
+    ),
     # throttle
     "throttle.telegram_requests_per_second": dict(
         label="Telegram requests",

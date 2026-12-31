@@ -28,7 +28,7 @@ log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
 COSTLY_FILE = "projections.sqlite"  # costly/: projections, their texts and history (D254)
-SCHEMA_VERSION = 64  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 65  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -466,8 +466,10 @@ CREATE TABLE media_db.media (
         storage     TEXT NOT NULL CHECK (storage IN ('inline', 'file')),
         data        BLOB,                   -- the content when inline, else NULL
         created_at  TEXT NOT NULL,
+        place       TEXT NOT NULL DEFAULT '',  -- a file beside it: '' here, else the other disk's folder (D256)
         CHECK ((storage = 'inline') = (data IS NOT NULL))
     );
+CREATE INDEX media_db.media_by_place ON media (place) WHERE place != '';
 """
 
 # derived.sqlite: computed, made again when lost (D066). The core's tables; each module adds its own (D101: the

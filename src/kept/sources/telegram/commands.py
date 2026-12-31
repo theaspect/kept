@@ -396,7 +396,7 @@ def verify(argv: list[str]) -> int:
     db = archive.connect()
     try:
         total = db.execute("SELECT count(*) FROM message_files WHERE status = 'stored'").fetchone()[0]
-        found = verify.check(db, deep)
+        found = verify.check(db, deep, elsewhere=True)  # the other disk's files too (D256)
         print(verify.report(found, total, deep))
         problems = sum(len(rows) for rows in found.values())
         if fix and problems:

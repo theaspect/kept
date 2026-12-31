@@ -34,7 +34,7 @@ copy instead), and a page of instructions without checks (each mistake above wou
 The user: "ok let's first design move files to the nas", "i want some setting or job to gradually move", "it's too big
 and couldn't be moved instantly" (310 GB). Settings > Data and models, "Stored files on another disk": a folder
 (`\\nas\kept`, `D:\kept-files`), empty by default; changing it moves nothing at once. A background step moves the
-files there one at a time, biggest first, at low priority and the background power level, an optional speed cap (none
+files there one at a time (laid out there as in the data folder, its subfolders kept: `media/files/<aa>/<bb>/`, `test/` for the test servers, never loose in the share, as the whole data folder may move there later: the user, "on nas we should not put directly into the folder", "expect it will later move as a whole there"), biggest first, at low priority and the background power level, an optional speed cap (none
 by default): each copied as `.part`, checked, renamed into place, recorded in its media row as being there (so kept
 never probes the NAS to find a file), then deleted here; stopped anywhere, the next run goes on. Emptying the setting
 moves them back the same way. Which files (Q308: "a, configurable"): every file stored beside the database (24,469,

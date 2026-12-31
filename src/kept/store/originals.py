@@ -144,7 +144,7 @@ def remove(db: sqlite3.Connection, picture: str) -> bool:
         if stored[1] == "file":
             from kept.core import recycle
 
-            path = media.external_path(original, stored[0])
+            path = media.file_path(original, stored[0], media.place_of(db, original))
             if path.exists() and not recycle.to_recycle_bin(path):
                 raise Refused(f"the original's file could not go to the Recycle Bin: {path.name}")
         db.execute("DELETE FROM media WHERE sha256 = ?", (original,))

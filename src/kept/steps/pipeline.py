@@ -37,6 +37,15 @@ class Work:
     payload: Any = None
 
 
+def here(db: sqlite3.Connection, work: list[Work]) -> list[Work]:
+    """A step's work without the files on another disk that is away now (D256): left for when it answers, never
+    tried and failed; the files are keyed by their sha256."""
+    from kept.store import otherdisk
+
+    away = otherdisk.away_files(db)
+    return [w for w in work if w.key not in away] if away else work
+
+
 @dataclass
 class Done:
     key: str
@@ -358,7 +367,9 @@ class Runner:
             return True
 
         def nothing_left() -> bool:
-            return not self._upstream_running(step) and not [w for w in step.pending(db) if w.key not in tried]
+            return not self._upstream_running(step) and not [
+                w for w in here(db, step.pending(db)) if w.key not in tried
+            ]
 
         scope = "all" if self.chat_id is None else str(self.chat_id)
         state = self._states[step.name]  # its pace in this run once measured, else what the step expects
@@ -556,7 +567,7 @@ class Runner:
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
-                work, of = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
+                work, of = in_page_order(db, step, [w for w in here(db, step.pending(db)) if w.key not in tried])
                 self._left(state, len(work))
                 if work and (ahead := self._outranked(step, lease)):  # its turn after theirs (D176): the card too
                     if lease is not None:

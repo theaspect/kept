@@ -159,6 +159,7 @@ class ProgressTest(unittest.TestCase):
             {
                 "reading text in pictures": "off in this chat's settings",
                 "downloading linked videos": "off: Settings, Tube videos turns it on",
+                "moving files to the other disk": "no other disk: Settings, Media storage names one",  # D256
             },
         )
         no_files = _program(Settings(), defaults(), "no downloads asked for this run")
@@ -186,6 +187,7 @@ class ProgressTest(unittest.TestCase):
                         "making the search index": "waiting",
                         "translating on this PC": "waiting",
                         "translating X posts": "waiting",
+                        "moving files to the other disk": "off",  # no other disk chosen (D256)
                     },
                 )
                 reading.finish()
@@ -229,6 +231,7 @@ class ProgressTest(unittest.TestCase):
                 "making the search index",
                 "translating on this PC",
                 "translating X posts",
+                "moving files to the other disk",
             ),
         )
 

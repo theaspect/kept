@@ -10,6 +10,7 @@ import 'webawesome/components/badge/badge.js';
 import 'webawesome/components/callout/callout.js';
 import 'webawesome/components/progress-bar/progress-bar.js';
 import 'webawesome/components/input/input.js';
+import '@kept/otherdisk-guide.js';
 
 const size = bytes => {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -162,6 +163,10 @@ class KeptDataFolder extends LitElement {
           : html`<div class="row move" id="data-move" data-place="Move"><wa-input id="move-to" placeholder="D:\\kept" label="Move to another folder"
               ></wa-input><wa-button appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>
               <p class="move-hint">a new or empty folder; the data moves when kept starts next</p>`}
+        <h3 id="data-other-disk" data-place="Another disk">Stored files on another disk</h3>
+        <p class="move-hint">A NAS or a second drive for the files beside the archive, moved there one checked file at a
+          time while kept goes on; the small files and the databases stay here.</p>
+        <kept-otherdisk-guide></kept-otherdisk-guide>
         <h3 id="data-models" data-place="Models">Models</h3>
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>

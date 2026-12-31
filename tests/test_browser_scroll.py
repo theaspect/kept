@@ -226,7 +226,8 @@ class ScrollTest(unittest.TestCase):
         plain = cdp.js(f"[...{root}.querySelectorAll('section.card[id] > .setting')].map(s => s.id)")
         self.assertGreater(len(plain), 4)
         aim = plain[len(plain) // 2]
-        cdp.js(f"window.scrollBy(0, {root}.getElementById('{aim}').getBoundingClientRect().top - 120)")
+        # at the view's top, under the bar: the setting read
+        cdp.js(f"window.scrollBy(0, {root}.getElementById('{aim}').getBoundingClientRect().top - 70)")
         time.sleep(0.6)
         hash_ = cdp.js("location.hash")
         self.assertTrue(hash_.startswith("#s-"), hash_)

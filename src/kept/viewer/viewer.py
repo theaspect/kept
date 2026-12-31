@@ -3876,6 +3876,16 @@ class Handler(BaseHTTPRequestHandler):
             except (datafolder.MoveError, ValueError, OSError) as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(b'{"ok": true}')
+        if urlsplit(self.path).path == "/api/otherdisk/check":  # the other disk's guide, a step's check (D257)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
+                answer = registry.service("other-disk-check")(str(request.get("step") or ""), request.get("values"))
+            except registry.Unavailable:
+                answer = {"ok": False, "said": "the other disk's module is not in this build"}
+            except (ValueError, OSError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(json.dumps(answer).encode("utf-8"))
         if urlsplit(self.path).path == "/api/open":  # the ☰ menu: the app folder, the data folder, the log (D189)
             from kept.store import datafolder
 
@@ -4539,10 +4549,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_media(self, a: Archive, sha256: str) -> None:
         row = a.db.execute(
-            "SELECT size, mime, extension, storage, data FROM media WHERE sha256 = ?", (sha256,)
+            "SELECT size, mime, extension, storage, data, place FROM media WHERE sha256 = ?", (sha256,)
         ).fetchone()
         if row is None:
             return self.send_page(page("Not found", "<p class=muted>Not in the archive.</p>"), 404)
+        from kept.store import otherdisk
+
+        if row["storage"] == "file" and row["place"] and not otherdisk.reachable(row["place"]):  # D256
+            return self.send_page(
+                page("On the other disk", f"<p class=muted>On {esc(row['place'])}, not reachable now.</p>"), 503
+            )
         mime = row["mime"] or mimetypes.guess_type("x" + row["extension"])[0] or "application/octet-stream"
         size = row["size"]
         start, end = 0, size - 1
@@ -4570,7 +4586,7 @@ class Handler(BaseHTTPRequestHandler):
         if row["storage"] == "inline":
             self.wfile.write(row["data"][start : end + 1])
             return
-        with media.external_path(sha256, row["extension"]).open("rb") as f:
+        with media.file_path(sha256, row["extension"], row["place"]).open("rb") as f:
             f.seek(start)
             left = end - start + 1
             while left > 0:

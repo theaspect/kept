@@ -34,6 +34,14 @@ def media_dir() -> Path:
     return config.media_level_dir() / "files"
 
 
+def hash_of_path(path: Path) -> str:
+    """A file's SHA-256 ("" when it cannot be read)."""
+    try:
+        return _hash_file(path)[0]
+    except OSError:
+        return ""
+
+
 def _hash_file(path: Path) -> tuple[str, int]:
     digest, size = hashlib.sha256(), 0
     with path.open("rb") as f:
@@ -53,25 +61,57 @@ def is_external(size: int, extension: str, mime: str, rules: MediaSettings) -> b
 
 
 def external_path(sha256: str, extension: str) -> Path:
+    """Where a file beside the database is on this PC."""
     return media_dir() / sha256[:2] / sha256[2:4] / f"{sha256}{extension.lower()}"
 
 
+def files_under(place: str) -> Path:
+    """The stored files' folder on the other disk: laid out as the data folder there (media/files, test/media/files for
+    the test servers), never loose in the share, so the whole data folder can move there later as it is."""
+    try:
+        within = media_dir().relative_to(config.DATA_DIR)
+    except ValueError:  # a data folder set apart (a test): as the default layout
+        within = Path("media") / "files"
+    return Path(place) / within
+
+
+def place_relative(sha256: str, extension: str) -> str:
+    """A file's path under the other disk's folder, with forward slashes (as the NAS names it over SSH)."""
+    within = files_under("").as_posix().lstrip("/")
+    return f"{within}/{sha256[:2]}/{sha256[2:4]}/{sha256}{extension.lower()}"
+
+
+def file_path(sha256: str, extension: str, place: str = "") -> Path:
+    """Where a file beside the database is: on this PC (`place` ''), or in the other disk's folder (D256), laid out as
+    the data folder is (files_under)."""
+    if not place:
+        return external_path(sha256, extension)
+    return files_under(place) / sha256[:2] / sha256[2:4] / f"{sha256}{extension.lower()}"
+
+
+def place_of(db: sqlite3.Connection, sha256: str) -> str:
+    """The folder holding a stored file: '' for this PC (or no such file)."""
+    row = db.execute("SELECT place FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    return row[0] if row and row[0] else ""
+
+
 def bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
-    """A stored file's bytes, inside the database or beside it; None when it is not (or no longer) there."""
-    row = db.execute("SELECT storage, data, extension FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    """A stored file's bytes, inside the database or beside it (here or on the other disk); None when it is not (or
+    no longer) there."""
+    row = db.execute("SELECT storage, data, extension, place FROM media WHERE sha256 = ?", (sha256,)).fetchone()
     if row is None:
         return None
     if row[0] == "inline":
         return bytes(row[1])
-    path = external_path(sha256, row[2])
+    path = file_path(sha256, row[2], row[3])
     return path.read_bytes() if path.exists() else None
 
 
 def path_on_disk(db: sqlite3.Connection, sha256: str, extension: str, storage: str, work: Path) -> Path | None:
-    """A stored file as a file on disk, for a tool that reads files: one beside the database as it is, one inside it
-    written to `work` (deleted with that folder); None when it is not there."""
+    """A stored file as a file on disk, for a tool that reads files: one beside the database as it is (here or on the
+    other disk), one inside it written to `work` (deleted with that folder); None when it is not there."""
     if storage == "file":
-        path = external_path(sha256, extension)
+        path = file_path(sha256, extension, place_of(db, sha256))
         return path if path.exists() else None
     row = db.execute("SELECT data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
     if row is None or row[0] is None:
@@ -100,16 +140,27 @@ def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str 
         probe_stored(db, sha256)
         return Stored(sha256, size, "inline")
 
-    target = external_path(sha256, extension)
+    place = _landing(rules)
+    target = file_path(sha256, extension, place)
     if not target.exists():
         _write_external(target, source=source)
     db.execute(
-        "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
-        "VALUES (?, ?, ?, ?, 'file', NULL, ?)",
-        (sha256, size, mime, extension, now),
+        "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at, place) "
+        "VALUES (?, ?, ?, ?, 'file', NULL, ?, ?)",
+        (sha256, size, mime, extension, now, place),
     )
     probe_stored(db, sha256)
     return Stored(sha256, size, "file")
+
+
+def _landing(rules: MediaSettings) -> str:
+    """Where a new file beside the database is written (Q306): here, unless downloads go straight to the other disk and
+    it answers now."""
+    from kept.store import otherdisk
+
+    if rules.elsewhere and rules.elsewhere_downloads == "there" and otherdisk.reachable(rules.elsewhere):
+        return rules.elsewhere
+    return ""
 
 
 MAX_INLINE_BYTES = 1_000_000_000  # SQLite's default SQLITE_MAX_LENGTH for one value
@@ -164,12 +215,12 @@ def move_out(db: sqlite3.Connection, sha256: str, how: str | None = None) -> boo
 
 def move_in(db: sqlite3.Connection, sha256: str, how: str | None = None) -> bool:
     """Move a file into SQLite. With `how`, record it as a manual decision. True if it moved."""
-    row = db.execute("SELECT size, extension, storage FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    row = db.execute("SELECT size, extension, storage, place FROM media WHERE sha256 = ?", (sha256,)).fetchone()
     if row is None:
         raise KeyError(sha256)
     if row["storage"] == "file" and row["size"] > MAX_INLINE_BYTES:
         raise ValueError(f"{sha256}: {row['size']} bytes is over SQLite's 1 GB limit for one value")
-    path = external_path(sha256, row["extension"])
+    path = file_path(sha256, row["extension"], row["place"])
     with db:
         if how:
             _record_manual(db, sha256, "inline", how)
@@ -178,7 +229,7 @@ def move_in(db: sqlite3.Connection, sha256: str, how: str | None = None) -> bool
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != sha256:
             raise ValueError(f"{sha256}: file on disk does not match its hash; not moved")
-        db.execute("UPDATE media SET storage = 'inline', data = ? WHERE sha256 = ?", (data, sha256))
+        db.execute("UPDATE media SET storage = 'inline', data = ?, place = '' WHERE sha256 = ?", (data, sha256))
     path.unlink()  # only after the database holds it
     return True
 
@@ -230,7 +281,7 @@ def select(
 
 def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
     """Read the stored file's header and remember its facts in media_info. None if it is gone."""
-    row = db.execute("SELECT size, extension, storage, data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    row = db.execute("SELECT size, extension, storage, data, place FROM media WHERE sha256 = ?", (sha256,)).fetchone()
     if row is None:
         return None
     if row["storage"] == "inline":
@@ -238,7 +289,7 @@ def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
 
         info = probe.probe_file(io.BytesIO(row["data"]), row["size"])
     else:
-        path = external_path(sha256, row["extension"])
+        path = file_path(sha256, row["extension"], row["place"])
         if not path.exists():
             return None
         with path.open("rb") as f:
@@ -270,13 +321,13 @@ def probe_missing(db: sqlite3.Connection) -> int:
 
 def verify(db: sqlite3.Connection, sha256: str) -> bool:
     """True if the stored content still hashes to `sha256` with the recorded size."""
-    row = db.execute("SELECT size, extension, storage, data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    row = db.execute("SELECT size, extension, storage, data, place FROM media WHERE sha256 = ?", (sha256,)).fetchone()
     if row is None:
         return False
     if row["storage"] == "inline":
         data = row["data"]
         return len(data) == row["size"] and hashlib.sha256(data).hexdigest() == sha256
-    path = external_path(sha256, row["extension"])
+    path = file_path(sha256, row["extension"], row["place"])
     if not path.exists():
         return False
     return _hash_file(path) == (sha256, row["size"])

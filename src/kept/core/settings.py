@@ -38,6 +38,26 @@ class MediaSettings:
         ".flv",
     )
     always_external_mime_prefixes: tuple[str, ...] = ("video/",)
+    # Stored files on another disk (D256): a folder (\\NAS\kept, D:\kept-files), "" for none; the files beside the
+    # database move there one checked file at a time (steps/elsewhere.py); emptied, they move back
+    elsewhere: str = ""
+    elsewhere_files: str = "all"  # which move (Q308): "all", "bigger" (over elsewhere_bigger_mb), "videos"
+    elsewhere_bigger_mb: int = 10
+    elsewhere_downloads: str = "here"  # Q306: "here", moved later; "there", straight there while it answers
+    elsewhere_max_mbps: int = 0  # the move's speed cap in MB a second, 0 for none
+    # the check of a copy on the other disk itself (Q309): its SHA-256 worked out there over SSH; else read back
+    ssh_client: str = ""  # the ssh program; "" for Windows' own (System32\OpenSSH\ssh.exe) when it is there
+    ssh_host: str = ""  # as ~/.ssh/config names it (kept-nas); "" for no SSH check
+    ssh_folder: str = ""  # the folder as the other machine sees it (/volume1/kept)
+
+
+ELSEWHERE_FILES = ("all", "bigger", "videos")
+ELSEWHERE_DOWNLOADS = ("here", "there")
+
+
+def _one_of(value: object, allowed: tuple[str, ...], default: str) -> str:
+    """A choice setting's value when it is one of `allowed`, else the default."""
+    return str(value) if str(value) in allowed else default
 
 
 @dataclass(frozen=True)
@@ -477,6 +497,16 @@ def parse(data: dict[str, Any]) -> Settings:
             always_external_mime_prefixes=tuple(
                 m.lower() for m in media.get("always_external_mime_prefixes", defaults.always_external_mime_prefixes)
             ),
+            elsewhere=str(media.get("elsewhere", defaults.elsewhere)).strip().rstrip("\\/"),
+            elsewhere_files=_one_of(media.get("elsewhere_files"), ELSEWHERE_FILES, defaults.elsewhere_files),
+            elsewhere_bigger_mb=max(0, int(media.get("elsewhere_bigger_mb", defaults.elsewhere_bigger_mb))),
+            elsewhere_downloads=_one_of(
+                media.get("elsewhere_downloads"), ELSEWHERE_DOWNLOADS, defaults.elsewhere_downloads
+            ),
+            elsewhere_max_mbps=max(0, int(media.get("elsewhere_max_mbps", defaults.elsewhere_max_mbps))),
+            ssh_client=str(media.get("ssh_client", defaults.ssh_client)).strip(),
+            ssh_host=str(media.get("ssh_host", defaults.ssh_host)).strip(),
+            ssh_folder=str(media.get("ssh_folder", defaults.ssh_folder)).strip().rstrip("/"),
         ),
         logging=LoggingSettings(
             level=str(logs.get("level", log_defaults.level)),

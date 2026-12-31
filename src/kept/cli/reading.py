@@ -152,7 +152,7 @@ def files_get(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     if row[0] == "inline":
         target.write_bytes(bytes(row[1]))
     else:
-        source = media.external_path(sha, row[2])
+        source = media.file_path(sha, row[2], media.place_of(r.db, sha))
         if not source.exists():
             raise archive_view.ReadError(
                 f"the file is missing from disk ({source.name}): kept doctor check counts these"

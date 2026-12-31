@@ -372,6 +372,7 @@ class MendTest(unittest.TestCase):
                         "downloading linked videos",
                         "reading text in pictures",
                         "making the search index",
+                        "moving files to the other disk",  # crossed out: no other disk chosen (D256)
                     ],
                 )
             finally:
