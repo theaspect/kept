@@ -81,7 +81,9 @@ class KeptProgress extends LitElement {
     .running { color: var(--text, inherit); font-weight: 600; }
     .waiting .dot, .sleeping .dot, .blocked .dot { border-style: dashed; border-color: var(--muted, #888); }
     .waiting .dot, .sleeping .dot { filter: grayscale(1); }
-    .name { max-width: 100%; overflow-wrap: anywhere; }
+    /* a name breaks between its words, a single long one hyphenated, never cut anywhere (the user, 2027-01-01:
+       "Transcript / s": "transcropts wrapped doesn't look good") */
+    .name { max-width: 100%; overflow-wrap: normal; word-break: normal; hyphens: auto; }
     .left { font-size: 10.5px; opacity: .85; white-space: nowrap; }
     /* its own tip, drawn with each reading: the browser's title stayed as it was while open (the user: "tooltip is
        outdated should be refreshed consistently and don't lie to user about what is going on", 2026-12-22) */
@@ -163,7 +165,7 @@ class KeptProgress extends LitElement {
           @mouseenter=${() => { this.hovered = stage.stage; }} @mouseleave=${() => { this.hovered = null; }}
           @focus=${() => { this.hovered = stage.stage; }} @blur=${() => { this.hovered = null; }}>
           ${this.hovered === stage.stage ? html`<span class="tip" role="tooltip">${tip}</span>` : nothing}
-          ${dot(stage, icon, nudge)}<span class="name">${name}</span>${
+          ${dot(stage, icon, nudge)}<span class="name" lang="en">${name}</span>${
             stage.left ? html`<span class="left">${stage.left}</span>` : nothing}</div>`;
       })}</div>` : nothing}
       ${bar(view)}

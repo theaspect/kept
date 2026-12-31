@@ -224,6 +224,22 @@ class RunnerTest(unittest.TestCase):
         runner._take = lambda *a, **k: lease
         return runner
 
+    def test_a_step_alongside_neither_waits_nor_holds_back(self):  # D256: the move ("waits for speech")
+        runner = pipeline.Runner(memory)
+        move, pictures = FakeStep("other-disk", "ab"), FakeStep("ocr", "ab")
+        move.alongside = True
+        runner._states = {
+            "other-disk": pipeline._State(left=3),
+            "ocr": pipeline._State(left=3),
+            "speech": pipeline._State(left=3),
+        }
+        runner._ranks = {"other-disk": 0, "ocr": 1, "speech": 0}
+        runner._alongside = {"other-disk"}
+        self.assertEqual(runner._outranked(move), "")  # never behind speech
+        self.assertEqual(runner._outranked(pictures), "speech")  # the pictures wait for speech, not for the move
+        runner._states["speech"].left = 0
+        self.assertEqual(runner._outranked(pictures), "")
+
     def test_a_model_within_its_turn_keeps_the_card(self):  # D194: not swapped for a few seconds of the index
         runner = pipeline.Runner(memory)
         pictures = FakeStep("ocr", "ab")

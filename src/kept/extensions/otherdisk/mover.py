@@ -79,7 +79,9 @@ class MoveStep:
     name, phase, unit, batch = "other-disk", "moving files to the other disk", "files", 1
     uses: tuple[str, ...] = ()
     power = "low"
-    rank = 3  # after everything else (D176): the files are kept wherever they are meanwhile
+    # alongside the other steps (pipeline): it uses no graphics card nor processors, so it neither waits for a step
+    # going first nor holds one back; a file a step still works on waits for that step alone (elsewhere_after_steps)
+    alongside = True
     doctor = "Stored files not yet where Settings, Media storage puts them"
     accepts, produces = (), ()
 
@@ -119,6 +121,18 @@ class MoveStep:
                 continue
             found.append(Work(sha256, (extension, place, to, size)))
         return found
+
+    def message_share(self, db: sqlite3.Connection) -> float | None:
+        """The ring (Q118): of the bytes that belong on the other disk, the share there already; None when none
+        does (named as the other steps' share in messages, its unit the byte)."""
+        due = there = 0
+        for size, mime, place in db.execute("SELECT size, mime, place FROM media WHERE storage = 'file'"):
+            to = wanted(self.rules, size, mime)
+            if not to:
+                continue
+            due += size
+            there += size if place == to else 0
+        return there / due if due else None
 
     def _copy(self, source: Path, target: Path) -> None:
         """`source` to `target` in chunks, at most elsewhere_max_mbps a second."""

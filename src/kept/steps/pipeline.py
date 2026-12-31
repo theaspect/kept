@@ -273,6 +273,7 @@ class Runner:
         self._produces: dict[str, tuple[str, ...]] = {}  # each step's and producer's result types (D101)
         self._after: dict[str, tuple[str, ...]] = {}  # each step's upstream: whose results it waits for
         self._ranks: dict[str, int] = {}  # each step's rank: a lower one's work goes first (D176)
+        self._alongside: set[str] = set()  # steps sharing nothing with the others: no one waits for them (D256)
         self._changed = threading.Condition()
         self._stop = threading.Event()
         self._power_said: set[str] = set()  # the high steps that said they wait for Full power
@@ -313,6 +314,8 @@ class Runner:
                 self._states[step.name] = _State()
                 self._produces[step.name] = getattr(step, "produces", ())
                 self._ranks[step.name] = int(getattr(step, "rank", 0))
+                if getattr(step, "alongside", False):
+                    self._alongside.add(step.name)
             for step in steps:  # by type: whoever makes what it accepts; plus any it names
                 typed = dataflow.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
                 self._after[step.name] = tuple(dict.fromkeys((*typed, *getattr(step, "after", ()))))
@@ -461,13 +464,19 @@ class Runner:
         time a model unloaded and another loaded), and a resting step goes first only once it asks again."""
         if lease is not None and lease.within_turn():
             return ""
+        if getattr(step, "alongside", False):  # it shares nothing with the others (the move: D256): never waits
+            return ""
         rank = self._ranks.get(step.name, 0)
         with self._changed:
             return next(
                 (
                     name
                     for name, other in self._states.items()
-                    if other.running and other.left and not other.resting and self._ranks.get(name, 0) < rank
+                    if other.running
+                    and other.left
+                    and not other.resting
+                    and name not in self._alongside
+                    and self._ranks.get(name, 0) < rank
                 ),
                 "",
             )

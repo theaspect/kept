@@ -125,6 +125,18 @@ class MoveTest(OtherDiskTest):
         self.assertTrue(media.external_path(self.big.sha256, ".mp4").exists())
         self.assertFalse(media.file_path(self.big.sha256, ".mp4", str(self.nas)).exists())
 
+    def test_its_ring_is_the_share_of_bytes_in_place(self):  # the user: "ocr has partial progress unlike move"
+        from kept.extensions.otherdisk import mover
+
+        step = mover.MoveStep(self.rules())
+        self.assertEqual(step.message_share(self.db), 0.0)
+        work = [w for w in step.pending(self.db) if w.key == self.small.sha256]  # the bigger of the two
+        step.keep(self.db, step.process(self.db, work))
+        share = step.message_share(self.db)
+        self.assertGreater(share, 0.9)
+        self.assertLess(share, 1.0)
+        self.assertIsNone(mover.MoveStep(MediaSettings()).message_share(self.db))  # nothing belongs elsewhere
+
     def test_which_files_move(self):
         from kept.extensions.otherdisk import mover
 
