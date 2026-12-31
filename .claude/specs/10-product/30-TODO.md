@@ -535,6 +535,26 @@ What a rename touches:
   the local folder is the user's choice. Commits keep their history.
 - Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 
+## Download on demand (Q305, 2027-01-01)
+
+The user: "for future write an idea ability to download on-demand". A linked video, a file or a page kept does not
+fetch on its own (past Tube's limits, deeper than Settings > Links follows, a chat switched off, a file over its
+size) shows on its card as what it is (title, length, size when known) with a Download button; a message's held
+ones a Download all. The click queues it at once, ahead of the background work, and the card fills when it is kept.
+
+## Statistics page (Q303: "a", 2027-01-01)
+
+The user: "i think we need a statistic page, what we have, and what's left", "sizes of each folder and db". The
+Status page (`/status`) grows into Statistics, the menu item renamed, its per-chat table kept at the bottom:
+
+1. **What we have:** by source (Telegram, X, imports): chats, messages, versions, files (count and size, inside a
+   database or beside it), link pages; the projections by kind and producer (translations, text in pictures,
+   descriptions, speech, vectors, faces).
+2. **What's left:** each step's remaining count and why it waits ("33,588 files: waiting, 48.4 GB free of the 50 GB
+   kept free"), from the Doctor's last count with its time, and a Recount button.
+3. **Storage:** each level's folder (D254) and each database file with its `-wal`: archive, media, projections,
+   derived, the viewer's cache, the search queries, Compare's files.
+
 ## Detailed statistics (2026-12-14)
 
 Views, forwards, replies and reactions are snapshotted at each sync (`message_states`) and shown in the viewer, the

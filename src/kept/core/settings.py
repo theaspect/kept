@@ -263,6 +263,12 @@ class LinkSettings:
     # Sites whose pages are articles kept whole (D117): every link to one gets its Instant View (text, pictures,
     # videos), whatever the message shows; telegra.ph is Telegram's own, so asking tells no one else
     articles: tuple[str, ...] = ("telegra.ph",)
+    # How deep links are followed (D255): "message", what the message links; "previews", also the links in its link
+    # previews' descriptions. Never deeper: each fetched page or video names more
+    follow: str = "message"
+
+
+FOLLOW = ("message", "previews")
 
 
 @dataclass(frozen=True)
@@ -497,6 +503,9 @@ def parse(data: dict[str, Any]) -> Settings:
             articles=tuple(str(site).strip().lower() for site in data["links"]["articles"] if str(site).strip())
             if "articles" in data.get("links", {})
             else LinkSettings.articles,
+            follow=str(data.get("links", {}).get("follow", LinkSettings.follow))
+            if str(data.get("links", {}).get("follow", LinkSettings.follow)) in FOLLOW
+            else LinkSettings.follow,
             **{
                 name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
                 for name in (

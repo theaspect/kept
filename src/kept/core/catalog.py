@@ -215,6 +215,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "or video, fetch FxEmbed's copy of it instead (FxEmbed then learns which file was asked for).",
         applies="now",
     ),
+    "links.follow": dict(
+        label="How deep links are followed",
+        kind="choice",
+        choices={"message": "What the message links", "previews": "Also the links in its link previews"},
+        help="What kept fetches for a message (previews, articles, mirrors, linked videos): the links the message "
+        "itself holds, or also those in the descriptions of its link previews (a video's description listing other "
+        "videos). Never deeper: each page or video names more.",
+        applies="sync",
+    ),
     "links.stories": dict(
         label="Stories", kind="bool", help="Load stories shared into a chat, once each.", applies="sync"
     ),

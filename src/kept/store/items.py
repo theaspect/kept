@@ -169,6 +169,17 @@ def links_of(message: dict[str, Any]) -> list[str]:
     return _of("links-of-message", message)(message)
 
 
+def followed_links(message: dict[str, Any], follow: str = "message") -> list[str]:
+    """The links kept fetches for the message (D255): its own (links_of), and with follow "previews" those in its link
+    previews too, when its source has them; never deeper."""
+    if follow == "message":
+        return links_of(message)
+    try:
+        return _of("followed-links", message)(message, follow)
+    except registry.Unavailable:  # a source without link previews: its own links
+        return links_of(message)
+
+
 def origin_of(message: dict[str, Any]) -> tuple[int, int] | None:
     """(chat, message) of the original a forwarded message points to, when it names one."""
     try:

@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D255 — What kept fetches for a message is what the message itself links: one level, never deeper (2027-01-01)
+
+The user, on a message linking two videos whose card showed nine downloaded: "how we get other?", then "it could go
+to infinite deep hierarchy". Tube found YouTube's video ids anywhere in the message's stored JSON, so the links in
+Telegram's preview of a video (its YouTube description, listing other channels' full videos) were fetched as if the
+message linked them: 181 videos, 64.5 GB, on 64 messages, none linked by any message. Every fetcher now takes the
+message's own links only (`items.links_of`: the address its preview is of, the links in its text and caption, a rich
+message's), never a link found inside what it fetched: a preview's description, an article, a video's description, a
+thread's posts. A page or video kept for a message may show its links; following them is a click, never a step.
+How deep is a setting (the user: "we could configure how deep we download, by default only what's in the message
+only"): Settings > Links, "How deep links are followed", `message` (default) or `previews` (also the links in its
+link previews' descriptions), read by every fetcher through `items.followed_links`; nothing deeper is offered.
+Tube's limits (Q304: "configurable by default no limit"): videos a message may have and the longest video, 0
+for none; a video left out for its length is asked again once the limit grows past it. The 181 videos are removed
+by archive 64 (Q305: "a"); downloading on demand is an idea for later (30-TODO).
+*Why:* each fetched thing names more, so a depth of two is already unbounded, and the disk filled to the floor this
+way. Rejected: a limit of videos per message or a length limit as the fix (Q304 holds them as their own question:
+they bound a message that links many videos itself, not this), and links one level down when the message has none
+(still unbounded across a chain of forwards and previews).
+
 ## D254 — The data folder laid out by level: crucial, media, costly, rebuildable, downloadable, scratch (2027-01-01)
 
 The user's backup levels (Q296), as six flat folders (Q302: "a"): `crucial/` (the archive, the record `kept.json`,

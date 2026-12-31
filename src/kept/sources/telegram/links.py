@@ -82,6 +82,21 @@ def _utf16_slice(text: str, offset: int, length: int) -> str:
     return units[2 * offset : 2 * (offset + length)].decode("utf-16-le", errors="replace")
 
 
+def _formatted_urls(formatted: dict[str, Any]) -> list[str]:
+    """The URLs and text links in a formatted text, unmarked addresses too, in order."""
+    text = formatted.get("text") or ""
+    marked = list(formatted.get("entities") or [])
+    found = []
+    for entity in marked + bare_url_entities(text, marked):  # unmarked addresses count too
+        kind = (entity.get("type") or {}).get("@type")
+        if kind == "textEntityTypeUrl":
+            url = _utf16_slice(text, entity.get("offset", 0), entity.get("length", 0))
+            found.append(url if "://" in url else "https://" + url)
+        elif kind == "textEntityTypeTextUrl":
+            found.append(entity["type"].get("url", ""))
+    return found
+
+
 def urls_of(message: dict[str, Any]) -> list[str]:
     """Links in the message: its preview's URL, then URLs and text links in the text or caption (or a rich
     message's blocks), in order."""
@@ -91,18 +106,19 @@ def urls_of(message: dict[str, Any]) -> list[str]:
     if preview_url:
         found.append(preview_url)
     for key in ("text", "caption"):
-        formatted = content.get(key) or {}
-        text = formatted.get("text") or ""
-        marked = list(formatted.get("entities") or [])
-        for entity in marked + bare_url_entities(text, marked):  # unmarked addresses count too
-            kind = (entity.get("type") or {}).get("@type")
-            if kind == "textEntityTypeUrl":
-                url = _utf16_slice(text, entity.get("offset", 0), entity.get("length", 0))
-                found.append(url if "://" in url else "https://" + url)
-            elif kind == "textEntityTypeTextUrl":
-                found.append(entity["type"].get("url", ""))
+        found += _formatted_urls(content.get(key) or {})
     if content.get("@type") == "messageRichMessage":  # a rich message's links (D199), in order
         found += _rich_urls(content.get("message"))
+    return list(dict.fromkeys(u for u in found if u))
+
+
+def followed(message: dict[str, Any], follow: str = "message") -> list[str]:
+    """The links kept fetches for a message (D255): its own (urls_of), and with follow "previews" those in its link
+    preview's description too; never deeper."""
+    found = urls_of(message)
+    if follow == "previews":
+        description = ((message.get("content") or {}).get("link_preview") or {}).get("description") or {}
+        found += _formatted_urls(description if isinstance(description, dict) else {})
     return list(dict.fromkeys(u for u in found if u))
 
 
@@ -433,7 +449,7 @@ def capture(
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
     own_url = clean_url(preview["url"]) if preview and preview.get("url") else ""  # the link it shows already
 
-    for written in urls_of(message):
+    for written in followed(message, options.follow):
         url = clean_url(written)
         if is_message_link(url):  # a Telegram post: the post itself says more than any preview
             add(_message_link(td, throttle, db, message, url))
@@ -502,6 +518,7 @@ class Asked:
         )
         self.rules = settings.links.mirrors
         self.hidden_previews = settings.links.hidden_previews
+        self.follow = settings.links.follow
 
     def needs(self, db: sqlite3.Connection, message: dict[str, Any]) -> bool:
         """Whether the message has a link Telegram was never asked about: each link its preview (Q93) unless the
@@ -514,7 +531,7 @@ class Asked:
         )
         wanted = []
         missing_article = False
-        for written in urls_of(message):
+        for written in followed(message, self.follow):
             url = clean_url(written)
             if is_message_link(url):
                 wanted.append([(url, "message_link")])

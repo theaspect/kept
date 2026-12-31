@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
 
 from kept.core import config, urls
+from kept.store import items
 
 if TYPE_CHECKING:
     from kept.extensions.tube.module import TubeSettings
@@ -58,6 +59,10 @@ ID = re.compile(
     r"(?:youtube\.com/(?:watch\?(?:[^\s\"'<>]*?&)?v=|shorts/|live/|embed/|v/)|youtu\.be/|youtube-nocookie\.com/embed/)"
     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])"
 )
+# a video left out for its length (Settings > Tube videos: Longest video): "longer than 60 minutes", asked again once
+# the limit is above that or none
+LONGER = re.compile(r"^longer than (\d+) minutes")
+
 # what yt-dlp says of a video that will never be had: never asked again
 GONE = (
     "private video",
@@ -107,9 +112,10 @@ def site_video(link: str) -> Video:
     return Video(url, TUBE, f"{TUBE}:{hashlib.sha256(url.encode()).hexdigest()[:16]}")
 
 
-def video_ids(raw: str) -> list[str]:
-    """The YouTube videos a message's stored JSON links to, in order, once each."""
-    return list(dict.fromkeys(m.group(1) for m in ID.finditer(raw)))
+def video_ids(text: str) -> list[str]:
+    """The YouTube videos named in a text (a message's own links: never its whole stored JSON, whose preview names
+    other videos, D255), in order, once each."""
+    return list(dict.fromkeys(m.group(1) for m in ID.finditer(text)))
 
 
 def _host(host: str | None) -> str:
@@ -133,12 +139,14 @@ def _on(host: str, sites: tuple[str, ...]) -> bool:
     return any(host == s or host.endswith("." + s) for s in sites)
 
 
-def videos_of(raw: str, links: str, youtube: bool, others: tuple[str, ...]) -> list[tuple[Video, str]]:
-    """(the video, the link as written) of each video a message links to: YouTube's by their ids in its stored JSON,
-    the other listed sites' in its links (a site's bare address is not a video)."""
+def videos_of(links: str, youtube: bool, others: tuple[str, ...]) -> list[tuple[Video, str]]:
+    """(the video, the link as written) of each video a message links to, in its own links (items.links_of: the one its
+    preview is of, those in its text): YouTube's by their ids, the other listed sites' by their hosts (a site's bare
+    address is not a video). Never a link inside its preview: a video's description listing other channels' full
+    videos had 7 of them downloaded with the message's 2 (7.1 GB, 2027-01-01)."""
     found = []
-    if youtube:
-        found += [(youtube_video(m.group(1)), _link_at(raw, m.start(), m.end())) for m in ID.finditer(raw)]
+    for link in links.split() if youtube else ():
+        found += [(youtube_video(m.group(1)), link) for m in ID.finditer(link)]
     for link in links.split() if others else ():
         try:
             parts = urlsplit(link)
@@ -175,11 +183,18 @@ def chats_on(db: sqlite3.Connection) -> set[int]:
 
 
 def wanted(
-    db: sqlite3.Connection, sites: Iterable[str] = SITES, chat_id: int | None = None
+    db: sqlite3.Connection,
+    sites: Iterable[str] = SITES,
+    chat_id: int | None = None,
+    follow: str = "message",
+    max_per_message: int = 0,
+    max_minutes: int = 0,
 ) -> dict[Video, list[tuple[int, int, str]]]:
     """Video -> the messages linking it, (chat, message, the link as written), in the chats switched on: those whose
     message has no video Telegram gave (its link preview's), and that were not asked already (an answer, or an error
-    less than a day old)."""
+    less than a day old). Its links as deep as `follow` says (Settings > Links, D255): the message's own, or with
+    "previews" those in its link previews too. Its limits (Q304, 0: none): a message linking more videos than
+    `max_per_message` has none; a video left out for its length is asked again once `max_minutes` is above it."""
     hosts = listed(sites)
     youtube = any(h in YOUTUBE for h in hosts)
     others = tuple(h for h in hosts if h not in YOUTUBE)
@@ -198,24 +213,36 @@ def wanted(
         )
     }
     asked = {
-        r[0]
-        for r in db.execute(
-            "SELECT DISTINCT url FROM link_captures WHERE kind IN (?, ?) AND (status IN ('ok', 'unavailable') OR "
-            f"julianday(captured_at) > julianday('now', '{RETRY_AFTER}'))",
+        url
+        for url, status, detail in db.execute(
+            "SELECT url, status, detail FROM link_captures WHERE kind IN (?, ?) AND (status IN ('ok', 'unavailable') "
+            f"OR julianday(captured_at) > julianday('now', '{RETRY_AFTER}'))",
             (CAPTURE, TUBE),
         )
+        if not _allowed_now(status, detail or "", max_minutes)
     }
     linking = (["instr(x.sites, ',youtube,') > 0"] if youtube else []) + ["instr(lower(x.links), ?) > 0"] * len(others)
     found: dict[Video, list[tuple[int, int, str]]] = {}
-    for chat, message, links, raw in db.execute(
-        "SELECT x.chat_id, x.message_id, x.links, l.raw FROM message_facts x JOIN latest_versions l "
-        f"USING (chat_id, message_id) WHERE x.chat_id IN ({marks}) AND ({' OR '.join(linking)}) "
-        "ORDER BY x.chat_id, x.message_id",
-        (*chats, *others),
-    ):
+    deeper = follow != "message"  # the links in its previews: read from the message itself
+    rows = db.execute(
+        "SELECT x.chat_id, x.message_id, x.links"
+        + (", l.raw" if deeper else ", NULL")
+        + " FROM message_facts x "
+        + ("JOIN latest_versions l USING (chat_id, message_id) " if deeper else "")
+        + f"WHERE x.chat_id IN ({marks})"
+        + ("" if deeper else f" AND ({' OR '.join(linking)})")  # a preview's site is not among the message's sites
+        + " ORDER BY x.chat_id, x.message_id",
+        (*chats, *(() if deeper else others)),
+    )
+    for chat, message, links, raw in rows:
         if (chat, message) in given:
             continue
-        for video, link in videos_of(raw, links, youtube, others):
+        if deeper:
+            links = " ".join(items.followed_links(json.loads(raw), follow))
+        linked = videos_of(links, youtube, others)
+        if max_per_message and len({video for video, _ in linked}) > max_per_message:  # a list of links: none
+            continue
+        for video, link in linked:
             if video.url in asked:
                 continue
             where = found.setdefault(video, [])
@@ -224,15 +251,13 @@ def wanted(
     return found
 
 
-def _link_at(raw: str, start: int, end: int) -> str:
-    """The link as written around a match in the stored JSON (its source_url)."""
-    begin = max(raw.rfind('"', 0, start), raw.rfind(" ", 0, start), raw.rfind("\\n", 0, start)) + 1
-    stop = min([i for i in (raw.find('"', end), raw.find(" ", end), raw.find("\\n", end)) if i != -1] or [len(raw)])
-    link = raw[begin:stop]
-    return link if link.startswith(("http://", "https://")) else "https://" + link
-
-
 # ---- fetching one video
+
+
+def _allowed_now(status: str, detail: str, max_minutes: int) -> bool:
+    """Whether an answer of "too long" no longer holds: the limit is gone, or now above the length it was left out at."""
+    found = LONGER.match(detail) if status == "unavailable" else None
+    return bool(found) and (not max_minutes or max_minutes > int(found.group(1)))
 
 
 def command(
@@ -280,6 +305,8 @@ def command(
         words += ["--proxy", proxy]
     if max_bytes is not None:  # the room above the disk's floor (Q294): yt-dlp gives up on a bigger video
         words += ["--max-filesize", str(max(1, max_bytes))]
+    if rules.max_minutes:  # Q304: a longer one is left out, its length read before anything is fetched
+        words += ["--match-filters", f"duration <=? {rules.max_minutes * 60}"]
     if rules.cookies == "firefox":
         words += ["--cookies-from-browser", "firefox"]
     elif cookies is not None:
@@ -344,6 +371,8 @@ def fetch(
     shutil.rmtree(folder, ignore_errors=True)
     if "larger than max-filesize" in out + err:
         return SPACE, "bigger than the room left above the disk's floor", None, None
+    if rules.max_minutes and "does not pass filter (duration" in out + err:  # Q304: too long, for now
+        return "unavailable", f"longer than {rules.max_minutes} minutes (Settings > Tube videos)", None, None
     if code == MANY or "does not pass filter" in out + err:
         return "unavailable", NOT_ONE, None, None
     why = _reason(err) or f"yt-dlp ended with {code} and no video"
@@ -459,8 +488,10 @@ class VideoStep:
         run: Runner = _run,
         proxy: str | None = None,
         room: Callable[[], int] | None = None,
+        follow: str = "message",
     ) -> None:
         self.tools, self.rules, self.chat_id, self.run, self.proxy = tools, rules, chat_id, run, proxy
+        self.follow = follow  # how deep its links are followed (Settings > Links, D255)
         self.room = room  # bytes left above the disk's floor (core/space.py): none, no limit
         self.errors = 0
 
@@ -472,7 +503,9 @@ class VideoStep:
 
         if self.room is not None and self.room() < MIN_ROOM:  # the disk at its floor: they wait (Q294)
             return []
-        found = wanted(db, self.rules.sites, self.chat_id)
+        found = wanted(
+            db, self.rules.sites, self.chat_id, self.follow, self.rules.max_per_message, self.rules.max_minutes
+        )
         return [Work(f"tube|{video.url}", (video, where)) for video, where in found.items()]
 
     def process(self, db: sqlite3.Connection, batch: list["Work"]) -> list["Done"]:

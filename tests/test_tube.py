@@ -18,7 +18,7 @@ from kept.sources.telegram import raw_messages
 from kept.store import archive, captures, chat_settings
 
 STARRED, HIDDEN = -1005550101, -1005550102
-ONE, TWO = "aaaaaaaaa01", "bbbbbbbbb02"  # made-up video ids
+ONE, TWO, THREE = "aaaaaaaaa01", "bbbbbbbbb02", "ccccccccc03"  # made-up video ids
 RU = f"https://rutube.ru/video/{'1' * 32}/"  # a made-up Rutube video
 
 
@@ -54,7 +54,9 @@ class ArchiveTest(unittest.TestCase):
         self.db = archive.connect()
         raw_messages.record(self.db, message(STARRED, 1, f"look https://www.youtube.com/watch?v={ONE}&t=5"), "history")
         raw_messages.record(
-            self.db, message(STARRED, 2, f"again youtu.be/{ONE} and https://youtube.com/shorts/{TWO}"), "history"
+            self.db,
+            message(STARRED, 2, f"again https://youtu.be/{ONE} and https://youtube.com/shorts/{TWO}"),
+            "history",
         )
         raw_messages.record(self.db, message(HIDDEN, 1, f"https://youtu.be/{TWO}"), "history")
         chat_settings.star(self.db, HIDDEN, False)  # unstarred: under Hidden chats
@@ -81,6 +83,53 @@ class ArchiveTest(unittest.TestCase):
         self.switch(STARRED, "off")
         self.assertEqual({c for where in tube.wanted(self.db).values() for c, _, _ in where}, {HIDDEN})
         self.assertEqual(ids(tube.wanted(self.db, chat_id=HIDDEN)), [TWO])
+
+    def test_links_in_its_preview_are_not_the_messages(self):
+        """A message linking one video whose preview's description lists other channels' full videos: only its own
+        link is fetched (7 of a description's videos, 7.1 GB, came with a message's 2: 2027-01-01)."""
+        linked = message(STARRED, 4, f"a made-up talk https://youtu.be/{TWO}")
+        linked["content"]["link_preview"] = {
+            "@type": "linkPreview", "url": f"https://youtu.be/{TWO}", "title": "A made-up talk",
+            "description": {"@type": "formattedText", "entities": [],
+                            "text": f"Another made-up clip, part two: https://youtu.be/{THREE}?si=x"},
+            "type": {"@type": "linkPreviewTypeVideo"},
+        }  # fmt: skip
+        raw_messages.record(self.db, linked, "history")
+        self.db.commit()
+        found = tube.wanted(self.db)
+        self.assertNotIn(THREE, ids(found))
+        self.assertIn((STARRED, 4 << 20), [(c, m) for c, m, _ in found[tube.youtube_video(TWO)]])
+        deeper = tube.wanted(self.db, follow="previews")  # Settings > Links: also the links in its previews
+        self.assertIn(THREE, ids(deeper))
+        self.assertIn(TWO, ids(deeper))
+
+    def test_its_limits_none_by_default(self):
+        """Q304: "make limts configurable by default no limit": videos per message, minutes per video."""
+        self.assertEqual((RULES.max_per_message, RULES.max_minutes), (0, 0))
+        self.assertEqual(ids(tube.wanted(self.db)), [ONE, TWO])
+        one_each = tube.wanted(self.db, max_per_message=1)  # message 2 links two: none of its videos
+        self.assertEqual([(c, m >> 20) for c, m, _ in one_each[tube.youtube_video(ONE)]], [(STARRED, 1)])
+        self.assertNotIn(TWO, ids(one_each))
+        long_one = tube.youtube_video(ONE)
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail) "
+            "VALUES (?, ?, ?, 'youtube', ?, '2026-01-01T00:00:00Z', 'unavailable', ?)",
+            (STARRED, 1 << 20, long_one.url, long_one.url, "longer than 60 minutes (Settings > Tube videos)"),
+        )
+        self.db.commit()
+        self.assertNotIn(ONE, ids(tube.wanted(self.db, max_minutes=60)))  # left out for its length
+        self.assertNotIn(ONE, ids(tube.wanted(self.db, max_minutes=30)))
+        self.assertIn(ONE, ids(tube.wanted(self.db, max_minutes=120)))  # the limit grew past it: asked again
+        self.assertIn(ONE, ids(tube.wanted(self.db)))  # no limit
+        words = tube.command(TOOLS, long_one.url, Path("C:/temp/.tube-1"), module.TubeSettings(max_minutes=60), None)
+        self.assertEqual(words[words.index("--match-filters") + 1], "duration <=? 3600")
+        self.assertNotIn("--match-filters", tube.command(TOOLS, long_one.url, Path("C:/temp/.tube-1"), RULES, None))
+
+        def run(words, timeout):
+            return 0, f"[youtube] {ONE}: A made-up talk does not pass filter (duration <=? 3600), skipping ..", ""
+
+        status, detail, _, _ = tube.fetch(TOOLS, long_one.url, module.TubeSettings(max_minutes=60), run=run)
+        self.assertEqual((status, detail), ("unavailable", "longer than 60 minutes (Settings > Tube videos)"))
 
     def test_a_video_telegram_gave_is_left_alone(self):
         raw_messages.record(self.db, message(STARRED, 3, f"https://youtu.be/{TWO}", preview_video=True), "history")
@@ -153,6 +202,59 @@ class ArchiveTest(unittest.TestCase):
         path = folder / "video.mp4"
         path.write_bytes(b"\x00\x00\x00\x18ftypmp42 made-up video")
         return path
+
+    def test_archive_64_removes_the_videos_only_a_preview_named(self):
+        """Q305 "a" (D255): a video fetched from a link preview's description goes, file and all; the message's own
+        video, and one another message links itself, stay."""
+        from kept.store import media
+        from kept.transitional import archive_0064_unlinked_videos as upgrade
+
+        linked = message(STARRED, 5, f"a made-up talk https://youtu.be/{TWO}")
+        linked["content"]["link_preview"] = {
+            "@type": "linkPreview", "url": f"https://youtu.be/{TWO}",
+            "description": {"@type": "formattedText", "entities": [],
+                            "text": f"A made-up sequel: https://youtu.be/{THREE}"},
+            "type": {"@type": "linkPreviewTypeVideo"},
+        }  # fmt: skip
+        raw_messages.record(self.db, linked, "history")
+        made: dict[str, Path] = {}
+        for video, sha, chat, number, status in (
+            (TWO, "2" * 64, STARRED, 5, "ok"),
+            (THREE, "3" * 64, STARRED, 5, "ok"),
+            (THREE, "3" * 64, STARRED, 5, "error"),  # an earlier failed try
+        ):
+            url = tube.WATCH.format(id=video)
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                "VALUES (?, ?, ?, 'youtube', ?, 'now', ?)",
+                (chat, number << 20, url, url, status),
+            )
+            if status != "ok":
+                continue
+            path = media.external_path(sha, ".mp4")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"made-up video")
+            made[video] = path
+            self.db.execute(
+                "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
+                "(?, 13, 'video/mp4', '.mp4', 'file', NULL, 'now')",
+                (sha,),
+            )
+            self.db.execute(
+                "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                "sha256, updated_at) VALUES (?, ?, ?, 'youtube.video', 13, 'video/mp4', 0, 'stored', ?, 'now')",
+                (chat, number << 20, tube.FILE_KEY + video, sha),
+            )
+        self.db.commit()
+        upgrade._upgrade(self.db)
+        self.db.commit()
+        files = [r[0] for r in self.db.execute("SELECT unique_id FROM message_files WHERE role = 'youtube.video'")]
+        self.assertEqual(files, [tube.FILE_KEY + TWO])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM media").fetchone()[0], 1)
+        self.assertTrue(made[TWO].exists())
+        self.assertFalse(made[THREE].exists())  # its file removed
+        urls = [r[0] for r in self.db.execute("SELECT url FROM link_captures WHERE kind = 'youtube'")]
+        self.assertEqual(urls, [tube.WATCH.format(id=TWO)])  # the preview's video's tries gone with it
 
     def test_kept_once_for_every_message_and_never_asked_again(self):
         def run(words, timeout):

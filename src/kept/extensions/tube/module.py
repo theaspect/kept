@@ -27,6 +27,10 @@ class TubeSettings:
     enabled: bool = False  # nothing is fetched from the sites until the user turns it on
     sites: tuple[str, ...] = tube.SITES  # the sites whose videos are fetched (Q270: "b"), as hosts
     max_height: int = 720  # the quality cap (Q199: "720 is ok")
+    # limits (Q304: "make limts configurable by default no limit"), 0 for none: a message linking more videos than
+    # this has none fetched; a video longer than this many minutes is not fetched (asked again when the limit grows)
+    max_per_message: int = 0
+    max_minutes: int = 0
     cookies: str = "none"  # none | firefox | file (Q200: all three)
     cookies_file: str = ""  # a Netscape cookies.txt, with cookies "file"
     # its own proxy (Q203: "a"), for sites this PC reaches only through one while the rest of kept goes direct
@@ -45,6 +49,8 @@ def parse_settings(values: dict[str, Any]) -> TubeSettings:
         enabled=bool(values.get("enabled", d.enabled)),
         sites=tube.listed(sites.split(",") if isinstance(sites, str) else map(str, sites or ())) or d.sites,
         max_height=min(2160, max(144, int(values.get("max_height", d.max_height)))),
+        max_per_message=max(0, int(values.get("max_per_message", d.max_per_message))),
+        max_minutes=max(0, int(values.get("max_minutes", d.max_minutes))),
         cookies=cookies if cookies in COOKIES else d.cookies,
         cookies_file=str(values.get("cookies_file", d.cookies_file)),
         proxy=str(values.get("proxy", d.proxy)).strip(),
@@ -120,7 +126,16 @@ def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") ->
     if problem := _cookies_problem(rules):
         log.warning("Tube videos cannot run here: %s", problem)
         return []
-    return [tube.VideoStep(found, rules, chat_id, proxy=through(settings), room=lambda: space.room(settings))]
+    return [
+        tube.VideoStep(
+            found,
+            rules,
+            chat_id,
+            proxy=through(settings),
+            room=lambda: space.room(settings),
+            follow=settings.links.follow,
+        )
+    ]
 
 
 def through(settings: "Settings") -> str | None:
@@ -206,6 +221,25 @@ DECLARES = {
         max=2160,
         unit="p",
         help="Videos are downloaded at this height or the best below it (720: about 0.5 to 1 GB an hour of video).",
+        applies="sync",
+    ),
+    "youtube.max_per_message": dict(
+        label="Videos a message may have",
+        kind="int",
+        min=0,
+        max=1000,
+        help="A message linking more videos than this has none of them downloaded (a list of links is rarely a list "
+        "of things to keep). 0: no limit.",
+        applies="sync",
+    ),
+    "youtube.max_minutes": dict(
+        label="Longest video",
+        kind="int",
+        min=0,
+        max=100000,
+        unit="min",
+        help="A longer video is not downloaded; yt-dlp reads its length first, so nothing is fetched to find out. A "
+        "video left out is downloaded once the limit allows it. 0: no limit.",
         applies="sync",
     ),
     "youtube.cookies": dict(
