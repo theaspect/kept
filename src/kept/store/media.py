@@ -1,8 +1,8 @@
 """Content-addressed media store (D013): small files inside SQLite, large or always-external ones on disk.
 
 Every file is identified by its SHA-256. On disk: media/files/<aa>/<bb>/<sha256><ext> (or under the other disk's
-folder, laid out the same: D256), written once and never modified; the same content forwarded many times is stored once. `verify` re-hashes a file, which `clean` relies on.
-The user can move any item in or out by hand; that choice is logged in the overlay and `rebalance` (re-applying the
+folder, laid out the same: D256), written once and never modified; the same content forwarded many times is stored
+once. `verify` re-hashes a file, which `clean` relies on. The user can move any item in or out by hand; that choice is logged in the overlay and `rebalance` (re-applying the
 settings) never undoes it.
 """
 
