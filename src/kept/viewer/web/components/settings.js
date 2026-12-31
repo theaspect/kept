@@ -35,7 +35,7 @@ class KeptSettings extends LitElement {
     data: { state: true }, health: { state: true }, errors: { state: true }, toast: { state: true },
     modules: { state: true }, testing: { state: true }, drafts: { state: true }, mirrors: { state: true },
     dragging: { state: true }, current: { state: true }, mirrorChecks: { state: true },
-    mirrorTesting: { state: true }, query: { state: true },
+    mirrorTesting: { state: true }, query: { state: true }, place: { state: true }, subs: { state: true },
   };
 
   static styles = css`
@@ -48,13 +48,20 @@ class KeptSettings extends LitElement {
       .control .error { text-align: left; } }
     /* the search above the sections, at the top left (the user: "like in intellij idea"), both staying in view */
     .side { position: sticky; top: calc(var(--header-height, 56px) + 16px); align-self: start; display: flex;
-      flex-direction: column; gap: 10px; }
+      flex-direction: column; gap: 10px; max-height: calc(100vh - var(--header-height, 56px) - 32px); overflow-y: auto; }
     nav { display: flex; flex-direction: column; gap: 2px; }
     nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text);
       text-decoration: none; font-size: 14px; }
     nav a:hover { background: var(--card); } nav a span:first-child { width: 20px; text-align: center; }
     nav a.current { background: var(--card); color: var(--accent); font-weight: 600;
       box-shadow: inset 3px 0 0 var(--accent); }
+    /* the current section's settings and parts under it (the user: "each section and subsection should be
+       navigable") */
+    nav a.sub { padding: 3px 10px 3px 40px; font-size: 13px; color: var(--muted); }
+    nav a.sub.here { color: var(--accent); }
+    /* each title's own address, shown on hover */
+    .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0; }
+    h2:hover .anchor, .label:hover .anchor, .anchor:focus { opacity: 1; }
     h1 { margin: 4px 0 4px; font-size: 28px; letter-spacing: -.01em; }
     .muted { color: var(--muted); }
     .find { display: block; width: 100%; }
@@ -67,7 +74,8 @@ class KeptSettings extends LitElement {
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 22px 10px;
       margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04);
       scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
-    kept-data-folder, kept-chat-list { scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
+    kept-data-folder, kept-chat-list, .setting, kept-startup, kept-stop, kept-uninstall {
+      scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
     .card-head { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0 10px; }
     .card-head .icon { font-size: 24px; line-height: 1; width: 42px; height: 42px; display: grid; place-items: center;
       border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); flex: none; }
@@ -195,7 +203,10 @@ class KeptSettings extends LitElement {
     this.onScroll = () => { if (!this.spyFrame) this.spyFrame = requestAnimationFrame(() => this.spy()); };
     window.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('resize', this.onScroll, { passive: true });
-    this.onHash = () => this.goTo(location.hash.slice(1));  // a link to a part of this page (D168)
+    this.onHash = () => {  // a link to a part of this page (D168): lit while the page glides there
+      this.spyHold = Date.now() + 1200;
+      this.goTo(location.hash.slice(1));
+    };
     window.addEventListener('hashchange', this.onHash);
   }
 
@@ -212,20 +223,64 @@ class KeptSettings extends LitElement {
     if (this.current === undefined && this.data) this.spy();  // the first paint: which section shows
   }
 
-  /** The section being read: the last one whose top has passed under the bar (the last one at the page's end). */
+  /** An element of the page by its id: in the page, or in one of its parts (Data and models, Chats). */
+  find(id) {
+    if (!id) return null;
+    const here = this.renderRoot.getElementById(id);
+    if (here) return here;
+    for (const part of this.renderRoot.querySelectorAll('.main [id]')) {
+      const inside = part.shadowRoot && part.shadowRoot.getElementById(id);
+      if (inside) return inside;
+    }
+    return null;
+  }
+
+  /** The section (its key, as the side list names it) a place is in, or is: '' for none. */
+  sectionOf(id) {
+    const sections = this.data ? this.data.sections : [];
+    if (['data', 'chats'].includes(id) || sections.some(s => s.key === id)) return id;
+    const holding = sections.find(s => s.settings.some(x => `s-${x.name}` === id));
+    if (holding) return holding.key;
+    return ['data', 'chats'].find(key => this.placesOf(key).some(p => p.id === id)) || '';
+  }
+
+  /** A section's places with an address, in its order: [{id, title}]; a folded one's settings too. */
+  placesOf(id) {
+    const section = this.data && this.data.sections.find(s => s.key === id);
+    if (section) return this.matching(section).map(s => ({ id: `s-${s.name}`, title: s.label }));
+    const el = this.find(id);
+    const root = el && (el.shadowRoot || el);
+    return root ? [...root.querySelectorAll('[data-place]')].map(p => ({ id: p.id, title: p.dataset.place })) : [];
+  }
+
+  /** The section being read (the last one whose top has passed under the bar; the last one at the page's end), and
+   * the deepest of its places the reader has passed, kept in the address as they scroll (the user: "when i scroll
+   * setting url should update automatically"; replaceState: no history entry for each). */
   spy() {
     this.spyFrame = 0;
     if (this.spyHold && Date.now() < this.spyHold) return;
-    const ids = [...this.renderRoot.querySelectorAll('nav a')].map(a => a.getAttribute('href').slice(1));
+    const ids = [...this.renderRoot.querySelectorAll('nav a.section')].map(a => a.getAttribute('href').slice(1));
     const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 56;
     const line = Math.max(bar + 40, window.innerHeight / 3);  // a heading in the top third is the one being read
+    const passed = (el, at = line) => el && el.getClientRects().length && el.getBoundingClientRect().top <= at;
+    const top = bar + 24;  // the place read is the one at the view's top, where a link to it lands (scroll-margin)
     let current = ids[0] || '';
+    let place = '';
     for (const id of ids) {
-      const el = this.renderRoot.getElementById(id);
-      if (el && el.getBoundingClientRect().top <= line) current = id;
+      if (passed(this.find(id))) { current = id; place = id; }
     }
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = ids.at(-1) || current;
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+      current = ids.at(-1) || current;
+      place = current;
+    }
+    const subs = this.placesOf(current);
+    if (place === current) for (const sub of subs) if (passed(this.find(sub.id), top)) place = sub.id;
+    if (window.scrollY < 8) place = '';  // the page's top: no place
     this.current = current;
+    this.place = place;
+    if (subs.map(s => s.id).join() !== (this.subs || []).map(s => s.id).join()) this.subs = subs;
+    const hash = place ? `#${place}` : '';
+    if (this.arrived && location.hash !== hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`);
   }
 
   async load() {
@@ -233,7 +288,10 @@ class KeptSettings extends LitElement {
     if (found.error) { this.say(found.error, true); return; }
     this.data = found;
     await this.updateComplete;
+    if (location.hash) this.spyHold = Date.now() + 1200;  // lit at once, while the page glides there
     this.goTo(location.hash.slice(1));
+    this.holdInView(location.hash.slice(1));
+    this.arrived = true;  // from here the address follows the scroll: before, it would lose the place opened
     getJSON('/api/settings/health').then(items => { this.health = items.error ? [{ what: 'This PC', state: 'warn',
       detail: items.error }] : items; });
     for (const s of this.all()) {  // each module's local check at once; no site is asked before Test
@@ -246,11 +304,50 @@ class KeptSettings extends LitElement {
     return this.data ? this.data.sections.flatMap(section => section.settings) : [];
   }
 
+  /** Scroll to a section, setting or part by its id, opening the folds it is in. */
   goTo(id) {
-    const target = id && this.renderRoot.getElementById(id);
+    const target = this.find(id);
     if (!target) return;
     if (target.tagName === 'DETAILS') target.open = true;
+    for (let fold = target.parentElement && target.parentElement.closest('details'); fold;
+      fold = fold.parentElement && fold.parentElement.closest('details')) fold.open = true;
+    const section = this.sectionOf(id);
+    if (section) {
+      this.current = section;
+      this.subs = this.placesOf(section);
+    }
+    this.place = id;
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /** Keep the place the page was opened at in view while the parts above it draw (Data and models, Chats, This PC
+   * come a moment later and pushed it 2,000 px down), for 4 s or until the reader scrolls themselves. */
+  holdInView(id) {
+    const main = this.renderRoot.querySelector('.main');
+    if (!id || !main || !window.ResizeObserver) return;
+    const own = ['wheel', 'keydown', 'touchstart', 'mousedown'];
+    const observer = new ResizeObserver(() => {
+      const target = this.find(id);
+      if (!target) return;
+      this.spyHold = Date.now() + 600;
+      target.scrollIntoView({ block: 'start' });
+    });
+    const stop = () => {
+      observer.disconnect();
+      for (const kind of own) window.removeEventListener(kind, stop);
+    };
+    observer.observe(main);
+    for (const kind of own) window.addEventListener(kind, stop, { passive: true });
+    setTimeout(stop, 4000);
+  }
+
+  /** A click on a place's link: its address set at once (no history entry), the place lit while the page glides
+   * there (the last ones end the page). */
+  jump(e, id) {
+    e.preventDefault();
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#${id}`);
+    this.spyHold = Date.now() + 1200;
+    this.goTo(id);
   }
 
   say(text, error = false) {
@@ -558,7 +655,8 @@ class KeptSettings extends LitElement {
     const wide = s.kind === 'mirrors' ? 'wide-setting' : '';  // the rules and the known mirrors need the width
     return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''} ${wide}" id="s-${s.name}"
       data-name=${s.name}>
-      <div class="about"><div class="label">${s.label}${this.renderBadge(s)}</div>
+      <div class="about"><div class="label">${s.label}<a class="anchor" href="#s-${s.name}"
+        title="this setting's address" @click=${e => this.jump(e, `s-${s.name}`)}>#</a>${this.renderBadge(s)}</div>
         <div class="help">${linked(s.help)}</div>
         <div class="meta"><span>default: ${s.default_text}</span>
           <span class="applies ${s.applies}">${this.data.applies[s.applies]}</span></div></div>
@@ -596,7 +694,8 @@ class KeptSettings extends LitElement {
     const count = this.changedIn(section);
     const badge = count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing;
     const head = html`<div class="card-head"><span class="icon">${section.icon}</span>
-      <div><h2>${section.title}${badge}</h2><p>${linked(section.about)}</p></div></div>`;
+      <div><h2>${section.title}<a class="anchor" href="#${section.key}" title="this section's address"
+        @click=${e => this.jump(e, section.key)}>#</a>${badge}</h2><p>${linked(section.about)}</p></div></div>`;
     const plain = shown.filter(s => searching || !s.advanced);  // a search shows the rarely changed ones it finds
     const folded = shown.filter(s => !searching && s.advanced);
     const rows = html`${plain.map(s => this.renderSetting(s))}${folded.length ? html`<details class="more">
@@ -627,26 +726,27 @@ class KeptSettings extends LitElement {
     const changes = this.all().filter(s => s.state.source === 'page').length;
     const searching = this.words().length > 0;
     const found = this.data.sections.filter(section => this.matching(section).length);
-    const jump = (e, id) => {  // the clicked one stays lit while the page glides there (the last ones end the page)
-      e.preventDefault(); history.replaceState(null, '', `#${id}`); this.current = id; this.spyHold = Date.now() + 1200;
-      this.goTo(id);
-    };
+    const jump = (e, id) => this.jump(e, id);
+    const subs = searching ? [] : this.subs || [];
+    const under = key => key === this.current ? subs.map(p => html`<a class="sub ${p.id === this.place ? 'here' : ''}"
+      href="#${p.id}" @click=${e => jump(e, p.id)}>${p.title}</a>`) : nothing;
     return html`<div class="layout">
       <div class="side">
       <wa-input class="find" type="search" size="s" placeholder="Search the settings" with-clear
         .value=${this.query || ''} @input=${e => { this.query = e.target.value; }}
         @wa-clear=${() => { this.query = ''; }}></wa-input>
-      <nav>${searching ? nothing : html`<a href="#data" class=${this.current === 'data' ? 'current' : ''}
+      <nav>${searching ? nothing : html`<a href="#data" class="section ${this.current === 'data' ? 'current' : ''}"
           @click=${e => jump(e, 'data')} aria-current=${this.current === 'data' ? 'true' : 'false'}><span>🗂</span>Data and
-          models</a>
-        <a href="#chats" class=${this.current === 'chats' ? 'current' : ''} @click=${e => jump(e, 'chats')}
-          aria-current=${this.current === 'chats' ? 'true' : 'false'}><span>💬</span>Chats</a>`}
+          models</a>${under('data')}
+        <a href="#chats" class="section ${this.current === 'chats' ? 'current' : ''}" @click=${e => jump(e, 'chats')}
+          aria-current=${this.current === 'chats' ? 'true' : 'false'}><span>💬</span>Chats</a>${under('chats')}`}
         ${found.map(section => {
           const count = this.changedIn(section);
-          return html`<a href="#${section.key}" class=${this.current === section.key ? 'current' : ''}
+          return html`<a href="#${section.key}" class="section ${this.current === section.key ? 'current' : ''}"
             aria-current=${this.current === section.key ? 'true' : 'false'}
             @click=${e => jump(e, section.key)}><span>${section.icon}</span>${section.title}${
-            count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing}</a>`;
+            count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing}</a>${
+            under(section.key)}`;
         })}</nav></div>
       <div class="main">
         <h1>Settings</h1>
@@ -665,7 +765,8 @@ class KeptSettings extends LitElement {
         <kept-chat-list id="chats"></kept-chat-list></div>
         ${this.data.sections.map(section => this.renderSection(section))}
         ${searching && !found.length ? html`<p class="muted found-none">No setting matches “${this.query}”.</p>` : nothing}
-        <div ?hidden=${searching}><kept-startup></kept-startup><kept-stop></kept-stop><kept-uninstall></kept-uninstall></div>
+        <div ?hidden=${searching}><kept-startup id="startup"></kept-startup><kept-stop id="stop"></kept-stop><kept-uninstall
+          id="remove"></kept-uninstall></div>
       </div></div>
       ${this.toast ? html`<div class="toast ${this.toast.error ? 'error' : ''}" role="status">${this.toast.text}</div>` : nothing}`;
   }

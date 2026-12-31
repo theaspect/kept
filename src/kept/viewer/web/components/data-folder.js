@@ -27,6 +27,7 @@ class KeptDataFolder extends LitElement {
   };
 
   static styles = css`
+    [data-place] { scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
     :host { display: block; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 22px 14px;
       margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04); }
@@ -140,27 +141,28 @@ class KeptDataFolder extends LitElement {
       <div class="head"><span class="icon">🗂</span><div><h2>Data and models</h2>
         <p>Where kept keeps your data, apart from the program, by what it takes to get each part back.</p></div></div>
       ${d ? html`
-        <div class="row"><code>${d.folder}</code>
+        <div class="row" id="data-folder" data-place="The folder"><code>${d.folder}</code>
           <wa-button size="s" appearance="outlined" @click=${() => this.open('open')}>Open</wa-button>
           <wa-button size="s" appearance="outlined" @click=${() => this.open('terminal')}>Terminal here</wa-button></div>
         ${this.note ? html`<p>${this.note}</p>` : nothing}
-        <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
+        <div class="parts" id="data-parts" data-place="What it holds">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
-        ${(d.caches || []).length ? html`<h3>Caches</h3><p class="move-hint">Kept to save time, made again as needed.</p>
+        ${(d.caches || []).length ? html`<h3 id="data-caches" data-place="Caches">Caches</h3><p class="move-hint">Kept to save time, made again as needed.</p>
           <table class="caches">${d.caches.map(c => html`<tr><td><b>${c.title}</b><br><span class="move-hint">${c.about}
             </span></td><td>${size(c.bytes)}</td><td><wa-button size="s" appearance="outlined"
             variant=${this.emptying === c.key ? 'danger' : 'neutral'} ?disabled=${!c.bytes}
             @click=${() => this.empty(c)}>${this.emptying === c.key ? 'Really empty?' : 'Empty'}</wa-button></td></tr>`)}
           </table>` : nothing}
-        ${(d.media || []).length ? html`<p>Files: ${d.media.map(m => `${m.items.toLocaleString('en-US')} ${
+        ${(d.media || []).length ? html`<p id="data-files" data-place="Files">Files: ${d.media.map(m => `${m.items.toLocaleString('en-US')} ${
           m.storage === 'inline' ? 'inside the database' : 'beside it'} (${size(m.bytes)})`).join(' · ')}.
           <a href="/settings#media">Settings > Media storage</a> decides which; <a href="/jobs">Jobs</a>: Rebalance, or Move files by hand.</p>` : nothing}
         ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when kept starts
             next: stop kept from its tray icon, then start it again.
             <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`
-          : html`<div class="row move"><wa-input id="move-to" placeholder="D:\\kept" label="Move to another folder"
+          : html`<div class="row move" id="data-move" data-place="Move"><wa-input id="move-to" placeholder="D:\\kept" label="Move to another folder"
               ></wa-input><wa-button appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>
               <p class="move-hint">a new or empty folder; the data moves when kept starts next</p>`}
+        <h3 id="data-models" data-place="Models">Models</h3>
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>
         <div class="row"><wa-button size="s" appearance="outlined" @click=${() => this.startJob('models-check')}

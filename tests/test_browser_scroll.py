@@ -211,6 +211,46 @@ class ScrollTest(unittest.TestCase):
         jumps = [(a, b) for a, b in pairwise(days) if a and b and b > a]
         self.assertEqual(jumps, [], "scrolling up, the day read went forward: the view jumped back")
 
+    def test_the_settings_address_follows_the_scroll_and_leads_back(self):
+        """The user: "when i scroll setting url should update automatically", "each section and subsection should
+        be navigable": the setting read is in the address, the page's top has none, and an address of a setting in
+        a folded section opens it and shows the setting."""
+        cdp = self.cdp
+        page = f"http://127.0.0.1:{self.server.server_address[1]}/settings"
+        cdp.call("Page.navigate", url=page)
+        root = "document.querySelector('kept-settings').shadowRoot"
+        for _ in range(150):
+            if cdp.js("!!document.querySelector('kept-settings')?.shadowRoot?.querySelector('section.card .setting')"):
+                break
+            time.sleep(0.2)
+        plain = cdp.js(f"[...{root}.querySelectorAll('section.card[id] > .setting')].map(s => s.id)")
+        self.assertGreater(len(plain), 4)
+        aim = plain[len(plain) // 2]
+        cdp.js(f"window.scrollBy(0, {root}.getElementById('{aim}').getBoundingClientRect().top - 120)")
+        time.sleep(0.6)
+        hash_ = cdp.js("location.hash")
+        self.assertTrue(hash_.startswith("#s-"), hash_)
+        section = cdp.js(f"{root}.getElementById('{aim}').closest('section').id")
+        self.assertEqual(cdp.js(f"{root}.querySelector('nav a.section.current').getAttribute('href')"), f"#{section}")
+        self.assertIn(hash_[1:], cdp.js(f"[...{root}.querySelectorAll('nav a.sub')].map(a => a.hash.slice(1))"))
+        cdp.js("window.scrollTo(0, 0)")
+        time.sleep(0.6)
+        self.assertEqual(cdp.js("location.hash"), "")
+        folded = cdp.js(f"{root}.querySelector('details.card[id]:not([open]) .setting')?.id")
+        self.assertTrue(folded, "no advanced section folded")
+        cdp.call("Page.navigate", url=f"{page}?opened=1#{folded}")  # a fresh load, not a hash change
+        for _ in range(150):
+            if cdp.js(f"!!document.querySelector('kept-settings')?.shadowRoot?.getElementById('{folded}')"):
+                break
+            time.sleep(0.2)
+        time.sleep(1.5)  # the glide there
+        top = cdp.js(f"{root}.getElementById('{folded}').getBoundingClientRect().top")
+        self.assertTrue(0 < top < cdp.js("innerHeight") / 2, top)  # under the bar, near the top
+        self.assertTrue(cdp.js(f"{root}.getElementById('{folded}').closest('details').open"))
+        self.assertEqual(cdp.js("location.hash"), f"#{folded}")  # the place opened stays in the address
+        here = cdp.js(f"[...{root}.querySelectorAll('nav a.sub.here')].map(a => a.hash.slice(1))")
+        self.assertEqual(here, [folded])  # its section's settings listed beside, it lit
+
     def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
         cdp = self.cdp
         cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/all")
