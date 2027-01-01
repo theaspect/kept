@@ -61,6 +61,24 @@ network-path check offered on 2026-12-30 ("is it possible to run from network sa
 kept will migrate on nas". To ask before building: which levels go to the NAS beyond the stored files; whether
 videos play straight off the NAS at home; how much may land on this PC while away.
 
+**Testing it** (the user, 2027-01-01: "надо подумать как ты будешь тестировать если мы переедем полностью на нас а
+модели будут крутиться на внешнем инстансе"):
+- **The suite stays off both.** Tests make their data folder in a temporary folder with made-up content, as now; an
+  away folder is a temporary folder renamed or removed mid-test, and `otherdisk.reachable` answers from a fake, so
+  "held, never failed" and "back home, goes on" are tested on every run and in CI, which has neither a NAS nor a
+  graphics card.
+- **Models behind a URL:** kept's steps already talk to llama-server and whisper over HTTP with a key and a port
+  (steps/llama.py); an external instance is that URL set in Settings. The tests run a fake server speaking the same
+  API (as the vectors' tests run a fake model), including one that is slow, refuses and drops mid-answer. A Test
+  button beside the setting (as the other disk's guide, D257) sends a made-up sentence and checks the answer: never a
+  message of the archive, as the outside-service rule says.
+- **Real-data checks:** an upgrade or a profile runs on a copy, as now: the databases copied by SQLite's backup into
+  a folder on this PC (1.5 + 7.4 + 0.5 + 2.2 GB: a few minutes over the home network), never the stored files, which
+  no upgrade reads. A page checked in the debug Edge reads the installed kept as it stands, the NAS and the model
+  instance included.
+- **A made-up archive at the real one's size** (tests/made_up_archive.py grown: 100,000 messages, 30,000 files of
+  made-up bytes) for timing pages without copying the user's data at all.
+
 ## The lean core: what is left (2026-12-20; items 1 to 13 done: D145, D148)
 
 A structure analysis (at `a0a9650`) measured the code against 90-MODULES: 12 dependencies it forbids and one
