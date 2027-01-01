@@ -117,6 +117,21 @@ class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); t
         self.assertTrue(found["preview"]["large"])
         self.assertNotIn("above", found)  # the card under the text by default
 
+    def test_a_picture_telegram_shows_small_stays_small(self):
+        """A site's icon or an author's face: Telegram lets no one enlarge it (has_large_media false) and shows it
+        small beside the text; drawn across the card, a 90-pixel face filled the screen."""
+        photo = {"@type": "photo", "sizes": [{"width": 90, "height": 90, "photo": {"remote": {"unique_id": "face"}}}]}
+        preview = {
+            "url": "https://example.com/post",
+            "title": "A made-up post",
+            "has_large_media": False,
+            "show_large_media": False,
+            "type": {"@type": "linkPreviewTypeArticle", "photo": photo},
+        }
+        found = items.preview(preview, lambda unique_id: "/media/face")
+        self.assertNotIn("large", found)
+        self.assertEqual(found["file"]["url"], "/media/face")
+
     def test_a_link_to_a_file_shows_the_file_telegram_kept(self):
         document = {
             "@type": "document",

@@ -377,7 +377,7 @@ def preview(
         if file.get("url") and file["url"] in shown and file["type"] != "document":
             file["same"] = True  # the message's own file again: said, not shown twice
         out["file"] = file
-    if found.get("show_large_media") or not found.get("has_large_media"):
+    if found.get("show_large_media"):  # otherwise small, as Telegram shows it: a site's icon, an author's face
         out["large"] = True
     if found.get("show_media_above_description"):
         out["media_above"] = True

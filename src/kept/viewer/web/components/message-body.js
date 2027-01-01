@@ -214,7 +214,9 @@ export function linkPreview(p, card) {
     p.iv && p.iv_href ? html`<a class="lp-iv" href=${p.iv_href}>📖 Instant View kept · read</a>`
       : p.iv ? html`<div class="lp-iv" title="Telegram has a full-article version of this page (the INSTANT VIEW button in Telegram). Archiving it comes with the page-capture step.">Instant View exists in Telegram · not archived yet</div>`
       : nothing}`;
-  const inner = p.media_above ? html`${media}${parts}` : html`${parts}${media}`;
+  // a small picture goes first, floated to the top right beside the text, as Telegram shows it
+  const first = p.media_above || (p.file && !p.large && !(p.files && p.files.length));
+  const inner = first ? html`${media}${parts}` : html`${parts}${media}`;
   if (p.compact) {  // a channel's or a person's card: one line, its picture small; opens in full
     const face = p.file && p.file.url ? html`<img class="lp-face" src=${p.file.url} alt="" loading="lazy">` : nothing;
     return html`<details class="link-preview lp-compact" data-type="linkPreviewType${p.type}"><summary

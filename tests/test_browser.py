@@ -86,6 +86,21 @@ MESSAGES = {  # number -> content
             },
         },
     },
+    11: {
+        "@type": "messageText",
+        "text": ft("https://example.com/post"),
+        "link_preview": {
+            "url": "https://example.com/post",
+            "site_name": "Example",
+            "title": "A made-up post",
+            "has_large_media": False,
+            "show_large_media": False,
+            "type": {
+                "@type": "linkPreviewTypeArticle",
+                "photo": {"sizes": [{"width": 90, "height": 90, "photo": {"remote": {"unique_id": "FACE"}}}]},
+            },
+        },
+    },
 }
 READ = {1: "first made-up cover", 2: "second made-up cover"}  # the text read in each album picture
 
@@ -227,6 +242,11 @@ class BrowserCardsTest(unittest.TestCase):
         for item, said in zip(items, READ.values(), strict=True):
             self.assertIn("<img", item)
             self.assertIn(said, item)  # under its own picture, not in a list at the end
+
+    def test_a_small_picture_stays_small_beside_the_text(self):  # 2027-01-01: an author's face filled the screen
+        card = self.cards[11]
+        self.assertIn('class="lp-media small"', card)
+        self.assertLess(card.index("lp-media small"), card.index("lp-title"))  # first: floated to the top right
 
 
 if __name__ == "__main__":
