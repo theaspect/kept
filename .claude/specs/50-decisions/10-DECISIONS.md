@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D260 — Backup: the precious levels in one mirror folder, brought up to date in place (2027-01-01)
+
+45-TRANSLATION step 5b.4 (Q300 "a": one mirror folder in Settings, updated in place; Q301 "a": on demand plus an
+optional schedule, off by default). The module `extensions/backup`: Settings > Backup (the folder; Crucial, Media and
+Costly to redo, each on or off, all on at first), the job Back up (`kept backup run`) and `kept backup status`, and a
+line on This PC (when the mirror was last brought up to date, what changed since).
+
+- **What:** crucial (the archive, settings, the secret store sealed as it is, kept's record, the relink and copies
+  logs), media (media.sqlite and the stored files on this PC), costly (projections, vectors, faces), laid out under
+  the mirror as under the data folder, the test servers' data under `test\` as there. Never Telegram's login
+  (`crucial/telegram/`, Q85: a copy logs in as the user; after a restore the user logs in again), nor the
+  rebuildable, downloadable or scratch levels; the stored files on the other disk are that disk's to back up (said
+  and counted).
+- **How:** a database by SQLite's backup into a `.tmp` beside its copy, then put in place whole, consistent while kept
+  runs; one whose file and `-wal` kept their size and time since its last copy is not copied again. A stored file
+  when the mirror lacks it or holds another size, hashed as it is copied and kept only when the hash is its name's (a
+  file damaged here is said, never copied over a good one). Files kept holds no longer stay in the mirror, counted.
+  `kept-backup.json` says when each database was copied and the run ended; a README says how to restore. The mirror
+  may not be the data folder, inside it or around it. Progress by bytes, a big database's pages as they go.
+- **When:** the Jobs page's schedule, as any job's: no second mechanism for one job (85-BUG-PATTERNS 7b).
+
+*Why:* the user's backup levels (Q296) made a copy by what losing it costs; a mirror updated in place stays one folder
+to copy further or look into, and a new stored file is copied once. Rejected: dated copies each run (hundreds of GB
+again and again), a schedule setting of its own (the scheduler already runs any job every N minutes), copying the
+login (Q85), copying the files on the other disk back through this PC.
+
 ## D259 — The vectors and the faces in files of their own in the costly level (2027-01-01)
 
 45-TRANSLATION step 5b.3 (Q296's levels, D254): the search index's vectors and the faces found in the pictures are

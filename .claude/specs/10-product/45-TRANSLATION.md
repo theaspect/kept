@@ -169,6 +169,8 @@ of the archive is tried on a copy first.
    2.84 -> 0.45 GB, 75 s on a copy of the user's archive, every search answering as before);
    4. `kept backup`: one mirror folder chosen in Settings, updated in place (the databases copied consistently,
    a stored file only when new), on demand (the command, a button) and on an optional schedule, off by default.
+   Built 2027-01-01 (D260): the module `extensions/backup`, `kept backup run` and `status`, the job Back up (its
+   schedule the Jobs page's, as any job's).
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
    what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
    components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.

@@ -12,6 +12,7 @@ MODULES = (
     "kept.extensions.people.module",  # faces in the pictures, grouped into people (D144)
     "kept.extensions.tube.module",
     "kept.extensions.otherdisk.module",  # the stored files moved to another disk, a NAS (D256)
+    "kept.extensions.backup.module",  # the precious levels copied into one folder apart (D260)
     "kept.extensions.translate.module",  # texts not in your languages, translated on this PC (D237)  # linked videos: YouTube, Rutube, other sites (yt-dlp, D202, D232)
     "kept.extensions.startup.module",  # kept started when the user signs in to Windows: its tray item (D209, D210)
 )
