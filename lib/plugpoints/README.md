@@ -149,6 +149,23 @@ with providers first. `Version.parse("1.2.3")` compares as OSGi's versions. The 
 
 `Plugin` is a frozen dataclass: subclass it to add fields of your own while you move them to points.
 
+### Events, as OSGi's Event Admin
+
+```python
+events = Events(registry)
+events.subscribe("app/chat/*", lambda event: print(event.topic, event.properties))  # returns a function to stop
+events.send("app/chat/changed", {"chat": 7})  # each handler taking it, now, on this thread
+```
+
+An event is a topic (tokens between slashes, the general first: `app/chat/changed`) and its properties. A handler
+takes a topic, `*`, or the topics under one (`app/chat/*`, not `app/chat` itself), and may add a filter over the
+event's properties (the topic among them as `event.topics`). A plug-in publishes its handlers as services named
+`EVENT_HANDLER` (`"event.handler"`) with the properties `event.topics` (one pattern or a list) and `event.filter`;
+others subscribe while running. `send` hands the event to the plug-ins' handlers first, the best ranking first, then
+to the subscribed ones in the order they came, and says how many took it. A handler that raises is logged and the
+others still get the event. `handlers(event)` says who would take it. Events stay in the process: carrying them to
+another is the host's.
+
 ### Registry
 
 ```python

@@ -3,6 +3,18 @@
 Newest on top. Each says what was decided and why, naming the rejected alternative. The first seven were taken while
 plugpoints was carved out of kept, and come from kept's log (its D218 and questions Q219 to Q227).
 
+## D011 — Events, as OSGi's Event Admin (2027-01-01)
+
+kept's pages showed counts that had changed elsewhere (kept's Q315, Q316: "похоже счетчикам тоже нужна шина
+событий"). `Events` is Event Admin's synchronous half (`sendEvent`): handlers published as services named
+`event.handler` with `event.topics` and `event.filter`, as OSGi's whiteboard of `EventHandler`s, and handlers
+subscribed while running (a page's connection comes and goes). A handler that raises is logged; the sender never
+sees it.
+*Why:* a host that carries events between its processes delivers them on a thread of its own already; an asynchronous
+`post` here would add a second queue and thread to what the host has. Rejected: handlers as services only (what
+comes and goes while running would have to register plug-ins); events in the host alone (every host would write the
+topic matching and the ordering again).
+
 ## D010 — A trial gives back the plug-in it stood in for (2026-12-29)
 
 A test's `trial(Plugin("x", ...))` named like kept's X module replaced it for the test's length, then `forget`

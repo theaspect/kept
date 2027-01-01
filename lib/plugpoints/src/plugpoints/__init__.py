@@ -5,6 +5,8 @@
   `Service`s under a name, with a ranking and properties, found by name and an OSGi filter (`Filter`).
 - A plug-in provides `Capability`s and states `Requirement`s, as OSGi's module layer: the registry says who provides
   what a requirement asks for, which mandatory requirements nothing meets, and an order where providers come first.
+- Events on topics, as OSGi's Event Admin (`Events`): sent to the plug-ins' handlers (services named
+  `event.handler`, with the topics they take) and to those subscribed while running.
 - The host says which packages make up its build, in their order (its composition). A plug-in registered from a
   package the composition does not name counts for nothing, but a test's (`Registry.trial`).
 
@@ -32,7 +34,10 @@ if TYPE_CHECKING:  # importlib.resources is loaded where a folder is asked for
     from importlib.resources.abc import Traversable
 
 __all__ = [
+    "EVENT_HANDLER",
     "Capability",
+    "Event",
+    "Events",
     "Filter",
     "Plugin",
     "Point",
@@ -616,3 +621,98 @@ class Registry:
         self._ordered = None
         self._found.clear()
         self.generation += 1
+
+
+# ---------------------------------------------------------------- events, as OSGi's Event Admin
+
+EVENT_HANDLER = "event.handler"  # a service taking events: properties event.topics (a pattern or a list), event.filter
+_TOPIC = re.compile(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")
+
+
+def _pattern(topic: str) -> str:
+    """A topic a handler takes: a topic, `*` (every one), or one ending in `/*` (the topics under it)."""
+    if topic == "*" or _TOPIC.fullmatch(topic.removesuffix("/*")):
+        return topic
+    raise ValueError(f"topic {topic!r}: tokens of letters, digits, _ and - between slashes; * alone or at the end")
+
+
+@dataclass(frozen=True)
+class Event:
+    """What happened: a topic (`app/chat/changed`: tokens between slashes, from the general to the specific) and its
+    properties. `matches("app/chat/*")`: whether a handler of that pattern takes it."""
+
+    topic: str
+    properties: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not _TOPIC.fullmatch(self.topic):
+            raise ValueError(f"topic {self.topic!r}: tokens of letters, digits, _ and - between slashes")
+
+    def matches(self, pattern: str) -> bool:
+        if pattern == "*" or pattern == self.topic:
+            return True
+        return pattern.endswith("/*") and self.topic.startswith(pattern[:-1])
+
+
+class Events:
+    """Events as OSGi's Event Admin, in one process: `send` hands an event to every handler whose topics take it and
+    whose filter (over the event's properties, `event.topics` among them as `event.topics`) matches, at once, on the
+    sender's thread. The plug-ins' handlers come first (services named `EVENT_HANDLER`, best ranking first), then
+    those subscribed while running, in the order they came. A handler that raises is logged and the others still get
+    the event: a listener never breaks the one who told. Carrying events between processes is the host's."""
+
+    def __init__(self, registry: "Registry | None" = None) -> None:
+        self._registry = registry
+        self._subscribed: list[tuple[tuple[str, ...], Filter | None, Callable[[Event], Any]]] = []
+        self._guard = threading.Lock()
+
+    def subscribe(
+        self, topics: "str | Sequence[str]", handler: Callable[[Event], Any], filter: "str | Filter | None" = None
+    ) -> Callable[[], None]:
+        """Take the events of these topics (`app/chat/*`) while running; the function returned ends it."""
+        entry = (
+            tuple(_pattern(t) for t in ([topics] if isinstance(topics, str) else topics)),
+            _filter_of(filter),
+            handler,
+        )
+        with self._guard:
+            self._subscribed.append(entry)
+
+        def unsubscribe() -> None:
+            with self._guard:
+                if entry in self._subscribed:
+                    self._subscribed.remove(entry)
+
+        return unsubscribe
+
+    def handlers(self, event: Event) -> list[Callable[[Event], Any]]:
+        """Who takes the event, in the order they get it."""
+        found = []
+        attributes = {**event.properties, "event.topics": event.topic}
+        for reference in self._registry.references(EVENT_HANDLER) if self._registry else []:
+            given = reference.service.properties
+            topics = given.get("event.topics") or ()
+            patterns = [topics] if isinstance(topics, str) else list(topics)
+            wanted = _filter_of(given.get("event.filter"))
+            if any(event.matches(_pattern(t)) for t in patterns) and (wanted is None or wanted.matches(attributes)):
+                found.append(reference.value)
+        with self._guard:
+            subscribed = list(self._subscribed)
+        found += [
+            h
+            for patterns, wanted, h in subscribed
+            if any(event.matches(t) for t in patterns) and (wanted is None or wanted.matches(attributes))
+        ]
+        return found
+
+    def send(self, topic: "str | Event", properties: "Mapping[str, Any] | None" = None) -> int:
+        """Hand the event to each handler that takes it, now; how many took it."""
+        event = topic if isinstance(topic, Event) else Event(topic, dict(properties or {}))
+        taken = 0
+        for handler in self.handlers(event):
+            try:
+                handler(event)
+            except Exception:
+                log.exception("event %s: a handler failed", event.topic)
+            taken += 1
+        return taken
