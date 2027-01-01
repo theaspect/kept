@@ -615,10 +615,12 @@ def _attach(db: sqlite3.Connection, readonly: bool) -> None:
 def optimize(db: sqlite3.Connection) -> None:
     """SQLite's statistics where they are missing or stale (`PRAGMA optimize`), each table sampled rather than read
     whole (`analysis_limit`): the query planner's row counts per index (D167). Cheap when nothing changed much. The
-    archive's and the media's, not derived.sqlite's: with them the search by meaning took a slower plan (0.5 -> 0.7 s,
+    archive's, the media's and the projections' (costly/, since archive 62: without theirs a chat page's texts read in
+    pictures went through every file's projection first, 903 ms a page of Saved Messages, 1 ms with them, 2027-01-01);
+    not derived.sqlite's nor the vectors': with them the search by meaning took a slower plan (0.5 -> 0.7 s,
     scripts/benchmark.py)."""
     db.execute("PRAGMA analysis_limit = 1000")
-    for schema in ("main", "media_db"):
+    for schema in ("main", "media_db", "costly"):
         if db.execute("SELECT 1 FROM pragma_database_list WHERE name = ?", (schema,)).fetchone():
             db.execute(f"PRAGMA {schema}.optimize = 0x10002")  # every table, not only those this connection used
 
