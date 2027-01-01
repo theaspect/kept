@@ -92,7 +92,10 @@ def databases() -> list[dict[str, Any]]:
     levels = {"crucial": config.crucial_dir(), "media": config.media_level_dir(), "costly": config.costly_dir(),
               "rebuildable": config.rebuild_dir(), "scratch": config.scratch_dir()}  # fmt: skip
     for level, folder in levels.items():
-        paths = folder.glob("*.sqlite") if level in ("crucial", "scratch") else folder.rglob("*.sqlite")
+        # a level's own files and its subfolders' (the search queries, Compare's), never deeper: media's files/ holds
+        # tens of thousands of stored files, and walking them made the page wait 14 s (2027-01-01, 87-SLOW-PLACES)
+        deeper = level in ("costly", "rebuildable")
+        paths = [*folder.glob("*.sqlite"), *(folder.glob("*/*.sqlite") if deeper else [])]
         for path in sorted(paths):
             if level == "scratch" and path.name != "viewer-cache.sqlite":
                 continue  # the copies before upgrades are not kept's databases
