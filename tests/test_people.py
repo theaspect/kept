@@ -12,6 +12,7 @@ import unittest
 import urllib.request
 import zipfile
 from array import array
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -172,6 +173,14 @@ class PeopleTest(unittest.TestCase):
         people.move(self.db, SHA_C, 0, into)  # back with them
         self.assertEqual(self.by_pictures(), [["a", "b", "b", "c"]])
 
+    def test_the_named_come_before_the_unnamed(self):  # the user: "named should be sorted over unnamed"
+        from kept.extensions.people import module
+
+        last = people.overview(self.db, module._settings())["people"][-1]["key"]
+        people.name(self.db, last, "Someone")
+        listed = people.overview(self.db, module._settings())["people"]
+        self.assertEqual([p["name"] for p in listed], ["Someone", ""])
+
     def test_a_merge_keeps_a_name_and_hide_is_remembered(self):
         keys = list(people.everyone(self.db))
         named = people.name(self.db, keys[1], "Someone")
@@ -286,6 +295,17 @@ class RoutesTest(unittest.TestCase):
         groups = people.Groups(0.45)
         people.keep_faces(db, groups, SHA_A, "1", 800, 600, [face(0.1, vector(1, 0.1))])
         people.keep_faces(db, groups, SHA_B, "1", 800, 600, [face(0.1, vector(1, 0.12))])
+        db.execute("PRAGMA foreign_keys = OFF")  # the picture in a message: its page names the day it was sent
+        db.execute("INSERT INTO chats VALUES (7, 'saved', 'Saved Messages', '[]', '{}', 'now')")
+        db.execute(
+            "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, first_seen_at) "
+            "VALUES (7, 1, 1767225600, 'user:1111', 1, 'now')"
+        )
+        db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "sha256, updated_at) VALUES (7, 1, 'u1', 'photo', 1, 'image/jpeg', 0, 'stored', ?, 'now')",
+            (SHA_A,),
+        )
         db.commit()
         db.close()
         cls.token = viewer.WRITE_TOKEN
@@ -322,6 +342,8 @@ class RoutesTest(unittest.TestCase):
         key = self.post("/api/people/name", {"key": found["people"][0]["key"], "name": "Someone"})["key"]
         one = self.get(f"/api/people/person?key={key}")
         self.assertEqual((one["name"], one["pictures"], len(one["faces"])), ("Someone", 2, 2))
+        sent = datetime.fromtimestamp(1767225600).strftime("%Y-%m-%d")  # a message's Unix time: it failed (TypeError)
+        self.assertEqual(sorted(f["date"] for f in one["faces"]), ["", sent])  # the other picture is in no message
         with urllib.request.urlopen(self.base + "/people") as response:
             self.assertIn("<kept-people>", response.read().decode())
 

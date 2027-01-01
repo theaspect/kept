@@ -57,7 +57,7 @@ h1 .chat-filter { font-size:14px; font-weight:400; padding:5px 10px; margin-left
 /* the eye: hide a chat from the home page; it shows on the row under the pointer, and always on a hidden one */
 .chats .name-line .eye { flex:none; margin-left:-4px; padding:0 2px; border:none; background:none; cursor:pointer;
                          font-size:13px; line-height:1; opacity:0; }
-.chats a:hover .eye, .chats .eye:focus-visible, .chats .eye.shown { opacity:.55; }
+.chats a:hover .eye, .chats .home-row:hover .eye, .chats .eye:focus-visible, .chats .eye.shown { opacity:.55; }
 .chats .name-line .eye:hover { opacity:1; }
 /* the messages' drag handle (.handle, below): a bar on the row's right edge, wider under the pointer */
 .chats a, .chats .home-row { position:relative; }

@@ -26,6 +26,7 @@ from array import array
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from operator import mul
 from typing import TYPE_CHECKING, Any
 
@@ -525,7 +526,7 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict[str,
         raise registry.Refused("no such person: the faces were grouped again; go back to People")
     faces = sorted(person.faces, key=lambda f: -(f[5] * f[6]))[:limit]
     sizes = _sizes(db, [f[1] for f in faces])
-    where: dict[str, tuple[int, int, str]] = {}
+    where: dict[str, tuple[int, int, int]] = {}  # a picture: the first message holding it, and its time
     shas = list({f[1] for f in faces})
     for start in range(0, len(shas), 500):
         part = shas[start : start + 500]
@@ -543,7 +544,8 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict[str,
         date = ""
         href = f"/media/{sha}"
         if sha in where:
-            chat, message, date = where[sha]
+            chat, message, sent = where[sha]
+            date = datetime.fromtimestamp(sent).strftime("%Y-%m-%d")  # a message's time is Unix time; the day, local
             box = ids.container_of(db, chat)
             if box is not None:
                 href = f"/chat/{box}?before={message + 1}#m{message}"
@@ -553,7 +555,7 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict[str,
                 "n": n,
                 "crop": crop(sizes, sha, x, y, w, h),
                 "href": href,
-                "date": date[:10],
+                "date": date,
                 "chat": chat,
                 "message": message,
             }

@@ -254,6 +254,32 @@ class ScrollTest(unittest.TestCase):
         here = cdp.js(f"[...{root}.querySelectorAll('nav a.sub.here')].map(a => a.hash.slice(1))")
         self.assertEqual(here, [folded])  # its section's settings listed beside, it lit
 
+    def test_the_eye_hides_a_chat_not_in_kept_yet_too(self):
+        """The user, on ★ chats saying "not in kept yet · Keep": "хочу прятать нескачанные чаты тоже". Its eye takes
+        its ★ off and it leaves the page (D151: Hidden chats lists the chats in kept), All your chats still has it."""
+        from kept.store import chat_settings
+
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (8, 'channel', 'A made-up channel', '[]', '{}', 'now')")
+        chat_settings.star(db, 8, True)
+        db.commit()
+        cdp = self.cdp
+        try:
+            cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/")
+            row = "document.querySelector('kept-home .home-row.not-yet[data-row=\"8\"]')"
+            for _ in range(100):
+                if cdp.js(f"!!{row}?.querySelector('.eye')"):
+                    break
+                time.sleep(0.2)
+            self.assertTrue(cdp.js(f"!!{row}?.querySelector('.eye')"))
+            cdp.js(f"{row}.querySelector('.eye').click()")
+            time.sleep(0.8)
+            self.assertFalse(cdp.js(f"!!{row}"))  # off the page
+            self.assertIn("left this page", cdp.js("document.querySelector('kept-home .home-note')?.textContent || ''"))
+            self.assertFalse(chat_settings.values(db, 8)["favourite"])
+        finally:
+            db.close()  # chat 8 stays, unstarred and not in kept: on no list of the main page
+
     def test_the_eye_hides_a_chat_and_shows_it_again(self):
         """The user: "dragging isn't convenient. we need some kind of icon to quickly hide reveal chats", and the
         count beside Hidden chats did not follow: one click moves the row across, the count with it."""

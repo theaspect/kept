@@ -309,7 +309,7 @@ class KeptHome extends LitElement {
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
       return html`<div class="home-row not-yet" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}>${unsafeHTML(c.avatar)}<span class="chat-info">
-        <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
+        <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${this.eye(c)}</span>
         <span class="meta"><span>not in kept yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
         </span>${grip}</div>`;
     }
@@ -328,14 +328,16 @@ class KeptHome extends LitElement {
    * it again, at the end of the ★ list. As a drop across the lists, both counts following at once. */
   eye(c) {
     const hide = c.favourite;
+    const tip = !c.archived ? 'Hide: off this page (not in kept yet, its ★ off); All your chats still has it, where ★ brings it back'
+      : hide ? 'Hide: into Hidden chats, at their top (its ★ off)' : 'Show: back among the ★ chats, at their end';
     return html`<button type="button" class="eye ${hide ? '' : 'shown'}" aria-label=${hide ? 'hide this chat' : 'show this chat'}
-      title=${hide ? 'Hide: into Hidden chats, at their top (its ★ off)' : 'Show: back among the ★ chats, at their end'}
-      @click=${e => this.toggle(e, c)}>${hide ? '🙈' : '👁'}</button>`;
+      title=${tip} @click=${e => this.toggle(e, c)}>${hide ? '🙈' : '👁'}</button>`;
   }
 
   async toggle(e, c) {
     e.preventDefault();
     e.stopPropagation();  // not the row's link
+    if (!c.archived) return this.unstar(c);  // Hidden chats lists archived chats alone (D151): it leaves the page
     const target = !c.favourite;
     const moved = { ...c, favourite: target };
     const order = this.list(target).filter(other => other.chat_id !== c.chat_id);
