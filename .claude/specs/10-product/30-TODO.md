@@ -590,6 +590,10 @@ reason, the Doctor's count) and nothing tells it when the state changed.
 - **First subscribers:** This PC's list and the module states (`kept/model/*`, `kept/settings/changed`), the run's
   circles and their held reasons, the other disk's step (`kept/disk/back`: it goes on at once, not at its next look),
   the Statistics page (Q303), the Doctor's counts; the page hears them through its one status stream, no polling.
+- **Counts too** (the user, after dragging a chat into Hidden chats: "when i drag chat to archive the archived isn't
+  increased", then "похоже счетчикам тоже нужна шина событий"): a chat hidden, starred, removed from kept or added
+  (`kept/chat/changed` {chat, what}) updates every count that holds it (Hidden chats, All your chats' lists and
+  folders, the status bar's totals) on every open page, not only the page where it was done.
 - **Until then:** the settings page asks This PC's list again when a model's download ends.
 
 ## Big portraits in previews, and the user's own CSS (2027-01-01)
@@ -604,6 +608,18 @@ huge portraits it's useless mostly. i want to be able to have some css overrides
 2. **Portraits told apart:** a preview's picture that is the author's profile picture (an X preview's
    `profile_images` address, a small square picture scaled up) drawn small beside the name, not across the card;
    a CSS rule can then hide it altogether.
+
+3. **A small picture drawn small** (the user, 2027-01-01, "for future", on a Substack preview whose 44 × 44
+   picture of 1 KB filled the card's width, blurred): a preview's picture far smaller than the card (under about 200
+   pixels a side) is drawn at its own size, at most twice it, beside the preview's title at the top right, as
+   Telegram does; a big one keeps the card's width.
+
+## Hide and show a chat in one click (2027-01-01)
+
+The user: "dragging isn't convenient. we need some kind of icon to quickly hide reveal chats". Each row of Chats in
+kept gets a small icon at its right: 👁 on a ★ chat hides it (it goes to the top of Hidden chats, its ★ off, D147),
+and on a hidden chat shows it again (★ on, at the end of the list); no drag needed, dragging stays for the order. The
+counts beside both lists follow at once (the event bus above for the other open pages).
 
 ## Download on demand (Q305, 2027-01-01)
 
