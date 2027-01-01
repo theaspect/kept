@@ -655,12 +655,26 @@ kept gets a small icon at its right: 👁 on a ★ chat hides it (it goes to the
 and on a hidden chat shows it again (★ on, at the end of the list); no drag needed, dragging stays for the order. The
 counts beside both lists follow at once (the event bus above for the other open pages).
 
-## Download on demand (Q305, 2027-01-01)
+## Sticker sets, whole (2027-01-02)
+
+The user asked whether kept can draw a whole collection of stickers, for a channel of them. Now each sticker
+message draws its one sticker: a picture (webp) or a video (webm); the animated ones (Lottie, .tgs: 289 of the
+archive's 3,565 sticker messages) only as their emoji, no Lottie player being in kept. To build:
+- **The set:** TDLib's `getStickerSet` (by a sticker's `set_id`) or `searchStickerSet` (by the name in a
+  `t.me/addstickers/<name>` link) gives every sticker of a set; kept keeps the set (its title, its stickers as
+  stored files, deduplicated as any) and draws it as a grid of its own, linked from each of its stickers' cards
+  ("from the set X · all 48") and from the links to it.
+- **Animated stickers drawn:** a Lottie player in the page (a new dependency: its analysis first), or their frames
+  made into a video once when stored.
+
+## Download on demand (Q305, 2027-01-01; a message's Telegram files built: D264)
 
 The user: "for future write an idea ability to download on-demand". A linked video, a file or a page kept does not
 fetch on its own (past Tube's limits, deeper than Settings > Links follows, a chat switched off, a file over its
 size) shows on its card as what it is (title, length, size when known) with a Download button; a message's held
 ones a Download all. The click queues it at once, ahead of the background work, and the card fills when it is kept.
+Built (D264): a message's Telegram files. Left: the linked videos Tube does not fetch (past its limits), the pages
+deeper than Settings > Links follows, a chat switched off as a whole (its messages' files: Download all per chat).
 
 ## Statistics page (Q303: "a", 2027-01-01; built: D261)
 

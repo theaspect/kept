@@ -27,6 +27,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |
 | Timeline (/all) | every chat by date | `kept messages timeline [--from] [--to]` | done |
 | A message | the post in full, its versions, its files | `kept messages get CHAT ID`, `kept files list|get` | done |
+| A message: Download, Download all | its files not here (left out by the chat's Files, waiting, failed), now, queued first | `kept telegram download --file CHAT:MESSAGE:FILE [--file ...]` | done (D264) |
 | A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
 | Search | words and meaning, with filters | `kept messages search TEXT` | done |
 | Search: Sort | the best match first, or newest / oldest first | `kept messages search TEXT --sort newest` | done |

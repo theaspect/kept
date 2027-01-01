@@ -841,13 +841,15 @@ def download_pending(
     on_stored: Callable[[], None] | None = None,
     again: bool = False,
     stop: threading.Event | None = None,
+    asked: set[str] | None = None,
 ) -> None:
-    """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
+    """Download the chat's pending and failed files; `asked` (their unique ids): those alone, asked for on a card
+    (download on demand), whatever the chat's files setting holds back. `only`: the new copies queued for these messages in this run
     (files Telegram replaced), downloaded in a second pass. `on_stored`: called after each file is kept (the runner's
     steps wake up for it). `again`: a later pass of the same run, for the files the reading found since: the pending
     ones only (what failed was tried already), said quietly. `stop`: set, no further file is begun. The chat's own
     files setting (D080) leaves bigger files, or all, pending."""
-    cap = chat_settings.file_cap(chat_settings.values(db, chat_id))
+    cap = None if asked else chat_settings.file_cap(chat_settings.values(db, chat_id))
     if cap == 0:
         if not again:
             log.info("%s: files are off in this chat's settings: none downloaded", label)
@@ -856,7 +858,13 @@ def download_pending(
         "SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
         "FROM message_files WHERE chat_id = ? "
     )
-    if only is None:
+    if asked:
+        marks = ",".join("?" * len(asked))
+        rows = db.execute(
+            columns + f"AND status IN ('pending', 'failed') AND unique_id IN ({marks}) ORDER BY message_id DESC",
+            (chat_id, *sorted(asked)),
+        ).fetchall()
+    elif only is None:
         wanted = "('pending')" if again else "('pending', 'failed')"
         rows = db.execute(columns + f"AND status IN {wanted} ORDER BY message_id DESC", (chat_id,)).fetchall()
     else:
@@ -891,7 +899,9 @@ def download_pending(
         chat_id=chat_id,
         total_bytes=sum(r["size"] or 0 for r in rows),
     )
-    if only is None:  # the bar against the whole chat (the user, 2026-12-16): its files stored before this run
+    if (
+        only is None and not asked
+    ):  # the bar against the whole chat (the user, 2026-12-16): its files stored before this run
         stored, stored_bytes = db.execute(
             "SELECT count(*), coalesce(sum(size), 0) FROM message_files WHERE chat_id = ? AND status = 'stored'",
             (chat_id,),

@@ -99,10 +99,27 @@ const tags = (list, c, el) => html`<div class="msg-tags" data-chat=${c.chat} dat
     aria-label="a tag for this message" @input=${e => e.target.setCustomValidity('')} @keydown=${e => el.tagKey(e)}
     @blur=${() => el.tagBlur()}>` : nothing}</div>`;
 
-const foot = (c, el) => c.stats || c.tags
-  ? html`<div class="msg-foot">${c.stats ? html`<div class="stats" title=${c.stats.at ? `as of ${localTime(c.stats.at)}` : nothing}>${c.stats.parts.join(' · ')}</div>` : nothing}${
+// a message holding several files not here: all of them at once (download on demand, 30-TODO)
+const fetchAll = c => (c.fetch || []).length > 1
+  ? html`<button type="button" class="download-now download-all" title="download every file of this message that is not here, now, ahead of the jobs waiting">Download all ${c.fetch.length}</button>`
+  : nothing;
+
+const foot = (c, el) => c.stats || c.tags || (c.fetch || []).length > 1
+  ? html`<div class="msg-foot">${fetchAll(c)}${c.stats ? html`<div class="stats" title=${c.stats.at ? `as of ${localTime(c.stats.at)}` : nothing}>${c.stats.parts.join(' · ')}</div>` : nothing}${
     c.tags ? tags(c.tags, c, el) : nothing}</div>`
   : nothing;
+
+// Download on demand: the files asked for, queued first (POST /api/files/download); the button says what happened
+async function sendDownload(c, keys) {
+  const token = document.querySelector('meta[name="kept-token"]')?.content || '';
+  try {
+    const response = await fetch('/api/files/download', {method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Token': token},
+      body: JSON.stringify({chat: +c.chat, message: +c.id, files: keys})});
+    const data = await response.json();
+    return response.ok ? data : {error: data.error || String(response.status)};
+  } catch (err) { return {error: 'the viewer did not answer'}; }
+}
 
 export const card = (c, el) => {
   const shown = c.versions ? versions(c.versions, c) : c.body ? body(c.body, c) : nothing;
@@ -121,6 +138,22 @@ class KeptMessage extends HTMLElement {
     this.drawn = true;
     this.data = data;
     this.draw();
+    this.addEventListener('click', e => this.download(e));
+  }
+
+  async download(e) {
+    const button = e.target.closest?.('.download-now');
+    if (!button || button.disabled) return;
+    e.preventDefault();
+    e.stopPropagation();  // not the card's own link
+    const keys = button.dataset.key ? [button.dataset.key] : (this.data.fetch || []);
+    button.disabled = true;
+    button.textContent = 'asking…';
+    const answer = await sendDownload(this.data, keys);
+    button.textContent = answer.error ? `⚠ ${answer.error}`
+      : answer.run ? 'downloading now…' : `queued first${answer.why ? ` (${answer.why})` : ''}`;
+    button.title = answer.run ? `run ${answer.run} on the Jobs page` : answer.queued ? `job ${answer.queued} on the Jobs page` : button.title;
+    if (answer.error) button.disabled = false;
   }
 
   draw() { render(card(this.data, this), this); }

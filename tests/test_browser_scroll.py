@@ -254,6 +254,57 @@ class ScrollTest(unittest.TestCase):
         here = cdp.js(f"[...{root}.querySelectorAll('nav a.sub.here')].map(a => a.hash.slice(1))")
         self.assertEqual(here, [folded])  # its section's settings listed beside, it lit
 
+    def test_a_file_not_here_is_downloaded_from_its_card(self):  # download on demand (30-TODO)
+        from unittest import mock
+
+        from kept.runs import jobs
+
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (9, 'channel', 'A made-up channel of pictures', '[]', '{}', 'now')")
+        photo = {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 800, "height": 600,
+                 "photo": {"@type": "file", "id": 5, "size": 4096, "remote": {"unique_id": "PIC"}}}]}  # fmt: skip
+        raw_messages.record(
+            db,
+            {"@type": "message", "id": 1 << 20, "chat_id": 9, "date": 1735689600,
+             "sender_id": {"@type": "messageSenderChat", "chat_id": 9},
+             "content": {"@type": "messagePhoto", "photo": photo, "caption": {"text": "", "entities": []}}},
+            "history",
+        )  # fmt: skip
+        db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "updated_at) VALUES (9, ?, 'PIC', 'photo', 4096, 'image/jpeg', 5, 'pending', 'now')",
+            (1 << 20,),
+        )
+        db.commit()
+        box = ids.container_of(db, 9)
+        cdp = self.cdp
+        try:
+            with mock.patch.object(jobs, "submit", return_value={"run": 77}) as submit:
+                cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/chat/{box}")
+                button = "document.querySelector('kept-message .download-now')"
+                for _ in range(100):
+                    if cdp.js(f"!!{button}"):
+                        break
+                    time.sleep(0.2)
+                self.assertIn(
+                    "not downloaded", cdp.js("document.querySelector('kept-message .missing')?.textContent || ''")
+                )
+                cdp.js(f"{button}.click()")
+                for _ in range(50):
+                    if submit.called:
+                        break
+                    time.sleep(0.1)
+                time.sleep(0.3)
+                said = cdp.js(f"{button}.textContent")
+        finally:  # off the main page again: the tests of its lists count one chat
+            from kept.store import chat_settings
+
+            chat_settings.change(db, 9, "kept", False)
+            db.commit()
+            db.close()
+        self.assertEqual(submit.call_args.args[1:], ("download", {"files": [f"9:{1 << 20}:PIC"]}))
+        self.assertEqual(said, "downloading now…")
+
     def test_the_eye_hides_a_chat_not_in_kept_yet_too(self):
         """The user, on ★ chats saying "not in kept yet · Keep": "хочу прятать нескачанные чаты тоже". Its eye takes
         its ★ off and it leaves the page (D151: Hidden chats lists the chats in kept), All your chats still has it."""

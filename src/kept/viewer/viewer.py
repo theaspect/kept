@@ -994,6 +994,22 @@ def card_html(part: dict[str, Any]) -> str:
     return f'<kept-message{attrs} data-card="{esc(json.dumps(part["card"], ensure_ascii=False))}"></kept-message>'
 
 
+def fetchable(found: Any) -> list[str]:
+    """The files of a card's body not here that Telegram still has (their `fetch`, card.placed), in order, once each:
+    what its Download all asks for."""
+    keys: list[str] = []
+    stack = [found]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            if isinstance(value.get("fetch"), str) and value["fetch"] not in keys:
+                keys.append(value["fetch"])
+            stack.extend(reversed(list(value.values())))
+        elif isinstance(value, list):
+            stack.extend(reversed(value))
+    return keys
+
+
 def message_part(
     a: Archive,
     row: MessageRow,
@@ -1211,6 +1227,7 @@ def message_part(
         "body": body,
         "versions": shown_versions,
         "files": files,
+        "fetch": fetchable(body),  # its files not here that Telegram has: the card's Download all (30-TODO)
         "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
         "more": more,  # the post's further links, each with its tabs
         "notes": notes,  # what was captured about its links, typed parts (D101)
@@ -3816,6 +3833,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setting()
         if urlsplit(self.path).path == "/api/tags":
             return self._post_tag()
+        if urlsplit(self.path).path == "/api/files/download":  # a card's Download (download on demand)
+            return self._post_download()
         if urlsplit(self.path).path == "/api/original/remove":  # a picture's original, removed on the card (D224)
             return self._post_original_remove()
         if urlsplit(self.path).path == "/api/chat-settings":
@@ -4209,6 +4228,42 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
         finally:
             db.close()
+
+    def _post_download(self) -> None:
+        """A card's Download: {chat, message, files: [unique id]}, those of its files not here that Telegram still has,
+        queued first (the download job, Job.first); answers as a job's start does ({run} or {queued, why})."""
+        from kept.runs import jobs
+
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
+            chat, message = int(request["chat"]), int(request["message"])
+            asked = [str(u) for u in request["files"]][:100]
+        except (ValueError, KeyError, TypeError) as e:
+            return self.send_json(json.dumps({"error": f"not understood: {e}"}).encode("utf-8"), 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        try:
+            marks = ",".join("?" * len(asked)) or "''"
+            found = [
+                r[0]
+                for r in db.execute(
+                    f"SELECT unique_id FROM message_files WHERE chat_id = ? AND message_id = ? AND unique_id IN ({marks}) "
+                    "AND status IN ('pending', 'failed')",
+                    (chat, message, *asked),
+                )
+            ]
+            if not found:
+                return self.send_json(
+                    b'{"error": "nothing to download: kept has it already, or Telegram no longer"}', 400
+                )
+            answer = jobs.submit(db, "download", {"files": [f"{chat}:{message}:{u}" for u in found]})
+        except (ValueError, sqlite3.OperationalError) as e:
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        finally:
+            db.close()
+        log.info("viewer: download asked for %d files of message %s in chat %s", len(found), message, chat)
+        return self.send_json(json.dumps(answer).encode("utf-8"))
 
     def _post_chat_setting(self) -> None:
         """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""

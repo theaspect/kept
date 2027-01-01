@@ -123,6 +123,16 @@ JOBS: dict[str, Job] = _Jobs(
                 power="low+high",
             ),
             Job(
+                "download",
+                "Download files",
+                "Download the files asked for on a card now (download on demand): ahead of the jobs waiting, whatever "
+                "the chat's Files setting holds back.",
+                ("telegram", "download"),
+                (Param("files", "Files", "files", "each chat:message:file, as a card asks"),),
+                holds=("source:telegram",),
+                first=True,
+            ),
+            Job(
                 "links",
                 "Capture links",
                 "Ask Telegram about the links of archived messages not captured yet, without "
@@ -631,7 +641,7 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
         answer = enqueue(db, name, values, how)
         return {**answer, "why": why_held}
     make_way(db, job)  # a background run holding what it needs stops; this one starts as soon as it has
-    if not _busy(db, job) and not _ahead(db, job):
+    if not _busy(db, job) and (job.first or not _ahead(db, job)):  # asked for on a page: ahead of those queued
         return {"run": start(db, name, values, how)}
     return enqueue(db, name, values, how)
 
@@ -696,15 +706,17 @@ def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str)
     if same is not None:
         position = next((i + 1 for i, row in enumerate(ahead) if row["id"] == same["id"]), 1)
         return {"queued": same["id"], "position": position, "why": "already queued"}
-    why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while kept runs")
-    entry = db.execute(
+    why = _busy(db, job) or (
+        "jobs queued before it" if ahead and not job.first else "starts within seconds while kept runs"
+    )
+    entry = db.execute(  # at the end of the line; a job asked for on a page at its front (Job.first)
         "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES "
-        "((SELECT coalesce(max(place), 0) + 1 FROM job_queue), ?, ?, ?, ?)",
+        f"((SELECT coalesce({'min(place) - 1' if job.first else 'max(place) + 1'}, 0) FROM job_queue), ?, ?, ?, ?)",
         (name, json.dumps(values, sort_keys=True), how, _now()),
     ).lastrowid
     db.commit()
     log.info("jobs: %s queued (%s): %s", name, how, why)
-    return {"queued": entry, "position": len(ahead) + 1, "why": why}
+    return {"queued": entry, "position": 1 if job.first else len(ahead) + 1, "why": why}
 
 
 def _names_chat(words: list[str], chat: int) -> bool:

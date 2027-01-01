@@ -578,6 +578,41 @@ class ViewerTest(unittest.TestCase):
             self.post_home("star", {"chat_id": 7, "on": True})
         self.assertTrue(self.chat_on_home()["favourite"])
 
+    def test_a_file_not_here_has_a_download_on_its_card_that_queues_it_first(self):  # download on demand
+        from kept.runs import jobs
+
+        db = archive.connect()
+        db.execute("UPDATE message_files SET status = 'pending' WHERE unique_id = 'VID'")  # as a chat's Files leaves it
+        db.commit()
+        try:
+            card = self.cards_in("/chat/7")[3]
+            self.assertEqual(card["fetch"], ["VID"])
+            self.assertEqual(card["body"]["file"]["fetch"], "VID")
+            with _mock.patch.object(jobs, "submit", return_value={"run": 41}) as submit:
+                answer = self.post_json("/api/files/download", {"chat": 7, "message": 3, "files": ["VID", "OTHER"]})
+            self.assertEqual(answer, {"run": 41})
+            submit.assert_called_once()
+            self.assertEqual(submit.call_args.args[1:], ("download", {"files": ["7:3:VID"]}))  # what is there only
+        finally:
+            db.execute("UPDATE message_files SET status = 'stored' WHERE unique_id = 'VID'")
+            db.commit()
+            db.close()
+        self.assertNotIn("fetch", self.cards_in("/chat/7")[3]["body"]["file"])  # kept: nothing to ask for
+        self.assertEqual(self.cards_in("/chat/7")[3]["fetch"], [])
+
+    def post_json(self, path: str, body: dict) -> dict:
+        request = urllib.request.Request(
+            self.base + path,
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read())
+
     def test_every_open_page_hears_a_chat_hidden_on_the_main_page(self):  # D262: "the archived isn't increased"
         from kept.core import events
 

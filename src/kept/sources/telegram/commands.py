@@ -222,6 +222,64 @@ def sync(argv: list[str]) -> int:
     return 1 if failed else 0
 
 
+def asked_files(argv: list[str]) -> dict[int, dict[int, set[str]]]:
+    """`--file chat:message:unique id`, each: chat -> message -> the unique ids asked for. ValueError for a malformed
+    one."""
+    found: dict[int, dict[int, set[str]]] = {}
+    for word in options.options(argv, "--file"):
+        if not options.FILE_WORD.fullmatch(word):
+            raise ValueError(f"{word!r} is not chat:message:file")
+        chat, message, unique_id = word.split(":", 2)
+        found.setdefault(int(chat), {}).setdefault(int(message), set()).add(unique_id)
+    return found
+
+
+def download(argv: list[str]) -> int:
+    """`kept telegram download --file chat:message:file [--file ...]`: those files now (download on demand, asked on
+    a card), whatever the chat's Files setting holds back; each message's card fills as its files are kept."""
+    from kept.core import events, settings, units
+    from kept.core.throttle import Throttle
+    from kept.sources.telegram import sync
+    from kept.store import archive
+
+    try:
+        asked = asked_files(argv)
+    except ValueError as e:
+        print(f"download: {e}")
+        return 2
+    if not asked:
+        print("usage: download --file chat:message:file [--file ...]")
+        return 2
+    rules = settings.load()
+    db = archive.connect()
+    td = None
+    stored = failed = 0
+    try:
+        td = session.open_session(interactive=False)
+        throttle = Throttle(rules.throttle)
+        for chat_id, messages in asked.items():
+            title = (db.execute("SELECT title FROM chats WHERE chat_id = ?", (chat_id,)).fetchone() or [str(chat_id)])[
+                0
+            ]
+            wanted = set().union(*messages.values())
+            result = sync.SyncResult()
+            sync.download_pending(td, db, chat_id, title, throttle, rules, result, asked=wanted)
+            db.commit()
+            stored += result.files_stored + result.files_reused
+            failed += result.files_failed
+            if result.space_short:
+                print(f"Downloads wait: {result.space_short}.")
+            for message_id in messages:  # each card asked from fills now (D262)
+                events.post("kept/files/stored", chat=chat_id, message=message_id)
+    finally:
+        db.close()
+        if td is not None:
+            session.close(td)
+    total = sum(len(ids) for messages in asked.values() for ids in messages.values())
+    print(f"{units.count(stored, 'file')} of {total} kept, {failed} failed.")
+    return 1 if failed else 0
+
+
 def links(argv: list[str]) -> int:
     from kept.core import settings
     from kept.core.throttle import Throttle
@@ -497,6 +555,12 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
                 "transcripts, the search index. Incremental: the new messages and the last days again "
                 "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
                 sync,
+            ),
+            "download": Action(
+                "--file CHAT:MESSAGE:FILE [--file ...]",
+                "download these files of messages now, whatever the chat's Files setting holds back (a card's "
+                "Download; FILE is Telegram's unique id of the file)",
+                download,
             ),
             "capture-links": Action(
                 f"{CHATS} [--no-media]",

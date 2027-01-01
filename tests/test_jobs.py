@@ -208,6 +208,21 @@ class JobsTest(unittest.TestCase):
         with mock.patch.object(jobs, "alive", return_value=False), mock.patch.object(jobs, "start", return_value=9):
             self.assertNotEqual(jobs.submit(self.db, "verify", {}, "web page").get("why"), "just started")  # ended
 
+    def test_a_download_asked_on_a_card_goes_ahead_of_the_queued_syncs(self):  # download on demand
+        download = jobs.JOBS["download"]
+        self.assertEqual(download.argv({"files": ["-1001111:7:AbC_d-1", "7:8:X"]}),
+                         ["telegram", "download", "--file", "-1001111:7:AbC_d-1", "--file", "7:8:X"])  # fmt: skip
+        for bad in ("7:8", "7:8:a b", "x:8:y", "7:8:a/b"):
+            with self.assertRaises(ValueError, msg=bad):
+                download.argv({"files": [bad]})
+        syncs = [jobs.enqueue(self.db, "sync", {"chats": [str(c)]}, "web page")["queued"] for c in (1111, 2222)]
+        asked = jobs.enqueue(self.db, "download", {"files": ["7:8:X"]}, "web page")
+        self.assertEqual(asked["position"], 1)
+        self.assertEqual([row["id"] for row in jobs.queued(self.db)], [asked["queued"], *syncs])
+        with mock.patch.object(jobs, "start", return_value=99) as start:  # Telegram's session free: at once,
+            self.assertEqual(jobs.submit(self.db, "download", {"files": ["7:9:Y"]})["run"], 99)  # the syncs waiting
+        start.assert_called_once()
+
     def test_a_queued_jobs_number_is_never_given_again(self):  # "job numbers should be continuous and permanent"
         first = jobs.enqueue(self.db, "ocr", {"chats": ["1111"]}, "web page")["queued"]
         second = jobs.enqueue(self.db, "ocr", {"chats": ["2222"]}, "web page")["queued"]

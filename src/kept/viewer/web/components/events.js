@@ -51,13 +51,18 @@ function start() {
   }
 }
 
-/** Call `fn(event)` for the events of these topics; a burst (within `settle` ms) calls it once, with the last. */
+/** Call `fn(event)` for the events of these topics; a burst (within `settle` ms) calls it once, with the last;
+ * `settle` 0: each event, as it comes (what each says matters: which card's files came). */
 export function on(topics, fn, settle = 250) {
   const patterns = [].concat(topics);
   let timer = null, pending = null;
   const listener = {
     patterns,
     hear(event) {
+      if (settle <= 0) {
+        try { fn(event); } catch (err) { console.error('kept events:', err); }
+        return;
+      }
       pending = event;
       if (timer) return;
       timer = setTimeout(() => {

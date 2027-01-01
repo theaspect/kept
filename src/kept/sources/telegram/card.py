@@ -266,6 +266,15 @@ def text(formatted: dict[str, Any] | None) -> dict[str, Any] | None:
     return {"text": formatted["text"], "entities": entities}
 
 
+def placed(media_url: MediaUrl, unique_id: str) -> dict[str, Any]:
+    """A file's place for its card (message_data.where), and its `fetch` while it is not there but Telegram still has it
+    (not downloaded yet, left out by the chat's settings, or failed): the card's Download asks for it by that."""
+    found = where(media_url(unique_id))
+    if unique_id and "url" not in found and "gone" not in found:
+        found["fetch"] = unique_id  # not "key": X's preview files have one of their own
+    return found
+
+
 def _unique_id(file_obj: dict[str, Any] | None) -> str:
     return ((file_obj or {}).get("remote") or {}).get("unique_id", "")
 
@@ -281,7 +290,7 @@ def media(content: dict[str, Any], media_url: MediaUrl) -> dict[str, Any] | None
         size = _largest(content.get("photo"))
         return {
             "type": "photo",
-            **where(media_url(_unique_id(size.get("photo")))),
+            **placed(media_url, _unique_id(size.get("photo"))),
             "width": size.get("width"),
             "height": size.get("height"),
         }
@@ -289,24 +298,24 @@ def media(content: dict[str, Any], media_url: MediaUrl) -> dict[str, Any] | None
         holder = content.get("video") or content.get("animation") or {}
         return {
             "type": "video" if kind == "messageVideo" else "animation",
-            **where(media_url(_unique_id(holder.get("video") or holder.get("animation")))),
+            **placed(media_url, _unique_id(holder.get("video") or holder.get("animation"))),
             "width": holder.get("width"),
             "height": holder.get("height"),
         }
     if kind == "messageVideoNote":
-        return {"type": "round", **where(media_url(_unique_id((content.get("video_note") or {}).get("video"))))}
+        return {"type": "round", **placed(media_url, _unique_id((content.get("video_note") or {}).get("video")))}
     if kind in ("messageAudio", "messageVoiceNote"):
         holder = content.get("audio") or content.get("voice_note") or {}
         return {
             "type": "audio" if kind == "messageAudio" else "voice",
-            **where(media_url(_unique_id(holder.get("audio") or holder.get("voice")))),
+            **placed(media_url, _unique_id(holder.get("audio") or holder.get("voice"))),
             "name": holder.get("title") or holder.get("file_name") or "",
         }
     if kind == "messageDocument":
         document = content.get("document") or {}
         return {
             "type": "document",
-            **where(media_url(_unique_id(document.get("document")))),
+            **placed(media_url, _unique_id(document.get("document"))),
             "name": document.get("file_name") or "document",
         }
     if kind == "messageSticker":
@@ -314,7 +323,7 @@ def media(content: dict[str, Any], media_url: MediaUrl) -> dict[str, Any] | None
         fmt = (sticker.get("format") or {}).get("@type", "").removeprefix("stickerFormat").lower()
         return {
             "type": "sticker",
-            **where(media_url(_unique_id(sticker.get("sticker")))),
+            **placed(media_url, _unique_id(sticker.get("sticker"))),
             "format": fmt,
             "emoji": sticker.get("emoji") or "🙂",
         }
@@ -352,16 +361,16 @@ def preview(
     if video:
         file = {
             "type": "animation" if "animation" in kind else "video",
-            **where(media_url(_unique_id(video.get("video") or video.get("animation")))),
+            **placed(media_url, _unique_id(video.get("video") or video.get("animation"))),
             "width": video.get("width"),
             "height": video.get("height"),
         }
     elif document.get("document") and str(document.get("mime_type") or "").startswith("image/"):
-        file = {"type": "picture", **where(media_url(_unique_id(document.get("document"))))}  # a picture as a file
+        file = {"type": "picture", **placed(media_url, _unique_id(document.get("document")))}  # a picture as a file
     elif document.get("document"):  # a link to a file: Telegram kept the file
         file = {
             "type": "document",
-            **where(media_url(_unique_id(document.get("document")))),
+            **placed(media_url, _unique_id(document.get("document"))),
             "name": document.get("file_name") or "document",
             "size": int((document.get("document") or {}).get("size") or 0),
         }
@@ -369,7 +378,7 @@ def preview(
         size = _largest(kind.get("photo"))
         file = {
             "type": "photo",
-            **where(media_url(_unique_id(size.get("photo")))),
+            **placed(media_url, _unique_id(size.get("photo"))),
             "width": size.get("width"),
             "height": size.get("height"),
         }
@@ -396,7 +405,7 @@ def _album_file(
         size = _largest(media_item["photo"])
         file = {
             "type": "photo",
-            **where(media_url(_unique_id(size.get("photo")))),
+            **placed(media_url, _unique_id(size.get("photo"))),
             "width": size.get("width"),
             "height": size.get("height"),
         }
@@ -404,7 +413,7 @@ def _album_file(
         video = media_item["video"]
         file = {
             "type": "video",
-            **where(media_url(_unique_id(video.get("video")))),
+            **placed(media_url, _unique_id(video.get("video"))),
             "width": video.get("width"),
             "height": video.get("height"),
         }

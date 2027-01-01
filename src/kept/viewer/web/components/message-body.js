@@ -101,11 +101,18 @@ const sized = f => f.width && f.height
   ? {width: f.width, height: f.height, style: `aspect-ratio:${f.width}/${f.height};width:min(100%,${Math.round(MAX_HEIGHT * f.width / f.height)}px);height:auto`}
   : {};
 
+// Download on demand (30-TODO): a file Telegram still has, not here (left out by the chat's settings, waiting, or
+// failed), fetched now, ahead of the queued jobs; <kept-message> takes the click (it knows the chat and message)
+export const fetchNow = f => f.fetch
+  ? html` · <button type="button" class="download-now" data-key=${f.fetch}
+      title="download it now, ahead of the jobs waiting; this chat's Files setting does not hold it back">Download</button>`
+  : nothing;
+
 // A file that is not there: why, in its place
 function missing(f, what) {
   if (f.gone !== undefined) return html`<div class="missing gone">🚫 ${what} gone: ${f.gone}</div>`;
-  if (f.failed !== undefined) return html`<div class="missing failed">⚠ ${what} download failed: ${f.failed} · retried on the next sync</div>`;
-  return f.url ? null : html`<div class="missing">${what} not downloaded</div>`;
+  if (f.failed !== undefined) return html`<div class="missing failed">⚠ ${what} download failed: ${f.failed} · retried on the next sync${fetchNow(f)}</div>`;
+  return f.url ? null : html`<div class="missing">${what} not downloaded${fetchNow(f)}</div>`;
 }
 
 // The text read in a picture or a video's frames: drawn by the module that read it (D214), none without it
@@ -164,11 +171,11 @@ function file(f, b, extras) {
     case 'audio': case 'voice': {
       const title = f.name || (f.type === 'voice' ? 'voice message' : 'audio');
       return f.url ? html`<div class="file-name">${title}</div><audio controls preload="none" src=${f.url}></audio>`
-        : html`<div class="missing">${title} not downloaded</div>`;
+        : missing(f, title);
     }
     case 'document':
       return f.url ? html`<a class="document" href=${f.url} download=${f.name}>📄 ${f.name}</a>`
-        : html`<div class="missing">📄 ${f.name} not downloaded</div>`;
+        : missing(f, `📄 ${f.name}${f.size ? ` · ${size(f.size)}` : ''}`);
     case 'sticker':
       if (f.url && f.format === 'webm') return video(f, extras, true, 'sticker');
       if (f.url && f.format === 'webp') return image(f, f.emoji || 'sticker', extras, 'sticker');
@@ -187,7 +194,7 @@ function previewFile(f, extras) {
   if (f.type === 'document') {
     const said = `📄 ${f.name}` + (f.size ? ` · ${size(f.size)}` : '');
     return f.url ? html`<a class="document" href=${f.url} target="_blank" rel="noopener" title="open the file as kept has it">${said}</a>`
-      : html`<div class="missing">${said} · not downloaded</div>`;
+      : missing(f, said);
   }
   return image(f, f.title || '', extras);
 }

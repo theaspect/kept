@@ -800,6 +800,25 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.run_sync().files_stored, 1)
         self.assertEqual(waited, [True])
 
+    def test_a_file_asked_for_on_its_card_comes_whatever_the_chats_files_setting(self):  # download on demand
+        from kept.store import chat_settings
+
+        self.run_sync(with_media=False)
+        chat_settings.change(self.db, CHAT, "files", "none")
+        self.db.commit()
+        self.assertEqual(self.run_sync().files_stored, 0)  # files off in this chat: left pending
+        unique_id = self.db.execute("SELECT unique_id FROM message_files WHERE status = 'pending'").fetchone()[0]
+        result = sync.SyncResult()
+        sync.download_pending(self.td, self.db, CHAT, "test", self.throttle, self.settings, result, asked={unique_id})
+        self.assertEqual(result.files_stored, 1)
+        self.assertEqual(
+            self.db.execute("SELECT status FROM message_files WHERE unique_id = ?", (unique_id,)).fetchone()[0],
+            "stored",
+        )
+        result = sync.SyncResult()
+        sync.download_pending(self.td, self.db, CHAT, "test", self.throttle, self.settings, result, asked={"NONE"})
+        self.assertEqual(result.files_stored, 0)  # only what was asked for
+
     def test_a_pending_files_id_from_an_earlier_session_is_never_tried(self):  # the user: "will it break file ids?"
         self.run_sync(with_media=False)  # id 7, given by that session's TDLib
         old = self.td

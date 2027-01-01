@@ -11,6 +11,7 @@ import { draw } from '@kept/message-parts.js';  // the cards, blocks, placeholde
 import { editBlocks } from '@kept/block-edit.js';
 import { track } from '@kept/activity.js';  // the bottom line: what loads, and how long it took
 import { fold } from '@kept/quiet.js';  // each card says only what changed since the one above (D163)
+import { on } from '@kept/events.js';  // what changed elsewhere: a card's files kept (D262)
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -408,6 +409,14 @@ class KeptMessageList extends HTMLElement {
   followSync() {
     const chat = this.getAttribute('chat');
     let at = 0, syncing = false, busy = false;
+    // a card's Download done (download on demand, D262's bus): that card drawn again with its files
+    on('kept/files/stored', async e => {
+      const card = String(e.properties.chat) === chat && this.list.querySelector(`.msg#m${e.properties.message}`);
+      if (!card || busy) return;
+      card.dataset.redraw = '1';
+      busy = true;
+      try { await this.redraw(); } catch (err) { /* the viewer busy: the next reading draws it */ } finally { busy = false; }
+    }, 0);
     document.addEventListener('kept-status', async e => {
       this.tint();
       if (busy) return;

@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D264 — Download on demand, first for a message's Telegram files (2027-01-02)
+
+The idea of Q305 ("ability to download on-demand"), the user's "делай". A file of a message Telegram still has but
+kept does not (the chat's Files setting left it out, it waits for a sync, or it failed) says so on its card with a
+**Download** beside it, and a message with several a **Download all N** in its foot. The click posts
+`/api/files/download` {chat, message, files}; the files still missing become a `download` job
+(`kept telegram download --file chat:message:file`), which **goes first**: started at once when Telegram's session is
+free, whatever is queued, else at the front of the line (`Job.first`; a run holding the session is never stopped).
+It downloads those files alone, whatever the chat's Files setting, and tells each message (`kept/files/stored`, the
+bus of D262): an open chat page draws that card again, its files in place. The card's files carry their unique id as
+`fetch` (card.placed; not `key`, which X's preview files have).
+*Why:* the setting that leaves a chat's big files out is right for the chat and wrong for the one file wanted now.
+Rejected: changing the chat's setting for one file (it would fetch them all); waiting for the next sync (hours with
+syncs queued). Left (30-TODO): the linked videos past Tube's limits, and the pages deeper than Settings > Links
+follows.
+
 ## D263 — Your own look: CSS rules by selector, typical ones to start from (2027-01-01)
 
 Q317 "b" (CSS per kind, "typical settings written in from the start"), Q318 ("better by CSS selectors"). Settings >

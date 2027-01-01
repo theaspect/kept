@@ -3,6 +3,7 @@
 depends on the registry and these alone; the command line (cli/tree.py), the jobs (runs/jobs.py) and the viewer
 use the same ones."""
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,7 @@ class Job:
     fallback: tuple[str, ...] = ()  # the action when no parameter names one ("doctor" -> "doctor check")
     yields: bool = False  # a background job: asked to stop when another needs what it holds (D106)
     power: str = "low"  # "low", "high", or "low+high": a high part after a low one (D132)
+    first: bool = False  # what the user asked for on a page (download on demand): queued ahead of the others
 
     def argv(self, values: dict[str, Any]) -> list[str]:
         """The command line for these parameter values (checked: unknown or malformed values are refused)."""
@@ -80,6 +82,11 @@ class Job:
                 if not text or len(text) > 32 or text.startswith("-") or any(c.isspace() for c in text):
                     raise ValueError(f"{param.label}: {value!r} is not one short word")
                 words += [f"--{param.name}", text]
+            elif param.kind == "files":  # a message's files: "chat:message:unique id", each its own --file
+                for one in value if isinstance(value, list) else str(value).split(","):
+                    if not FILE_WORD.fullmatch(str(one).strip()):
+                        raise ValueError(f"{param.label}: {one!r} is not chat:message:file")
+                    words += ["--file", str(one).strip()]
             elif param.kind == "choice":
                 if str(value) not in {v for v, _ in param.options}:
                     raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
@@ -93,6 +100,7 @@ class Job:
 
 
 CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
+FILE_WORD = re.compile(r"-?\d+:\d+:[A-Za-z0-9_-]{1,128}")  # a file of a message: chat:message:Telegram's unique id
 
 
 # ---- reading a command's words
