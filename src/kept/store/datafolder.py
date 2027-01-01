@@ -68,13 +68,31 @@ def is_kept_own(path: Path | str, own: list[str] | None = None) -> bool:
     return any(key == f or key.startswith(f.rstrip(os.sep) + os.sep) for f in own or kept_folders())
 
 
-def summary() -> dict[str, Any]:
-    """The folder and each part's size."""
+def _media_size(db: Any) -> int:
+    """media/'s bytes as kept holds them: media.sqlite with its -wal, and the stored files on this PC by the media's own
+    record (the index `media_here`). Walking its 27,164 files took 2.8 s a request and said 0.07% more (files being
+    written); the record, a few milliseconds (87-SLOW-PLACES)."""
+    base = config.media_level_dir() / "media.sqlite"
+    total = sum(f.stat().st_size for f in _cache_files(base) if f.exists())
+    (files,) = db.execute(
+        "SELECT coalesce(sum(size), 0) FROM media INDEXED BY media_here WHERE storage = 'file' AND place = ''"
+    ).fetchone()
+    return total + files
+
+
+def summary(db: Any = None) -> dict[str, Any]:
+    """The folder and each part's size; with the archive open (`db`), media/'s from its record, not a walk."""
+
+    def size(name: str) -> int:
+        if name == "media" and db is not None and config.OUTPUT_DIR == config.DATA_DIR:
+            return _media_size(db)
+        return _size(config.DATA_DIR / name)
+
     return {
         "folder": str(config.DATA_DIR),
         "chosen": bool(config.chosen_data_folder()),
         "pending": config.pending_move(),
-        "parts": [{"name": name, "about": about, "bytes": _size(config.DATA_DIR / name)} for name, about in PARTS],
+        "parts": [{"name": name, "about": about, "bytes": size(name)} for name, about in PARTS],
         "caches": caches(),
     }
 

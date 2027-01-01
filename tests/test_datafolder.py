@@ -124,3 +124,35 @@ class CacheTest(unittest.TestCase):  # the user: "make sure that db is purgeable
         self.assertEqual({c["key"]: c["bytes"] for c in datafolder.caches()}["search-queries"], 0)
         with self.assertRaises(ValueError):
             datafolder.empty("no-such-cache")
+
+
+class MediaSizeTest(unittest.TestCase):
+    """media/'s size read from the media's record through its index (87-SLOW-PLACES), not by a walk: the same bytes."""
+
+    def test_the_record_says_what_the_walk_says(self):
+        from kept.core import settings
+        from kept.store import archive, media
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "data"
+            with mock.patch.object(config, "DATA_DIR", root), mock.patch.object(config, "OUTPUT_DIR", root):
+                db = archive.connect()
+                try:
+                    for n, size in enumerate((5000, 70000)):
+                        source = Path(folder) / f"clip{n}.mp4"
+                        source.write_bytes(bytes([n + 1]) * size)
+                        media.store(db, source, settings.MediaSettings())
+                    db.commit()
+                    plan = " ".join(
+                        r[-1]
+                        for r in db.execute(
+                            "EXPLAIN QUERY PLAN SELECT coalesce(sum(size), 0) FROM media INDEXED BY media_here "
+                            "WHERE storage = 'file' AND place = ''"
+                        )
+                    )
+                    self.assertIn("COVERING INDEX media_here", plan)  # never the table's rows
+                    db.execute("PRAGMA media_db.wal_checkpoint(TRUNCATE)")  # both read the files as they stand
+                    parts = {p["name"]: p["bytes"] for p in datafolder.summary(db)["parts"]}
+                    self.assertEqual(parts["media"], datafolder._size(root / "media"))
+                finally:
+                    db.close()

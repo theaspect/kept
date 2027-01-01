@@ -174,6 +174,12 @@ of the archive is tried on a copy first.
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):
    what kept derives from the modules on every request (the stages, the word index's columns, the dataflow, the
    components' states) measured, and the costly ones kept until the registry changes, as `chat_sources` is.
+   Measured 2027-01-01, warm, from the source tree: the word index's columns, the text kinds, the derived and own
+   files' scripts 0.1 to 0.2 ms each (plugpoints keeps its contributions until the registry changes already);
+   `dataflow.steps` 3.7 ms; a component's state 0.2 to 2.9 ms; the Doctor's component lines 6.5 ms. None is worth a
+   cache of its own (85-BUG-PATTERNS 15: a cache keyed on less than what made it): nothing kept. The slow requests
+   were the data's, not the modules': `/api/data` 3.3 to 4.8 s (media/'s walk: now its record, 87-SLOW-PLACES), a
+   big chat's list 0.8 s (to investigate there).
 
 ## Open
 
