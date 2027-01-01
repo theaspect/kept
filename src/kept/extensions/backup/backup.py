@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -188,16 +189,29 @@ def _now() -> str:
 
 
 def copy_db(source: Path, destination: Path, said: Callable[[int, int], None] = lambda got, of: None) -> None:
-    """A consistent copy of a database while others write it (SQLite's backup), put in place whole."""
+    """A consistent copy of a database while others write it, put in place whole. SQLite's backup in one step: one
+    read of one snapshot (writers go on; the -wal grows meanwhile). In parts, a write by another connection between two
+    parts starts it again from the first page: media.sqlite's 7.4 GB never finished while the move and a sync wrote it
+    (2027-01-01). Its bytes so far are said from the copy's size, every second, by a watcher ended with the copy."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     temp = destination.with_name(destination.name + ".tmp")
     temp.unlink(missing_ok=True)
+    total = _size(source)
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(1.0):
+            said(min(_size(temp), total), total)
+
+    watcher = threading.Thread(target=watch, name="backup-progress", daemon=True)
     src = sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True, timeout=30)
     dst = sqlite3.connect(temp)
+    watcher.start()
     try:
-        page = src.execute("PRAGMA page_size").fetchone()[0]
-        src.backup(dst, pages=4096, progress=lambda status, left, total: said((total - left) * page, total * page))
+        src.backup(dst)  # pages=-1: every page in one step
     finally:
+        done.set()
+        watcher.join(timeout=5)
         dst.close()
         src.close()
     os.replace(temp, destination)

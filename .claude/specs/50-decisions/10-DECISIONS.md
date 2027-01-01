@@ -15,8 +15,9 @@ line on This PC (when the mirror was last brought up to date, what changed since
   (`crucial/telegram/`, Q85: a copy logs in as the user; after a restore the user logs in again), nor the
   rebuildable, downloadable or scratch levels; the stored files on the other disk are that disk's to back up (said
   and counted).
-- **How:** a database by SQLite's backup into a `.tmp` beside its copy, then put in place whole, consistent while kept
-  runs; one whose file and `-wal` kept their size and time since its last copy is not copied again. A stored file
+- **How:** a database by SQLite's backup in one step (one snapshot: in parts, another connection's write between two
+  parts started it again, and media.sqlite never finished while the move wrote it) into a `.tmp` beside its copy,
+  then put in place whole, consistent while kept runs, its bytes said from the copy's size each second; one whose file and `-wal` kept their size and time since its last copy is not copied again. A stored file
   when the mirror lacks it or holds another size, hashed as it is copied and kept only when the hash is its name's (a
   file damaged here is said, never copied over a good one). Files kept holds no longer stay in the mirror, counted.
   `kept-backup.json` says when each database was copied and the run ended; a README says how to restore. The mirror

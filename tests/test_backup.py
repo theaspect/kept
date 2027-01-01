@@ -101,6 +101,42 @@ class BackupTest(unittest.TestCase):
         with self.assertRaises(backup.Refused):
             backup.mirror(backup.BackupSettings())
 
+    def test_a_database_written_meanwhile_is_copied_whole(self):
+        """Copied in parts, a write between two parts started SQLite's backup again from the first page: media.sqlite
+        never finished while the move and a sync wrote it (2027-01-01). In one step it reads one snapshot."""
+        import threading
+
+        source, copy = Path(self.tmp.name) / "busy.sqlite", Path(self.tmp.name) / "out" / "busy.sqlite"
+        db = sqlite3.connect(source)
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, data BLOB)")
+        db.executemany("INSERT INTO t (data) VALUES (?)", [(b"x" * 4000,) for _ in range(6000)])  # 6,000+ pages
+        db.commit()
+        db.close()
+        stop = threading.Event()
+
+        def write() -> None:
+            writer = sqlite3.connect(source, timeout=5)
+            while not stop.is_set():
+                writer.execute("INSERT INTO t (data) VALUES (x'00')")
+                writer.commit()
+            writer.close()
+
+        busy = threading.Thread(target=write, daemon=True)
+        busy.start()
+        copying = threading.Thread(target=backup.copy_db, args=(source, copy), daemon=True)
+        copying.start()
+        copying.join(timeout=60)
+        stop.set()
+        busy.join(timeout=10)
+        self.assertFalse(copying.is_alive(), "the copy never finished while another connection wrote")
+        check = sqlite3.connect(copy)
+        try:
+            self.assertEqual(check.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertGreaterEqual(check.execute("SELECT count(*) FROM t").fetchone()[0], 6000)
+        finally:
+            check.close()
+
     def test_status_says_when_and_what_changed_since(self):
         self.assertEqual(backup.status(self.db, backup.BackupSettings())["state"], "off")
         self.assertEqual(backup.status(self.db, self.rules)["state"], "never")

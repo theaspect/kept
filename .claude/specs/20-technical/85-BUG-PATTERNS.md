@@ -35,6 +35,9 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - Resource slots and the GPU record's lock file could wait forever.
 - A dead run's lease held Telegram's session and the graphics card for two days: its process number had gone to
   Steam's, and a holder was checked by its number alone (2027-01-01: `kept telegram whoami` waited for it).
+- SQLite's backup in parts (`backup(pages=N)`) starts again from the first page when another connection writes
+  between two parts: the backup's copy of media.sqlite (7.4 GB) never finished while the move and a sync wrote it
+  (2027-01-01, D260, a test now writes meanwhile). In one step (`pages=-1`) it reads one snapshot and writers go on.
 - The opposite: a loop that never waits. The scheduler's `continue` while background work was off jumped past the
   loop's `wait` at its bottom, and serve spun a whole core reopening the archive (2026-12-19).
 
@@ -46,6 +49,7 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - A holder is its process only if that process started before it held: `processes.running(pid, since)`, never
   the number alone (Windows gives numbers again).
 - Every path into a shared native resource (TDLib's `td_receive`) goes through one guard; grep for direct calls.
+- A copy of a database others write is SQLite's backup in one step (or `VACUUM INTO`), never in parts.
 
 ## 3. An exception of the wrong class escapes its handler
 
