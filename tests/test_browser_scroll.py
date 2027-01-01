@@ -252,6 +252,31 @@ class ScrollTest(unittest.TestCase):
         here = cdp.js(f"[...{root}.querySelectorAll('nav a.sub.here')].map(a => a.hash.slice(1))")
         self.assertEqual(here, [folded])  # its section's settings listed beside, it lit
 
+    def test_the_eye_hides_a_chat_and_shows_it_again(self):
+        """The user: "dragging isn't convenient. we need some kind of icon to quickly hide reveal chats", and the
+        count beside Hidden chats did not follow: one click moves the row across, the count with it."""
+        cdp = self.cdp
+        cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/")
+        for _ in range(100):
+            if cdp.js("!!document.querySelector('kept-home .chats a[data-row] .eye')"):
+                break
+            time.sleep(0.2)
+        toggle = "document.querySelector('kept-home [data-row] .eye').click()"
+        hidden = "document.querySelector('kept-home .hidden-toggle')?.textContent.trim() || ''"
+        self.assertEqual(cdp.js(hidden), "")  # none hidden yet: no Hidden chats at all
+        cdp.js(toggle)
+        time.sleep(0.5)
+        self.assertIn("Hidden chats (1)", cdp.js(hidden))
+        self.assertTrue(cdp.js("!!document.querySelector('kept-home .no-stars')"))  # the ★ list empty now
+        cdp.js("document.querySelector('kept-home .hidden-toggle').click()")  # unfold, then show it again
+        time.sleep(0.3)
+        cdp.js(toggle)
+        time.sleep(0.5)
+        self.assertEqual(cdp.js(hidden), "")
+        self.assertEqual(
+            cdp.js("document.querySelectorAll('kept-home .chats a[data-row]:not(.hidden-chat)').length"), 1
+        )
+
     def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
         cdp = self.cdp
         cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/all")

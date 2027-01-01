@@ -311,12 +311,35 @@ class KeptHome extends LitElement {
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}<span
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${this.eye(c)}<span
         class="tg-place">${placeChips(c, true)}</span>${this.status(c)}</span>
       <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} chat-link="/chat/${c.container}" data-view=${JSON.stringify(c.progress ?? null)}
         ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;
+  }
+
+  /** The eye beside a chat's name (the user: "dragging isn't convenient. we need some kind of icon to quickly hide
+   * reveal chats"): on a ★ chat it hides it, to the top of Hidden chats (its ★ off, D147); on a hidden one it shows
+   * it again, at the end of the ★ list. As a drop across the lists, both counts following at once. */
+  eye(c) {
+    const hide = c.favourite;
+    return html`<button type="button" class="eye ${hide ? '' : 'shown'}" aria-label=${hide ? 'hide this chat' : 'show this chat'}
+      title=${hide ? 'Hide: into Hidden chats, at their top (its ★ off)' : 'Show: back among the ★ chats, at their end'}
+      @click=${e => this.toggle(e, c)}>${hide ? '🙈' : '👁'}</button>`;
+  }
+
+  async toggle(e, c) {
+    e.preventDefault();
+    e.stopPropagation();  // not the row's link
+    const target = !c.favourite;
+    const moved = { ...c, favourite: target };
+    const order = this.list(target).filter(other => other.chat_id !== c.chat_id);
+    if (target) order.push(moved); else order.unshift(moved);
+    const others = this.list(!target).filter(other => other.chat_id !== c.chat_id);
+    this.data = { ...this.data, chats: target ? [...order, ...others] : [...others, ...order] };
+    const answer = await post('/api/home/order', { chats: order.map(other => other.chat_id), moved: c.chat_id, on: target });
+    if (answer.error) { this.error = answer.error; this.load(); }
   }
 
   timeline(t) {  // every chat in one, by date: a chat of chats
