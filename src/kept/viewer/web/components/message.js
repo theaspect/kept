@@ -61,7 +61,11 @@ const tools = (t, id) => html`<span class="msg-tools"><button type="button" clas
 const grip = (g, id) => html`<span class="handle" draggable="true" data-id=${id}
   title=${(g.why ? `${g.why}\n\n` : '') + HINT}></span><button type="button" class="part-cut" data-id=${id} title="cut this message out of the block">✂</button>`;
 
-const deletion = ([event, at]) => event === 'deleted_by_cleanup'
+// a copy removed by Remove copies names the copy that stays, a link to it (D258)
+const deletion = ([event, at, copy]) => copy
+  ? html`<div class="deletion cleanup">📦 Removed from Telegram by kept as a copy on ${localDay(at)}: the copy in
+      ${copy.href ? html`<a href=${copy.href}>${copy.where}</a>` : copy.where} stays. The archived message is kept.</div>`
+  : event === 'deleted_by_cleanup'
   ? html`<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on ${localDay(at)}. The archived copy is kept.</div>`
   : html`<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on ${localDay(at)} while syncing. The archived copy is kept.</div>`;
 

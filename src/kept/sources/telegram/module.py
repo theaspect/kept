@@ -10,6 +10,7 @@ from kept.sources.telegram import (
     captured,
     card,
     commands,
+    copies,
     files,
     instant_view,
     links,
@@ -107,6 +108,15 @@ registry.register(
                 ),
             ),
             "kept.engines": ENGINES,
+            "kept.settings": (
+                registry.SettingsSection(
+                    key="copies",
+                    section=copies.SECTION,
+                    declares=copies.DECLARES,
+                    defaults=copies.CopiesSettings,
+                    parse=copies.parse_settings,
+                ),
+            ),
             "kept.jobs": (
                 Job(
                     "article-again",
@@ -128,6 +138,28 @@ registry.register(
                     (
                         Param("apply", "Apply the plan", "flag", "edit the planned messages in Telegram"),
                         Param("undo", "Undo", "flag", "put every relinked message back as it was"),
+                        Param(
+                            "limit",
+                            "At most",
+                            "int",
+                            "messages in this run, to try it on a few (5, say); empty: all. The rest waits for a "
+                            "later run",
+                        ),
+                    ),
+                    holds=("source:telegram",),
+                ),
+                Job(
+                    "copies",
+                    "Remove copies",
+                    "Remove from Telegram the copies of what is in a primary chat (Settings, Copies in Telegram: its "
+                    "sets, each a primary chat and the chats to clean), once every chat of the set is read whole. "
+                    "Without a choice a dry run: the plan, per chat, from the archive alone, and the copies in other "
+                    "chats as suggestions. Apply removes the planned copies, each checked first, in batches; kept "
+                    "keeps them, collapsed, and is:deleted finds them (D258). There is no undo.",
+                    ("telegram", "copies"),
+                    (
+                        Param("apply", "Apply the plan", "flag", "remove the planned copies from Telegram"),
+                        Param("set", "Set", "text", "its name; empty: every set"),
                         Param(
                             "limit",
                             "At most",

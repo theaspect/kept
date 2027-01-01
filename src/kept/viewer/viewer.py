@@ -674,20 +674,22 @@ class Archive(Reader):
         )
         return probe.caption(info, row["size"])
 
-    def deleted(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[str, str]]:
-        """message id -> (event, when), for deleted messages among these. Our own cleanup wins over a deletion seen
-        from Telegram: it explains it."""
+    def deleted(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[str, str, tuple[int, int] | None]]:
+        """message id -> (event, when, the copy that stays), for deleted messages among these. Our own cleanup wins
+        over a deletion seen from Telegram: it explains it. The copy: a copy removed by Remove copies names the
+        primary chat's message it is a copy of (D258); else None."""
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        found: dict[int, tuple[str, str]] = {}
-        for message_id, event, at in self.db.execute(
-            f"SELECT message_id, event, min(at) FROM message_events WHERE chat_id = ? AND message_id IN ({marks}) "
-            f"AND event IN ('deleted', 'deleted_by_cleanup') GROUP BY message_id, event",
+        found: dict[int, tuple[str, str, tuple[int, int] | None]] = {}
+        for message_id, event, at, details in self.db.execute(
+            f"SELECT message_id, event, min(at), max(details) FROM message_events WHERE chat_id = ? "
+            f"AND message_id IN ({marks}) AND event IN ('deleted', 'deleted_by_cleanup') GROUP BY message_id, event",
             (chat_id, *message_ids),
         ):
             if message_id not in found or event == "deleted_by_cleanup":
-                found[message_id] = (event, at)
+                copy = (json.loads(details or "{}") or {}).get("copy_in") if event == "deleted_by_cleanup" else None
+                found[message_id] = (event, at, (int(copy[0]), int(copy[1])) if copy else None)
         return found
 
 
@@ -985,7 +987,7 @@ def message_part(
     a: Archive,
     row: MessageRow,
     urls: dict[tuple[int, str], str],
-    deleted: dict[int, tuple[str, str]],
+    deleted: dict[int, tuple[str, str, tuple[int, int] | None]],
     caps: "Sequence[Capture] | None" = None,
     history: list[sqlite3.Row] | None = None,
     state: tuple[dict[str, Any], str] | None = None,
@@ -1186,7 +1188,7 @@ def message_part(
         if handle
         else None,
         "grip": {"why": why_here} if handle else None,
-        "deletion": list(gone) if gone else None,
+        "deletion": deletion_of(a, gone) if gone else None,
         "collapsed": collapsed_summary(item) if collapsed else None,
         "stats": {"parts": render.stats_parts(items.numbers(state[0])), "at": state[1]}
         if state and render.stats_parts(items.numbers(state[0]))
@@ -1257,6 +1259,15 @@ def forward(a: Archive, message: dict[str, Any]) -> dict[str, Any] | None:
 
 
 KIND_WORDS = {"round": "round video", "voice": "voice message", "self-destructing": "self-destructing message"}
+
+
+def deletion_of(a: Any, gone: tuple[str, str, tuple[int, int] | None]) -> list[Any]:
+    """A card's deletion note: [event, when, the copy that stays as {where, href} or None] (message.js)."""
+    event, at, copy = gone
+    if copy is None:
+        return [event, at, None]
+    item = a.item_id(*copy)
+    return [event, at, {"where": a.chat_title(copy[0]) or str(copy[0]), "href": f"/message/{item}" if item else ""}]
 
 
 def collapsed_summary(item: items.Item) -> str:
@@ -1483,6 +1494,7 @@ def cards(
             or nothing_left(message, caps.get(mid) or [])
             or (alone and mid in elsewhere)
             or mid in hidden_parts
+            or bool((gone := deleted.get(mid)) and gone[2])  # a copy removed from Telegram (D258, Q314)
         )
         collapsed = choices.get(str(mid), default)
         return message_part(

@@ -389,6 +389,60 @@ def relink(argv: list[str]) -> int:
     return 0
 
 
+def copies(argv: list[str]) -> int:
+    """`kept telegram copies [--set NAME] [--apply] [--limit N]`: the copies of the primary chats' messages removed
+    from the chats to clean (D258). Without --apply a dry run: the plan, from the archive alone."""
+    from kept.core import settings, units
+    from kept.core.shapes import int_option
+    from kept.core.throttle import Throttle
+    from kept.sources.telegram import copies as copying
+    from kept.store import archive
+
+    apply_it = "--apply" in argv
+    try:
+        limit = int_option(argv, "--limit")
+    except ValueError as e:
+        print(f"copies: {e}")
+        return 2
+    names = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--set"] or None
+    rules = settings.load()
+    wanted = rules.copies
+    unknown = [n for n in names or () if n not in {s.name for s in wanted.sets}]
+    if unknown:
+        print(f"copies: no set called {', '.join(unknown)} (Settings, Copies in Telegram)")
+        return 2
+    db = archive.connect()
+    try:
+        if not apply_it:
+            found = copying.plan(db, wanted, names)
+            for line in copying.summary(db, wanted, found, names):
+                print(line)
+            if limit is not None:
+                print(f"At most {limit}: only with Apply. This run was a dry run: nothing removed.")
+            return 0
+        try:
+            planned = copying.load_plan()
+        except FileNotFoundError as e:
+            print(f"copies: {e}")
+            return 1
+        if names is not None:
+            planned = [c for c in planned if c.set_name in names]
+        td = session.open_session(interactive=False)
+        try:
+            counts = copying.apply(td, db, Throttle(rules.throttle), planned, wanted, limit=limit)
+        finally:
+            session.close(td)
+    finally:
+        db.close()
+    print(
+        f"Copies: {units.count(counts['removed'], 'message')} removed from Telegram (is:deleted finds them in kept), "
+        f"{units.count(counts['skipped'], 'message')} skipped (no longer there, not yours to delete, or their copy "
+        f"gone; deleted in Telegram already: {units.count(counts['deleted'], 'message')}), "
+        f"{units.count(counts['failed'], 'message')} refused by Telegram (kept.log says why)."
+    )
+    return 0
+
+
 def verify(argv: list[str]) -> int:
     from kept.store import archive, verify
 
@@ -469,6 +523,14 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
                 "option a dry run (the plan); --apply edits the planned messages in Telegram, --undo puts them back; "
                 "--limit N: at most N of them in this run (a test), the rest on a later run",
                 relink,
+            ),
+            "copies": Action(
+                "[--set NAME] [--apply] [--limit N]",
+                "the copies of a primary chat's messages in the chats to clean (Settings, Copies in Telegram): "
+                "without --apply a dry run (the plan, and the copies in other chats as suggestions), only once every "
+                "chat of the set is read whole; --apply removes the planned copies from Telegram, each checked first, "
+                "kept in kept as is:deleted; --set NAME: that set alone (again for more); --limit N: at most N",
+                copies,
             ),
             "import": Action(
                 "EXPORT [--chat ID] [--dry-run]",

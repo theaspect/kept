@@ -140,6 +140,8 @@ class ViewerTest(unittest.TestCase):
             (json.dumps({"interaction_info": {"view_count": 12345}}),),
         )
         versions.record_deletion(db, 7, [1])
+        details = {"by": "copies", "set": "posts", "copy_in": [7, 2]}
+        versions.record_deletion(db, 7, [6], by_cleanup=True, details=details)  # removed as a copy (D258)
         db.commit()
         db.close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
@@ -1199,6 +1201,15 @@ class ViewerTest(unittest.TestCase):
         found = self.cards_in("/chat/7")
         self.assertEqual(found[1]["deletion"][0], "deleted")  # message 1: seen deleted (🗑, "not by this archive")
         self.assertIn('class="msg deleted elsewhere"', self.seen("/chat/7"))  # cleanup's own (📦) is "deleted cleanup"
+
+    def test_a_copy_removed_from_telegram_links_the_copy_that_stays_and_starts_collapsed(self):
+        card = self.cards_in("/chat/7")[6]
+        event, _, copy = card["deletion"]
+        self.assertEqual(event, "deleted_by_cleanup")
+        self.assertRegex(copy["href"], r"^/message/\d+$")  # message 2 of the same made-up chat
+        self.assertTrue(copy["where"])
+        self.assertTrue(card["collapsed"])  # folded in the chat's history (Q314)
+        self.assertIsNone(self.cards_in("/chat/7")[1]["deletion"][2])  # seen deleted: no copy named
 
     def test_cards_show_the_latest_numbers(self):
         self.seen("/chat/7")

@@ -2,6 +2,45 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D258 — Copies removed from Telegram once they are in a primary chat; kept keeps them collapsed (2027-01-01)
+
+The user: many pictures saved more than once, along a chain (saved → a primary chat → published); "what went to the
+primary becomes primary, and I want to clean everything except it right in Telegram; in kept's history it stays
+collapsed"; "a new job next to relinking, run now and then; configurable, of course" (Q310–Q314). The Telegram
+module's job *Remove copies* (`kept telegram copies`, sources/telegram/copies.py), shaped like relinking (D229):
+
+- **Sets** (Settings > Copies in Telegram, `copies.sets`; the user: "there may be several groups of chats, presets"):
+  each a name, its **primary** chat and the chats **to clean**. The primary is never touched, nor its own copies of
+  one another (Q312 "a"); a chat may not be both. Typed on the command line too: a JSON list, chats by id or title.
+- **Only over whole chats** (the user: "it may start only once every relevant chat is fully loaded"): every chat of
+  the set complete in kept (`coverage.summary` complete: read to its first message, no gaps), else the run names
+  those that are not and stops.
+- **A copy** (Q311 "a", the card's "also in" rule, D235): a message of a chat to clean whose own files (a photo, a
+  video, a document... not a sticker, not a file inside a link preview) are all stored and each held by a message of
+  the primary chat, or a forward of a post the primary holds. Its own text may differ (`copies.text` "any", the
+  default: the user, "the source chat's text may be raw thoughts split over several messages, the post joins them
+  into one; kept keeps them collapsed, so removing them from Telegram is not frightening"); "same" keeps one whose
+  own text differs. An album goes whole or not at all (Q313 "a", to be looked at on the real data). A message with a
+  file not stored yet is not a copy.
+- **Other chats** (the user: "also check the others and suggest removing the copies there if possible, but do not
+  touch them by default"): the plan lists the copies found in chats outside the set, per chat, as suggestions; adding
+  the chat to the set's chats to clean is what removes them.
+- **plan** (the default, a dry run, the archive alone): `crucial/copies/plan.json`; per chat the count, a few samples
+  each with its link in kept and its primary copy's. **apply** (`--apply`, `--limit N`): the plan exactly; for each
+  message Telegram is asked first that it is still there and may be deleted, and that its primary copy is still
+  there; then `deleteMessages`, for everyone where Telegram allows it (a channel of the user's: the only way), in
+  batches of `copies.batch` (20) with `copies.pause_seconds` (30) between them, on top of the usual throttle and
+  flood waits. Each removal appended at once to `crucial/copies/removed.jsonl` (chat, message, its primary copy, the
+  set, when): there is no undo, the plan read first is the safeguard.
+- **In kept** (Q314 "a"): a `deleted_by_cleanup` event (`is:deleted` finds it) naming the primary copy; the card in
+  the chat's history starts collapsed and says "Removed from Telegram by kept as a copy: the copy in <primary> stays",
+  linking there. The archived message and its files stay.
+
+*Why:* the primary chat is where a thought ends up; the earlier copies only clutter Telegram, and kept keeps them
+anyway. Rejected: cleaning every chat Telegram lets the user delete in (Q310 "b": private chats and groups too);
+pictures that only look the same (Q311 "b", later: a near match is not the same picture); an undo (a deleted message
+cannot be brought back, a re-sent one is a new message without its date).
+
 ## D257 — A guide inside kept for the other disk, each step checked as it is done (2027-01-01)
 
 The user, after setting up the NAS step by step in a chat: "inside kept you should have a detailed guidace how to set

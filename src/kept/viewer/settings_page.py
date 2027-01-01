@@ -61,6 +61,8 @@ def _described(
         found["options"] = [[k, title, about] for k, (title, about) in spec["options"].items()]
     if spec["kind"] == "mirrors":
         found["known"] = known_mirrors()
+    if callable(spec.get("extra")):  # a module's setting: what its editor needs (copies.py: the chats)
+        found.update(spec["extra"](db))
     return found
 
 
@@ -132,4 +134,6 @@ def _default_text(spec: dict[str, Any], default: Any) -> str:
         return f"{len(default)} built in"
     if kind == "prompt":
         return "the built-in question"
+    if kind == "copy_sets":
+        return "none"
     return str(default) or "empty"

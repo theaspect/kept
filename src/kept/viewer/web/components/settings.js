@@ -511,6 +511,34 @@ class KeptSettings extends LitElement {
         ${this.renderKnown(s, rows)}` : nothing}</div>`;
   }
 
+  // ---- copies in Telegram: sets, each a primary chat and the chats to clean (D258) ----
+
+  renderSets(s) {
+    const rows = this.draftOf(s);
+    const chats = s.chats || [];
+    const options = except => chats.filter(([id]) => !except.includes(id))
+      .map(([id, title]) => html`<wa-option value=${String(id)}>${title}</wa-option>`);
+    const body = repeat(rows, r => r._id, row => html`<div class="rule">
+      <div class="rule-top"><wa-input size="s" class="name" .value=${live(row.name || '')} placeholder="Name"
+        spellcheck="false" @input=${e => this.setField(s, row, 'name', e.target.value)}></wa-input>
+        <button type="button" class="remove" title="remove this set"
+          @click=${() => this.editDraft(s, rows.filter(r => r !== row))}>✕</button></div>
+      <wa-select size="s" class="wide" label="Primary: its messages stay" placeholder="choose a chat" with-clear
+        .value=${live(row.primary ? String(row.primary) : '')}
+        @change=${e => this.setField(s, row, 'primary', e.target.value ? Number(e.target.value) : null)}>
+        ${options(row.clean || [])}</wa-select>
+      <wa-select size="s" class="wide" label="To clean: their copies go" placeholder="choose chats" multiple with-clear
+        .value=${live((row.clean || []).map(String))}
+        @change=${e => this.setField(s, row, 'clean', (e.target.value || []).map(Number))}>
+        ${options(row.primary ? [row.primary] : [])}</wa-select></div>`);
+    return html`<div class="editor">${body}
+      <div class="actions">
+        <wa-button size="s" appearance="outlined"
+          @click=${() => this.editDraft(s, [...rows, withId({ name: '', primary: null, clean: [] })])}>+ Add a set</wa-button>
+        <wa-button size="s" variant="brand" @click=${() => this.save(s, this.draftOf(s).map(({ _id, ...r }) => r)
+          .filter(r => r.name || r.primary || (r.clean || []).length))}>Save</wa-button></div></div>`;
+  }
+
   // ---- mirrors: what each known one gives, and a Test through Telegram (D088) ----
 
   knownOf(s, row) {  // the catalog's entry for a rule: same mirror address
@@ -633,6 +661,8 @@ class KeptSettings extends LitElement {
         return this.renderOrder(s);
       case 'translations': case 'mirrors':
         return this.renderRows(s);
+      case 'copy_sets':
+        return this.renderSets(s);
       default:
         return html`${JSON.stringify(value)}`;
     }
@@ -652,7 +682,7 @@ class KeptSettings extends LitElement {
 
   renderSetting(s) {
     const error = this.errors[s.name];
-    const wide = s.kind === 'mirrors' ? 'wide-setting' : '';  // the rules and the known mirrors need the width
+    const wide = ['mirrors', 'copy_sets'].includes(s.kind) ? 'wide-setting' : '';  // the rules and the known mirrors need the width
     return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''} ${wide}" id="s-${s.name}"
       data-name=${s.name}>
       <div class="about"><div class="label">${s.label}<a class="anchor" href="#s-${s.name}"

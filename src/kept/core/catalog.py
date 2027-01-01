@@ -105,6 +105,8 @@ LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR"]
 MB = 1 << 20
 
 # 'section.field': label, help, kind, and per kind: choices, min, max, unit, scale; applies: sync | now | restart
+# A module's setting of its own kind: check (db, value) -> the value kept, or Invalid; extra (db) -> what the page's
+# editor needs beside the value (copies.py: the chats to pick from)
 SETTINGS: dict[str, dict[str, Any]] = {
     # viewer (Q83)
     "viewer.host": dict(
@@ -783,7 +785,8 @@ def change(
     if name not in SETTINGS:
         raise Invalid(f"no setting {name!r}")
     if not reset:
-        value = _check(name, value)
+        check = SETTINGS[name].get("check")  # a module's own, with the archive: (db, value) -> value or Invalid
+        value = check(db, value) if callable(check) else _check(name, value)
         others = {n: v for n, (v, _) in settings_file.page_changes(db).items()}
         try:  # every value together, as the program will read them
             settings_file.parse(settings_file.merged(settings_file.file_values(), {**others, name: value}))
