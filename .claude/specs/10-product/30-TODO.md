@@ -360,6 +360,11 @@ user's word backed up (D144). Left, to decide when picked up:
 - **Video frames:** faces in videos (OCR's frame grabber gives the frames).
 - **`person:` in the search**, and a person's pictures across every chat and source as a chat of its own, like the
   Timeline.
+- **From a message to the faces like it** (the user, 2027-01-01: "на будущее если в сообщении есть лицо я хочу
+  ссылку чтобы можно было найти похожие лица"): a picture on a card with faces found in it gets a link per face
+  (its small crop, or a mark on the picture), opening the faces most like it by their fingerprints, across every
+  group, the closest first, the face's own person named when it has one; from there, Move to or name as on the
+  People page.
 - **People seen once** are counted, not listed: a page of them, to name or put with someone.
 - **Suggestions:** "is this Someone?" for groups close to a named person (the average fingerprints' likeness).
 - **Each group's centroid** still counts a face taken out of it; a regrouping (a change of the setting) clears that.
