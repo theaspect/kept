@@ -91,7 +91,11 @@ class Tables:
     `kept.tables` (store/archive.py)."""
 
     names: tuple[str, ...] = ()
-    schema: str = ""  # their statements in derived.sqlite (made with the file)
+    schema: str = ""  # their statements in derived.sqlite (made with the file), or in `file`
+    # a file of the module's own in the costly level (D254, 45-TRANSLATION 5b.3): what days of the graphics card made
+    # (the vectors, the faces), apart from the rebuildable derived.sqlite; attached under its name without
+    # ".sqlite", which `schema` names ("vectors.sqlite": CREATE TABLE vectors.vector_docs ...); made when missing
+    file: str = ""
 
 
 @dataclass(frozen=True)

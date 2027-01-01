@@ -395,6 +395,7 @@ registry.register(
                 registry.Tables(
                     names=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
                     schema=people.SCHEMA,
+                    file=people.FILE,
                 ),
             ),
             "kept.steps": (_steps,),

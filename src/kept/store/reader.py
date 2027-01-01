@@ -18,7 +18,7 @@ from kept.store import archive, ids, items, tags
 
 IDLE = 8  # connections kept open at most per archive: the viewer's requests at once, about
 CACHE_KIB = 16 << 10  # each kept connection's own page cache
-SCHEMAS = ("main", "media_db", "derived")  # the archive and the two databases beside it (archive._attach)
+SCHEMAS = ("main", "media_db", "derived")  # the archive and the databases beside it (archive._attach), and below
 POOLED: bool = False  # serve turns it on (viewer.serve); a command reads once, and tests' archives must be let go of
 _pool: dict[str, list[sqlite3.Connection]] = {}
 _pool_lock = threading.Lock()
@@ -37,7 +37,7 @@ def _open(path: Path) -> sqlite3.Connection:
     tags.install(db)
     memory = _memory_mb() if POOLED else 0  # mapping the file costs at each connection: worth it on kept ones only
     if memory > 0:  # the search index by meaning read through the map: 1.8 s -> 0.5 s on 300,000 vectors
-        for schema in SCHEMAS:
+        for schema in (*SCHEMAS, *(alias for alias, file in archive.own_files() if file.exists())):
             db.execute(f"PRAGMA {schema}.mmap_size = {memory << 20}")
             db.execute(f"PRAGMA {schema}.cache_size = -{CACHE_KIB}")
     return db

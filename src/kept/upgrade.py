@@ -179,13 +179,18 @@ def _migrate_archive(have: int, want: int) -> None:
 
 
 def _compact(db: sqlite3.Connection) -> None:
-    """The archive's file shrunk when an upgrade freed a fifth of it or more (archive 62 moved the projections, 340 MB,
-    to costly/: the crucial level's size says so at once). VACUUM rewrites the file: a minute for 2 GB."""
-    pages, free = (db.execute(f"PRAGMA main.{p}").fetchone()[0] for p in ("page_count", "freelist_count"))
-    if not pages or free * 5 < pages:
-        return
-    log.info("archive: %d of its %d pages freed by the upgrade; the file is made smaller", free, pages)
-    db.execute("VACUUM main")
+    """The archive's file, and derived.sqlite's, shrunk when an upgrade freed a fifth of it or more (archive 62 moved
+    the projections, 340 MB, to costly/; archive 66 the vectors and faces, about 2 GB: the levels' sizes say so at
+    once). VACUUM rewrites the file: a minute for 2 GB."""
+    for schema, name in (("main", "archive"), ("derived", "derived.sqlite")):
+        pages, free = (db.execute(f"PRAGMA {schema}.{p}").fetchone()[0] for p in ("page_count", "freelist_count"))
+        if not pages or free * 5 < pages:
+            continue
+        log.info("%s: %d of its %d pages freed by the upgrade; the file is made smaller", name, free, pages)
+        try:
+            db.execute(f"VACUUM {schema}")
+        except sqlite3.Error as e:  # derived.sqlite holding a vec1 table without vec1 loaded: left as it is
+            log.warning("%s not made smaller: %s", name, e)
 
 
 def _migrate_vault(have: int, want: int) -> None:

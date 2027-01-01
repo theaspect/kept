@@ -28,7 +28,7 @@ log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 2  # the archive's copies before upgrades: the last two (Q273)
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
 COSTLY_FILE = "projections.sqlite"  # costly/: projections, their texts and history (D254)
-SCHEMA_VERSION = 65  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 66  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 # its point (D218): each module's own tables and their statements (Q117)
@@ -585,11 +585,21 @@ def _file(name: str) -> Path:
     return config.media_level_dir() / name
 
 
+def own_files() -> list[tuple[str, Path]]:
+    """The modules' own files in the costly level (registry.Tables.file): (alias, path), in the build's order."""
+    from kept.core import registry
+
+    return [
+        (t.file.removesuffix(".sqlite"), config.costly_dir() / t.file) for t in registry.contributions(TABLES) if t.file
+    ]
+
+
 def _attach(db: sqlite3.Connection, readonly: bool) -> None:
-    """media.sqlite as media_db, derived.sqlite as derived, projections.sqlite as costly (read-only: only those that
-    exist)."""
-    for alias, name in (("media_db", MEDIA_FILE), ("derived", DERIVED_FILE), ("costly", COSTLY_FILE)):
-        file = _file(name)
+    """media.sqlite as media_db, derived.sqlite as derived, projections.sqlite as costly, each module's own costly
+    file under its name (read-only: only those that exist)."""
+    core = [(alias, _file(name)) for alias, name in (("media_db", MEDIA_FILE), ("derived", DERIVED_FILE),
+                                                      ("costly", COSTLY_FILE))]  # fmt: skip
+    for alias, file in (*core, *own_files()):
         if readonly and not file.exists():
             continue
         if not readonly:
@@ -640,8 +650,15 @@ def derived_scripts() -> list[str]:
         DERIVED_SCHEMA,
         changes.DERIVED,
         search_schema(),
-        *(t.schema for t in registry.contributions(TABLES) if t.schema),
+        *(t.schema for t in registry.contributions(TABLES) if t.schema and not t.file),
     ]
+
+
+def own_scripts() -> dict[str, str]:
+    """Each module's own costly file's tables, by its alias (registry.Tables.file)."""
+    from kept.core import registry
+
+    return {t.file.removesuffix(".sqlite"): t.schema for t in registry.contributions(TABLES) if t.file and t.schema}
 
 
 def search_columns() -> list[str]:
@@ -831,7 +848,7 @@ def _create(db: sqlite3.Connection) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         if _schema(db) == 0:
-            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, projections.SCHEMA, *derived_scripts()):
+            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, projections.SCHEMA, *derived_scripts(), *own_scripts().values()):
                 for statement in _statements(script):
                     db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -878,6 +895,23 @@ def _ensure_costly(db: sqlite3.Connection) -> None:
         raise
 
 
+def _ensure_own(db: sqlite3.Connection) -> None:
+    """A module's own costly file lost or deleted, or new: attached empty, its tables made here; its step makes
+    what was in it again as kept runs (the vectors, the faces)."""
+    for alias, script in own_scripts().items():
+        if db.execute(f"SELECT 1 FROM {alias}.sqlite_master LIMIT 1").fetchone() is not None:
+            continue
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if db.execute(f"SELECT 1 FROM {alias}.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
+                for statement in _statements(script):
+                    db.execute(statement)
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+
+
 def connect() -> sqlite3.Connection:
     """Open the archive, making it when there is none; an archive at another schema is refused untouched (an older
     one is upgraded by `kept upgrade`, which every command runs first)."""
@@ -907,6 +941,7 @@ def connect() -> sqlite3.Connection:
             _create(db)
         _ensure_derived(db)
         _ensure_costly(db)
+        _ensure_own(db)
         _ensure_text_kinds(db)
         _ensure_search_columns(db)
         _ensure_facts_columns(db)

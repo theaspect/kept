@@ -72,7 +72,7 @@ README.txt, LICENSES\
 ```
 
 **Settings: one chain of files (Q83).** Built-in defaults < `settings.toml` beside the program (the app's folder, or
-the repo; an upgrade keeps it) < `settings.toml` in the data folder's `backup\` < the settings page's changes (kept in
+the repo; an upgrade keeps it) < `settings.toml` in the data folder's `crucial\` < the settings page's changes (kept in
 the archive). Every file may hold every section; the page says which file a value came from. `[data] folder` (where
 the data is) is read from the program's file alone, since the other file lives inside the data. `[viewer]` holds
 `host` (a loopback address only, until the viewer has a login), `port` and `name` (what the browser opens; passkeys
@@ -84,20 +84,24 @@ layout clearly signals what is copyable, regeneratable and downloadable"):
 
 ```
 README.txt
-backup\          COPY THIS to back up: it cannot be made again
+crucial\         COPY THIS to back up: it cannot be made again (D254)
   archive.sqlite           messages, their versions, your tags, notes and decisions
-  media.sqlite, media\     pictures, videos and files (Telegram may have deleted them since)
   telegram\                TDLib's database: the account's login (sealed; a copy logs in as you)
   secrets\vault.json       the secret store (sealed)
-  settings.toml
-rebuildable\     kept makes these again on its own: safe to delete
-  derived.sqlite           search index, vectors, OCR and descriptions, facts
-  viewer-cache.sqlite, live\, temp\
-  telegram-files\          TDLib's own download cache
-  logs\
-  before-upgrade\          the archive copied before each migration (the last two, Q273)
+  settings.toml, kept.json, relink\, copies\   settings, the last build's record, what kept changed in Telegram
+media\           pictures, videos and files (Telegram may have deleted them since)
+  media.sqlite, files\
+costly\          made again only by days of the graphics card
+  projections.sqlite       translations, text in pictures, descriptions, speech, link captures (archive 62)
+  vectors.sqlite           the search index by meaning, its buckets trained (archive 66, D259)
+  people.sqlite            the faces found in the pictures (archive 66)
+rebuildable\     kept makes these again on its own in minutes: safe to delete
+  derived.sqlite           the word index, facts, picture fingerprints
+  search\, compare\        search queries' vectors, Compare's files
 downloadable\    fetched again when needed
   models\                  Whisper, the embedding and vision models (by SHA-256, from depbook)
+scratch\         temp files, live state, logs, the viewer's cache, Telegram's downloads
+  before-upgrade\          the archive copied before each migration (the last two, Q273)
 test\            the same layout for Telegram's test servers (--test)
 ```
 

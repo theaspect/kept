@@ -2,6 +2,33 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D259 — The vectors and the faces in files of their own in the costly level (2027-01-01)
+
+45-TRANSLATION step 5b.3 (Q296's levels, D254): the search index's vectors and the faces found in the pictures are
+days of the graphics card, not rebuildable in minutes, and derived.sqlite was both. A module's tables may now live in
+a file of its own in `costly/` (`registry.Tables.file`), attached under its name without `.sqlite` beside the media,
+derived.sqlite and the projections (a reader only when it exists, mapped into memory like the others), its tables made
+when the file is new or lost (`archive._ensure_own`). Search by meaning has `costly/vectors.sqlite` (`vector_docs`,
+the vec1 table `vector_index`, `vector_index_trained`); People `costly/people.sqlite` (`faces`, `faces_read`,
+`faces_meta`). The queries name the tables alone, as the projections' do. Training the buckets opens its own file
+alone.
+
+**Archive 66** moves them: plain tables with their indexes and rows; the vec1 table made empty in the new file, then
+its shadow tables (the vectors, the buckets, the trained model) copied row for row, so nothing is trained again, then
+the old one dropped; derived.sqlite made smaller afterwards (`upgrade._compact`, now for it too). vec1 made inside a
+transaction refuses the first write to its tables ("SQL logic error", the whole transaction undone): it is made on
+its own first. Without vec1.dll the vectors stay in derived.sqlite and are made again. On a copy of the user's data
+(2027-01-01): 479,094 vectors, 23,827 faces of 74,859 pictures looked at, 75 s; derived.sqlite 2.84 -> 0.45 GB,
+vectors.sqlite 2.15 GB, people.sqlite 0.04 GB; seven stored vectors read back byte for byte and their 14 searches (the
+nearest 16 buckets, and all 1,026) answered alike.
+
+*Why:* a backup of the costly level (5b.4) now holds everything the graphics card made, and emptying or losing
+derived.sqlite costs minutes again, not days. A file each, not both inside projections.sqlite: the two minutes of
+training the buckets write the vectors' file alone, never the projections others write meanwhile. Rejected: keeping
+them in derived.sqlite (D251: a lost derived.sqlite costs days); moving derived.sqlite whole to costly/ (the word
+index and the facts beside them are rebuilt in minutes and would be backed up for nothing); training again after the
+move (six minutes of the card and slower searches meanwhile, for state that can be copied exactly).
+
 ## D258 — Copies removed from Telegram once they are in a primary chat; kept keeps them collapsed (2027-01-01)
 
 The user: many pictures saved more than once, along a chain (saved → a primary chat → published); "what went to the
@@ -116,7 +143,7 @@ they bound a message that links many videos itself, not this), and links one lev
 The user's backup levels (Q296), as six flat folders (Q302: "a"): `crucial/` (the archive, the record `kept.json`,
 settings, the secret store, the login, the relink log), `media/` (media.sqlite, the stored files in `files/`),
 `costly/` (days of the graphics card: `projections.sqlite`, attached as `costly`, holding texts, projections and
-their history since archive 62; vectors and faces next), `rebuildable/` (derived.sqlite,
+their history since archive 62; `vectors.sqlite` and `people.sqlite` since archive 66, D259), `rebuildable/` (derived.sqlite,
 the search caches, Compare's), `downloadable/` (models, tools), `scratch/` (temp files, live state, logs, the viewer's
 cache, Telegram's downloads, the copies before upgrades). `config` has a function a level, `LEVELS` most precious
 first; Settings > Data and models shows each level's size and what losing it costs; the tray's and the menu's folder

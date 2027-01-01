@@ -133,7 +133,7 @@ of the archive is tried on a copy first.
    today), so Windows no longer reads a picture the 4B model has read, and the reading shown follows the order as
    D090's does. Built 2026-12-30 (D249, schema 49): readings and descriptions are projections of their files, in
    archive.sqlite. Speech built the same day (D250, schema 50): transcripts are projections of their files. The
-   vectors stay a rebuildable index in derived.sqlite (Q295, D251). Link captures last, still to come.
+   vectors stayed a rebuildable index in derived.sqlite (Q295, D251) until 5b.3 moved them to the costly level (D259). Link captures last, still to come.
 5c. **Link captures onto projections** (Q297: "a and b let's do all for consistency"; D252), one kind a commit, each
    upgrade tried on a copy, after the foundation. Built 2026-12-30: 1 to 9, 11 and 12 (schemas 51 to 61); 10 on
    2027-01-01 (schema 63, Q299: "a"; Whisper still hears a file Telegram has no transcript for).
@@ -164,7 +164,9 @@ of the archive is tried on a copy first.
    when chosen"), and the vectors join them there (D251 revisited).
    Its steps (Q300, Q301, Q302: "a" each), one commit each: 1. the levels' folders, moved once (D254, built
    2027-01-01); 2. projections into `costly/projections.sqlite`, attached (archive 62, built 2027-01-01: the archive
-   2.24 -> 1.54 GB, the projections 0.48 GB); 3. vectors and faces into `costly/`;
+   2.24 -> 1.54 GB, the projections 0.48 GB); 3. vectors and faces into `costly/` (archive 66, built 2027-01-01,
+   D259: `costly/vectors.sqlite` 2.15 GB with its trained buckets, `costly/people.sqlite` 0.04 GB; derived.sqlite
+   2.84 -> 0.45 GB, 75 s on a copy of the user's archive, every search answering as before);
    4. `kept backup`: one mirror folder chosen in Settings, updated in place (the databases copied consistently,
    a stored file only when new), on demand (the command, a button) and on an optional schedule, off by default.
 6. **kept's own caches by the registry's `generation`** (the user, 2026-12-30: "можно использовать для отзывчивости"):

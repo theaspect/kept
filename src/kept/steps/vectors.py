@@ -7,7 +7,8 @@ step works (D225), a search's in serve on the CPU (D177; Q53); mode `cli` runs t
 batch instead. The same vectors either way. Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
 alone), normalised, so one table serves either model; a different model re-embeds everything.
 
-Storage, in derived.sqlite (D066): `vector_docs` (migration 29) says what each vector is; the vec1 table
+Storage, in costly/vectors.sqlite (45-TRANSLATION 5b.3: days of the graphics card, not rebuildable in minutes;
+attached as `vectors`): `vector_docs` says what each vector is; the vec1 table
 `vector_index` (created with the extension loaded, never by a migration: a connection without vec1 cannot create it)
 holds the vectors, rowid = vector_docs.id. Past TRAIN_FROM vectors they are sorted into buckets (vec1's trained
 index, `vector_index_trained` says when): a search looks in the nearest FAST_BUCKETS first, then in all of them (the
@@ -49,6 +50,8 @@ OVERLAP_CHARS = 200
 SEPARATOR = "\n<#tg-sync#>\n"  # stored inside the vectors' documents: the first name stays
 QUERY_INSTRUCTION = "Instruct: Given a search query, retrieve relevant messages, pictures and videos\nQuery: "
 VEC1_DLL = config.BIN_DIR / "vec1.dll"
+FILE = "vectors.sqlite"  # its own file in the costly level (registry.Tables.file)
+ALIAS = FILE.removesuffix(".sqlite")
 LLAMA_BIN = config.LLAMA_DIR
 
 
@@ -75,9 +78,14 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
     finally:
         with contextlib.suppress(AttributeError):
             db.enable_load_extension(False)
-    if create:  # derived data lives in derived.sqlite (D066)
-        db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
-    elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
+    if create:
+        db.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {ALIAS}.vector_index USING vec1(vector)")
+        return
+    try:  # read only: the file is attached only when it exists
+        there = db.execute(f"SELECT 1 FROM {ALIAS}.sqlite_master WHERE name = 'vector_index'").fetchone()
+    except sqlite3.OperationalError:
+        there = None
+    if not there:
         raise Unavailable("no search index yet: the sync (or `kept steps run`) makes it")
 
 
@@ -96,7 +104,7 @@ TRAINED = (
 def buckets(db: sqlite3.Connection) -> int:
     """How many buckets the index was trained into; 0 before it was."""
     try:
-        row = db.execute("SELECT buckets FROM derived.vector_index_trained").fetchone()
+        row = db.execute(f"SELECT buckets FROM {ALIAS}.vector_index_trained").fetchone()
     except sqlite3.Error:
         return 0
     return row[0] if row else 0
@@ -107,7 +115,7 @@ def to_train(db: sqlite3.Connection) -> int:
     it was (its buckets drawn for the archive of then)."""
     vectors = db.execute("SELECT count(*) FROM vector_docs").fetchone()[0]
     try:
-        row = db.execute("SELECT vectors FROM derived.vector_index_trained").fetchone()
+        row = db.execute(f"SELECT vectors FROM {ALIAS}.vector_index_trained").fetchone()
     except sqlite3.Error:
         row = None
     if vectors < TRAIN_FROM or (row and vectors < 2 * row[0]):
@@ -116,9 +124,8 @@ def to_train(db: sqlite3.Connection) -> int:
 
 
 def train(vectors: int) -> None:
-    """Sort the index's vectors into buckets (vec1_train, then its rebuild), on a connection of derived.sqlite alone:
-    its two minutes of writing never hold the archive."""
-    from kept.store import archive
+    """Sort the index's vectors into buckets (vec1_train, then its rebuild), on a connection of its file alone: its
+    two minutes of writing never hold the archive."""
 
     # about 1.6 x the square root (1,026 for 411k vectors), never so many that a bucket would hold under 40
     count = max(1, min(4096, round(math.sqrt(vectors) * 1.6), vectors // 40))
@@ -127,7 +134,7 @@ def train(vectors: int) -> None:
         units.count(vectors), units.count(count),
     )  # fmt: skip
     started = time.monotonic()
-    db = sqlite3.connect(archive._file(archive.DERIVED_FILE), timeout=60)
+    db = sqlite3.connect(config.costly_dir() / FILE, timeout=60)
     try:
         db.enable_load_extension(True)
         db.load_extension(str(VEC1_DLL))
@@ -989,10 +996,10 @@ def health(current: "Settings") -> list[dict[str, Any]]:
     return [_health(current)]
 
 
-# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
-# older archives got them by their migrations)
+# Its tables in its own file (D101: declared here; archive.own_scripts makes them in a new or lost file; archive 66
+# moved them there from derived.sqlite)
 SCHEMA = """
-CREATE TABLE derived.vector_docs (
+CREATE TABLE vectors.vector_docs (
         id          INTEGER PRIMARY KEY,
         kind        TEXT NOT NULL,          -- message, picture_text, transcript
         ref         TEXT NOT NULL,          -- "<chat_id>:<message_id>", or a file's sha256
@@ -1157,7 +1164,7 @@ registry.register(
                     consumes=("gpu",),
                 ),
             ),
-            "kept.tables": (registry.Tables(names=("vector_docs", "vector_index"), schema=SCHEMA),),
+            "kept.tables": (registry.Tables(names=("vector_docs", "vector_index"), schema=SCHEMA, file=FILE),),
             "kept.steps": (_steps,),
             "kept.models": DOWNLOADS,
             "kept.components": (COMPONENT,),

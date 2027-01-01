@@ -135,7 +135,7 @@ class PeopleTest(unittest.TestCase):
         from kept.extensions.people import module
 
         for table in ("faces", "faces_read", "faces_meta"):
-            self.db.execute(f"DROP TABLE derived.{table}")
+            self.db.execute(f"DROP TABLE people.{table}")
         self.db.commit()
         reader = archive.connect_readonly()
         try:

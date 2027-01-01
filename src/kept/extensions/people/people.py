@@ -1,10 +1,10 @@
 """People (D144): the faces found in the stored pictures, grouped into people, with the user's word on them.
 
-**What is kept where.** The faces, their fingerprints and the automatic groups are derived data (derived.sqlite:
-`faces`, `faces_read`, `faces_meta`), made again when lost. The user's word is backed up (archive.sqlite):
+**What is kept where.** The faces, their fingerprints and the automatic groups are costly data (costly/people.sqlite,
+45-TRANSLATION 5b.3: `faces`, `faces_read`, `faces_meta`), made again when lost, by days of the graphics card. The user's word is backed up (archive.sqlite):
 `overlay_people` (a person's name, hidden, merged into another) and `overlay_face_people` (a face put with a person,
 or taken out of every one), the latest row of each winning. A face is named by its picture and its place among the
-picture's faces (left to right), so the user's word outlives derived.sqlite.
+picture's faces (left to right), so the user's word outlives that file.
 
 **Who a face is.** A face the user placed is that person's. Every other face goes with its automatic group, and a
 group is the person most of its placed faces belong to; a group with none placed is a person of its own, unnamed
@@ -38,8 +38,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("kept.people")
 
+FILE = "people.sqlite"  # its own file in the costly level (registry.Tables.file): days of the graphics card
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS derived.faces (
+CREATE TABLE IF NOT EXISTS people.faces (
         id          INTEGER PRIMARY KEY,
         sha256      TEXT NOT NULL,          -- the picture
         n           INTEGER NOT NULL,       -- its place among the picture's faces, left to right
@@ -51,9 +52,9 @@ CREATE TABLE IF NOT EXISTS derived.faces (
         UNIQUE (sha256, n)
     );
 
-CREATE INDEX IF NOT EXISTS derived.faces_by_group ON faces (grp);
+CREATE INDEX IF NOT EXISTS people.faces_by_group ON faces (grp);
 
-CREATE TABLE IF NOT EXISTS derived.faces_read (  -- each picture looked at, with no face or some
+CREATE TABLE IF NOT EXISTS people.faces_read (  -- each picture looked at, with no face or some
         sha256      TEXT PRIMARY KEY,
         version     TEXT NOT NULL,          -- the engine's: another finds the faces again
         width       INTEGER NOT NULL,       -- as decoded (its longer side at most 1280)
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS derived.faces_read (  -- each picture looked at, with
         read_at     TEXT NOT NULL
     );
 
-CREATE TABLE IF NOT EXISTS derived.faces_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS people.faces_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # Pictures whose faces are looked for: photos and preview pictures, not stickers, avatars or thumbnails (as OCR's)
@@ -75,7 +76,7 @@ PICTURES = (
 
 
 def ensure(db: sqlite3.Connection) -> None:
-    """Its tables in derived.sqlite (made with a new file too: the manifest's schema)."""
+    """Its tables in its own file (made with a new file too: the manifest's schema)."""
     for statement in SCHEMA.split(";"):
         if statement.strip():
             db.execute(statement)
@@ -83,7 +84,10 @@ def ensure(db: sqlite3.Connection) -> None:
 
 def made(db: sqlite3.Connection) -> bool:
     """Whether its tables are there: faces were looked for at least once."""
-    return db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'faces'").fetchone() is not None
+    try:  # a reader attaches the file only when it exists
+        return db.execute("SELECT 1 FROM people.sqlite_master WHERE name = 'faces'").fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
 
 
 def _vector(blob: bytes) -> array:
@@ -361,7 +365,7 @@ def _write_person(db: sqlite3.Connection, key: str, how: str, **change: str | bo
 
 def lasting(db: sqlite3.Connection, key: str, how: str) -> str:
     """A person's lasting key: an automatic group (g...) or a lone face (f...) gets one, and its faces are placed with
-    it, so the user's word on it outlives the groups and derived.sqlite."""
+    it, so the user's word on it outlives the groups and their file."""
     if key.startswith("p"):
         return key
     person = everyone(db).get(key)

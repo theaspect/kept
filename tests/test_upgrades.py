@@ -161,6 +161,92 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(gone.exists())
 
 
+class CostlyFilesTest(unittest.TestCase):
+    """The vectors and the faces in files of their own in costly/ (5b.3): moved there by archive 66 from
+    derived.sqlite, the vec1 index's trained buckets row for row, so a search answers as before; lost, made again."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+
+    def tearDown(self):
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_archive_66_moves_the_vectors_and_faces_out_of_derived(self):
+        import array
+        import random
+
+        from kept.steps import vectors
+        from kept.transitional import archive_0066_costly_vectors_faces as move
+
+        if not vectors.VEC1_DLL.exists():
+            self.skipTest("vec1.dll is not built (scripts\build-vec1.cmd)")
+        db = archive.connect()
+        db.close()
+        db = sqlite3.connect(f"file:{archive.path().as_posix()}", uri=True)  # as the upgrade opens it
+        archive._attach(db, readonly=False)
+        db.enable_load_extension(True)
+        db.load_extension(str(vectors.VEC1_DLL))
+        self.addCleanup(db.close)  # closed before the folder goes, whatever fails
+        # derived.sqlite as schema 65 had them: the faces' tables and the index with its buckets trained
+        for table in ("faces", "faces_read", "faces_meta"):
+            db.execute(f"DROP TABLE people.{table}")
+        db.execute("DROP TABLE vectors.vector_docs")
+        db.execute("CREATE TABLE derived.faces_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("CREATE TABLE derived.faces_read (sha256 TEXT PRIMARY KEY, faces INTEGER NOT NULL)")
+        db.execute("CREATE TABLE derived.faces (id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, grp INTEGER NOT NULL)")
+        db.execute("CREATE INDEX derived.faces_by_group ON faces (grp)")
+        db.execute("INSERT INTO derived.faces VALUES (1, 'a', 3)")
+        db.execute("INSERT INTO derived.faces_meta VALUES ('groups', '1')")
+        db.execute("CREATE TABLE derived.vector_docs (id INTEGER PRIMARY KEY, ref TEXT NOT NULL)")
+        db.execute("CREATE VIRTUAL TABLE derived.vector_index USING vec1(vector)")
+        db.execute(vectors.TRAINED.replace("vector_index_trained", "derived.vector_index_trained"))
+        rng = random.Random(7)
+        rows = [array.array("f", (rng.uniform(-1, 1) for _ in range(8))).tobytes() for _ in range(60)]
+        for n, blob in enumerate(rows, 1):
+            db.execute("INSERT INTO derived.vector_docs VALUES (?, ?)", (n, f"made-up {n}"))
+            db.execute("INSERT INTO derived.vector_index (rowid, vector) VALUES (?, ?)", (n, blob))
+        model = db.execute(
+            "SELECT vec1_train(vector, json_object('nbucket', 4, 'nthread', 1)) FROM derived.vector_index_base"
+        ).fetchone()[0]
+        db.execute("INSERT INTO derived.vector_index (cmd, vector) VALUES ('rebuild', ?)", (model,))
+        db.execute("INSERT INTO derived.vector_index_trained VALUES (60, 4, 'then')")
+        db.commit()
+        query = "SELECT rowid FROM {}.vector_index(?, json_object('K', 5, 'nprobe', 1)) ORDER BY rowid"
+        before = [r[0] for r in db.execute(query.format("derived"), (rows[0],))]
+
+        db.execute("BEGIN IMMEDIATE")
+        move._upgrade(db)
+        db.execute("COMMIT")
+        derived = {r[0] for r in db.execute("SELECT name FROM derived.sqlite_master")}
+        self.assertFalse({n for n in derived if n.startswith(("vector", "faces"))})
+        self.assertEqual(db.execute("SELECT * FROM people.faces").fetchall(), [(1, "a", 3)])
+        self.assertIn("faces_by_group", {r[0] for r in db.execute("SELECT name FROM people.sqlite_master")})
+        self.assertEqual(db.execute("SELECT count(*) FROM vectors.vector_docs").fetchone()[0], 60)
+        self.assertEqual(db.execute("SELECT buckets FROM vectors.vector_index_trained").fetchone()[0], 4)
+        self.assertEqual([r[0] for r in db.execute(query.format("vectors"), (rows[0],))], before)  # its buckets too
+        self.assertIn(1, before)
+        db.close()
+        db = archive.connect()  # the build's own check finds the tables there and leaves them
+        try:
+            self.assertEqual(db.execute("SELECT count(*) FROM faces").fetchone()[0], 1)
+        finally:
+            db.close()
+
+    def test_a_lost_costly_file_is_made_again_empty(self):
+        db = archive.connect()
+        db.close()
+        (config.costly_dir() / "people.sqlite").unlink()
+        db = archive.connect()
+        try:
+            self.assertEqual(db.execute("SELECT count(*) FROM faces_read").fetchone()[0], 0)
+            self.assertIn("vector_docs", {r[0] for r in db.execute("SELECT name FROM vectors.sqlite_master")})
+        finally:
+            db.close()
+
+
 class CostlyTest(unittest.TestCase):
     """The projections in costly/projections.sqlite (5b.2, D254): moved there by archive 62, ids and all; a lost file
     is made again empty."""

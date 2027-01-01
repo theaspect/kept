@@ -104,7 +104,8 @@ thing, now named and built once:
 - **Where:** `costly/projections.sqlite`, attached to the archive as `costly` (archive 62, D254; Q284's "in the
   archive, backed up" until then): a projection can be made again, but at hours of the graphics card each, so losing
   them costs more than a backup holds, yet less than the archive. A lost file is made again empty and the steps fill
-  it. Rebuildable indexes over them (the word index, vectors' search structures) stay in `derived.sqlite`.
+  it. The word index over them stays in `derived.sqlite`; the vectors and the faces, days of the graphics card too,
+  are in files of their own beside it, `costly/vectors.sqlite` and `costly/people.sqlite` (archive 66, D259).
 - **Built step by step (Q283: "a"):** the projections' store, the producers' point and the generic "what is left,
   make it, keep it" first, with translation as its first user (10-product/45-TRANSLATION); then text in pictures and
   descriptions, speech, vectors, one module at a time, each moved with an upgrade tried on a copy of the archive;
