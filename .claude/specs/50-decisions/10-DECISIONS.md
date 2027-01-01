@@ -2,6 +2,28 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D261 — Statistics: what kept holds, what is left, where it lies, what it saved (2027-01-01)
+
+Q303 "a" and the user's two additions (30-TODO): the Status page (`/status`) becomes Statistics, a menu item of its
+own (📊), its per-chat table kept at the bottom. Sections: **what kept holds** (each source's chats, messages,
+versions, pictures, videos, files and bytes; what was made from them: each kind of projection by producer, link
+pages, vectors, faces), **what is left** (the Doctor's last count with its time, each kind with its count or why it
+waits, linking the Doctor page), **where the files are** (this PC and each other disk: files, bytes, the disk's
+free space; an away share is said, never asked), **saved by deduplication** (the bytes not stored twice: each file
+held by more than one message saves its size for each further one; how many files, further messages, files in more
+than one chat), **storage** (each level, each database file with its -wal, the search queries', Compare's and the
+viewer's cache included). store/statistics.py; `/api/statistics`. What a module made it counts itself, through its `statistics-counts` service (the vectors, the faces): only a module reads its own tables (Q117).
+
+Two kinds of numbers. Live, at each request: the sources (from the status numbers, cached by the change counters),
+the places (the media's indexes: `media_here`, `media_by_place`), the levels and files, the Doctor's report. Counted
+in the background into `scratch/statistics.json` with its time: the media's rows by storage (0.4 s), the projections
+by kind (0.3 s), deduplication (1.2 to 1.7 s) on the user's archive; again on the page's Recount (POST, the page's
+token) or when the count is an hour old, one count at a time, a failure logged and said on the page.
+
+*Why:* the page answers at once (87-SLOW-PLACES' 100 ms) and says how old its slow figures are, as the Doctor does;
+the user sees the whole of kept on one page. Rejected: every figure at each request (about 4 s a page); a count
+kept fresh by a timer whether anyone looks or not.
+
 ## D260 — Backup: the precious levels in one mirror folder, brought up to date in place (2027-01-01)
 
 45-TRANSLATION step 5b.4 (Q300 "a": one mirror folder in Settings, updated in place; Q301 "a": on demand plus an

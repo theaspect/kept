@@ -1187,6 +1187,16 @@ registry.register(
                     db, query, where_sql, args, limit, exhaustive
                 )
             ),
+            # Statistics' "made from them" (D261): only this module reads its tables (Q117)
+            "statistics-counts": registry.Service(
+                lambda db: [
+                    {
+                        "title": "Search by meaning",
+                        "by": "vectors",
+                        "count": db.execute("SELECT count(*) FROM vector_docs").fetchone()[0],
+                    }
+                ]
+            ),
             "search-approximate": registry.Service(
                 lambda db: buckets(db) > 0
             ),  # a first answer from the nearest buckets (Q213)

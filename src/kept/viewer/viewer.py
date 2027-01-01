@@ -777,6 +777,9 @@ def menu_view() -> dict[str, Any]:
         _menu_link("/settings", "Settings", "⚙ Settings"),
         _menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs"),
         _menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor"),
+        _menu_link(
+            "/status", "what kept holds, what is left, where the files are, what deduplication saved", "📊 Statistics"
+        ),
         _menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import"),
         *(_menu_link(path, p.tip, p.link) for path, (_, p) in module_pages().items()),
         _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets"),
@@ -2139,9 +2142,10 @@ def import_page(a: Archive) -> bytes:
 
 
 def status_page(a: Archive) -> bytes:
-    """/status: the archive's numbers by chat, a component drawing /status.json (D095; `kept status` prints them)."""
+    """/status: Statistics (Q303, D261): what kept holds, what is left, where it lies, what it saved, then the numbers by
+    chat; a component drawing /api/statistics and /status.json (D095; `kept status` prints the latter)."""
     return page(
-        "Status",
+        "Statistics",
         f'<kept-status></kept-status><kept-update-check build="{esc(build.identity()["build"])}">'
         "</kept-update-check>"
         '<script type="module" src="/static/components/update-check.js"></script>'
@@ -3791,6 +3795,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_chat_setting()
         if urlsplit(self.path).path == "/api/errors/retry":  # skipped downloads, Try again (kept errors retry)
             return self._post_retry()
+        if urlsplit(self.path).path == "/api/statistics/count":  # Statistics' Recount: in the background (D261)
+            from kept.store import statistics
+
+            started = statistics.recount()
+            return self.send_json(json.dumps({"started": started, "counting": True}).encode("utf-8"))
         if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
             return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path == "/api/serve/stop":  # Stop kept (D160): Settings and `kept stop`, as the tray
@@ -4378,6 +4387,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(all_chats(a))
             if url.path == "/status.json":
                 return self.send_json(json.dumps(status_json(a), ensure_ascii=False).encode("utf-8"))
+            if (
+                url.path == "/api/statistics"
+            ):  # the Statistics page's sections (Q303, D261); the per-chat table is status.json
+                from kept.store import statistics
+
+                found = statistics.page(a.db, status_data(a)["chats"])
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/downloads.json":  # live card tints while a sync runs
                 chat_id = int(params["chat"]) if params.get("chat", "").lstrip("-").isdigit() else 0
                 wanted = [int(x) for x in params.get("ids", "").split(",") if x.isdigit()][:1000]

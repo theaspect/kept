@@ -95,7 +95,7 @@ class KeptStatusBar extends LitElement {
     const now = v.syncing ? mark('● syncing now', v.runs) : (v.runs || []).length ? mark('● working now', v.runs)
       : nothing;
     return html`<span class="bar-line">${now}${circles ? nothing : html`<a href="/status" class="status-link"
-      title="${v.exact ? `${v.exact} · ` : ''}every number, by chat"><span id="status-line">${
+      title="${v.exact ? `${v.exact} · ` : ''}Statistics: every number, by source and by chat"><span id="status-line">${
       v.short || 'nothing pending'}</span></a>`}${
       v.problems ? html`<a class="errors-link" href="/errors" title=${`${exact(v.problems)} downloads and links the next sync tries again`}>↻ ${
         short(v.problems)} to retry</a>` : nothing}</span>${onTimeline ? nothing : bar('all', v.progress)}`;

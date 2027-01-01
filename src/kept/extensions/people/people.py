@@ -82,6 +82,14 @@ def ensure(db: sqlite3.Connection) -> None:
             db.execute(statement)
 
 
+def counts(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    """For Statistics (D261): the faces found and the pictures looked at; none before faces were ever looked for."""
+    if not made(db):
+        return []
+    faces, read = db.execute("SELECT (SELECT count(*) FROM faces), (SELECT count(*) FROM faces_read)").fetchone()
+    return [{"title": "Faces", "by": f"{read:,} pictures looked at", "count": faces}]
+
+
 def made(db: sqlite3.Connection) -> bool:
     """Whether its tables are there: faces were looked for at least once."""
     try:  # a reader attaches the file only when it exists

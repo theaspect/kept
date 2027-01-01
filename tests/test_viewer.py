@@ -1211,6 +1211,18 @@ class ViewerTest(unittest.TestCase):
         self.assertTrue(card["collapsed"])  # folded in the chat's history (Q314)
         self.assertIsNone(self.cards_in("/chat/7")[1]["deletion"][2])  # seen deleted: no copy named
 
+    def test_statistics_page_and_its_sections(self):
+        self.assertIn("<title>Statistics", self.get("/status")[2].decode())
+        found = json.loads(self.get("/api/statistics")[2])
+        for section in ("sources", "places", "levels", "databases", "left", "counted", "counting"):
+            self.assertIn(section, found)
+        self.assertEqual(found["sources"][0]["source"], "telegram")
+        self.assertEqual(found["places"][0]["title"], "This PC")
+        request = urllib.request.Request(self.base + "/api/statistics/count", data=b"{}", method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as refused:  # Recount needs the page's token
+            urllib.request.urlopen(request)
+        self.assertEqual(refused.exception.code, 403)
+
     def test_cards_show_the_latest_numbers(self):
         self.seen("/chat/7")
         stats = [c["stats"] for c in self.cards_in("/chat/7").values() if c["stats"]]

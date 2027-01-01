@@ -411,6 +411,9 @@ registry.register(
                 ),
             ),
         },
-        services={components.SERVICE: tuple(components.condition(c) for c in CONDITIONS)},
+        services={
+            components.SERVICE: tuple(components.condition(c) for c in CONDITIONS),
+            "statistics-counts": registry.Service(people.counts),  # Statistics' "made from them" (D261, Q117)
+        },
     )
 )

@@ -632,7 +632,7 @@ huge portraits it's useless mostly. i want to be able to have some css overrides
    pixels a side) is drawn at its own size, at most twice it, beside the preview's title at the top right, as
    Telegram does; a big one keeps the card's width.
 
-## Hide and show a chat in one click (2027-01-01)
+## Hide and show a chat in one click (2027-01-01; built the same day: home.js `eye`, a browser test)
 
 The user: "dragging isn't convenient. we need some kind of icon to quickly hide reveal chats". Each row of Chats in
 kept gets a small icon at its right: 👁 on a ★ chat hides it (it goes to the top of Hidden chats, its ★ off, D147),
@@ -646,25 +646,11 @@ fetch on its own (past Tube's limits, deeper than Settings > Links follows, a ch
 size) shows on its card as what it is (title, length, size when known) with a Download button; a message's held
 ones a Download all. The click queues it at once, ahead of the background work, and the card fills when it is kept.
 
-## Statistics page (Q303: "a", 2027-01-01)
+## Statistics page (Q303: "a", 2027-01-01; built: D261)
 
-The user: "i think we need a statistic page, what we have, and what's left", "sizes of each folder and db". The
-Status page (`/status`) grows into Statistics, the menu item renamed, its per-chat table kept at the bottom:
-
-1. **What we have:** by source (Telegram, X, imports): chats, messages, versions, files (count and size, inside a
-   database or beside it), link pages; the projections by kind and producer (translations, text in pictures,
-   descriptions, speech, vectors, faces).
-2. **What's left:** each step's remaining count and why it waits ("33,588 files: waiting, 48.4 GB free of the 50 GB
-   kept free"), from the Doctor's last count with its time, and a Recount button.
-3. **Storage:** each level's folder (D254) and each database file with its `-wal`: archive, media, projections,
-   derived, the viewer's cache, the search queries, Compare's files.
-4. **Where the files are** (the user, 2027-01-01: "what's on the laptop and what's on the NAS"): the stored files
-   by place (D256), count and size, this PC and the other disk, with each disk's free space, and the files waiting
-   here for their steps before they move (`elsewhere_after_steps`).
-5. **Saved by deduplication** (the same message: "how much we saved by deduplicating"): the bytes not stored twice.
-   A file is kept once by its hash, however many messages hold it: each further message that holds it saved its
-   size (size × (messages − 1), summed), with the count of those messages; and the copies joined in chats (D028)
-   and folded across chats (D253), counted.
+Built as asked, at `/status` (the menu's 📊 Statistics). Left for later: the files waiting on this PC for their
+steps before they move (each step's own look at what is left: too slow for the page), and the copies joined within a
+chat that share no file (D028's other keys), counted apart from those sharing one.
 
 ## Detailed statistics (2026-12-14)
 
