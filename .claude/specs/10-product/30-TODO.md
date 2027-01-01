@@ -624,6 +624,13 @@ Status page (`/status`) grows into Statistics, the menu item renamed, its per-ch
    kept free"), from the Doctor's last count with its time, and a Recount button.
 3. **Storage:** each level's folder (D254) and each database file with its `-wal`: archive, media, projections,
    derived, the viewer's cache, the search queries, Compare's files.
+4. **Where the files are** (the user, 2027-01-01: "what's on the laptop and what's on the NAS"): the stored files
+   by place (D256), count and size, this PC and the other disk, with each disk's free space, and the files waiting
+   here for their steps before they move (`elsewhere_after_steps`).
+5. **Saved by deduplication** (the same message: "how much we saved by deduplicating"): the bytes not stored twice.
+   A file is kept once by its hash, however many messages hold it: each further message that holds it saved its
+   size (size × (messages − 1), summed), with the count of those messages; and the copies joined in chats (D028)
+   and folded across chats (D253), counted.
 
 ## Detailed statistics (2026-12-14)
 
