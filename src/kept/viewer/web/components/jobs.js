@@ -7,7 +7,7 @@
 // runs the same command as the command line (the card says which).
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
-import { param, setParams } from '@kept/address.js';
+import { followRows, openAt, param, setParams } from '@kept/address.js';
 import { on } from '@kept/events.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
@@ -147,6 +147,13 @@ class KeptJobs extends LitElement {
     super.connectedCallback();
     this.load();
     this.unlisten = on('kept/run/*', () => this.refresh());  // a run started or ended anywhere (D262)
+  }
+
+  // the address holds the place (60-FRONTEND): the run or queued job at the top, as ?at=, and back there once drawn
+  firstUpdated() { followRows(this.renderRoot, '[data-at]', 'at'); }
+
+  updated() {
+    if (!this.opened && this.state) this.opened = openAt(this.renderRoot, '[data-at]', 'at');
   }
 
   disconnectedCallback() {
@@ -338,7 +345,7 @@ class KeptJobs extends LitElement {
     if (!all.length) return html`<h2>Queue</h2><p class="muted">Nothing waiting: a job that needs a session another
       run holds waits here, and starts by itself when that run ends.</p>`;
     return html`${counted('Queue', rows.length, all.length)}<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
-      ${rows.map(q => html`<tr data-queued=${q.id} id="queued-${q.id}"><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
+      ${rows.map(q => html`<tr data-queued=${q.id} id="queued-${q.id}" data-at="queued-${q.id}"><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
         <td>${this.runLinks(q.waits_for)}</td><td>${q.how}</td><td>${q.queued}</td>
         <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
           ?loading=${this.busy === `cancel:${q.id}`} @click=${() => this.cancel(q)}>Cancel</wa-button></td></tr>`)}</table>`;
@@ -353,7 +360,7 @@ class KeptJobs extends LitElement {
       ${rows.map(r => {
         const [variant, word] = STATES[r.state] || ['neutral', r.state];
         const label = r.state === 'failed' ? `${word} (${r.code})` : word;
-        return html`<tr id="run-${r.id}"><td>${r.title}${named(r)}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
+        return html`<tr id="run-${r.id}" data-at="run-${r.id}"><td>${r.title}${named(r)}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
           <td>${r.took}</td><td><wa-badge variant=${variant}>${label}</wa-badge>
             ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
           <td><div class="acts">${r.log ? html`<a href="/jobs/${r.id}/log">log</a>`

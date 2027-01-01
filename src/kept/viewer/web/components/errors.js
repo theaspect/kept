@@ -2,6 +2,7 @@
 // D095). It draws /api/errors, the same as `kept errors list` prints.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { followRows, openAt } from '@kept/address.js';
 
 const size = bytes => {
   for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -51,6 +52,13 @@ class KeptErrors extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.load();
+  }
+
+  // the address holds the place (60-FRONTEND): the section or row at the top, as ?at=, and back there once drawn
+  firstUpdated() { followRows(this.renderRoot, '[data-at]', 'at'); }
+
+  updated() {
+    if (!this.opened && this.data) this.opened = openAt(this.renderRoot, '[data-at]', 'at');
   }
 
   async load() {
@@ -123,40 +131,40 @@ class KeptErrors extends LitElement {
         then skipped. The same list:
         <code>kept errors list${this.all ? ' --all' : ''}</code>.</p>
       ${this.retryBar(d)}
-      <h2>Failed downloads (${d.failed.length})</h2>
+      <h2 data-at="failed">Failed downloads (${d.failed.length})</h2>
       ${d.failed.length ? html`<div class="wrap"><table>
         <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>error</th></tr>
-        ${d.failed.map(f => html`<tr><td class="when">${f.at}</td><td>${this.message(f)}</td>
+        ${d.failed.map((f, i) => html`<tr data-at="failed-${i}"><td class="when">${f.at}</td><td>${this.message(f)}</td>
           <td title=${f.role}>${f.file}</td><td class="size">${size(f.bytes)}</td><td class="err">${f.error}</td></tr>`)}
       </table></div>` : html`<p class="muted">None.</p>`}
-      <h2>Skipped after 3 tries (${d.skipped.length})</h2>
+      <h2 data-at="skipped">Skipped after 3 tries (${d.skipped.length})</h2>
       ${d.skipped.length ? html`<p class="muted">Not tried again by itself. Try again: waiting for download again, its
         tries from zero, and a sync of its chat started. <button type="button" class="again" ?disabled=${this.busy}
         @click=${() => this.again(null)}>↻ Try all ${d.skipped.length} again</button></p>
       <div class="wrap"><table>
         <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>why</th><th></th></tr>
-        ${d.skipped.map(f => html`<tr><td class="when">${f.at}</td><td>${this.message(f)}</td>
+        ${d.skipped.map((f, i) => html`<tr data-at="skipped-${i}"><td class="when">${f.at}</td><td>${this.message(f)}</td>
           <td title=${f.role}>${f.file}</td><td class="size">${size(f.bytes)}</td><td class="err">${f.error}</td>
           <td><button type="button" class="again" ?disabled=${this.busy}
             @click=${() => this.again([[f.chat_id, f.message_id, f.unique_id]])}>Try again</button></td></tr>`)}
       </table></div>` : html`<p class="muted">None.</p>`}
-      <h2>Link capture errors (${d.captures.length})</h2>
+      <h2 data-at="captures">Link capture errors (${d.captures.length})</h2>
       ${d.captures.length ? html`<div class="wrap"><table>
         <tr><th>when</th><th>message</th><th>kind</th><th>url</th><th>error</th></tr>
-        ${d.captures.map(c => html`<tr><td class="when">${c.at}</td><td>${this.message(c)}</td><td>${c.kind}</td>
+        ${d.captures.map((c, i) => html`<tr data-at="captures-${i}"><td class="when">${c.at}</td><td>${this.message(c)}</td><td>${c.kind}</td>
           <td class="url">${c.url}</td><td class="err">${c.error}</td></tr>`)}
       </table></div>` : html`<p class="muted">None.</p>`}
       ${this.all ? html`<h2 class="ok">✓ Recovered (${d.recovered_count})</h2>
         ${d.recovered.length ? html`<div class="wrap"><table>
           <tr><th>recovered</th><th>message</th><th>what</th><th>failed</th><th>the error was</th></tr>
-          ${d.recovered.map(r => html`<tr><td class="when">${r.recovered}</td><td>${this.message(r)}</td>
+          ${d.recovered.map((r, i) => html`<tr data-at="recovered-${i}"><td class="when">${r.recovered}</td><td>${this.message(r)}</td>
             <td>${r.what}${r.url ? html`<div class="muted url">${r.url}</div>` : nothing}</td>
             <td class="when">${r.failed}</td><td class="was">${r.was}</td></tr>`)}
         </table></div>` : html`<p class="muted">None.</p>`}`
       : d.recovered_count ? html`<p class="muted"><a href="/errors?show=all" @click=${e => { e.preventDefault();
           this.show(true); }}>✓ ${d.recovered_count} recovered errors</a> are hidden.</p>` : nothing}
-      <h2>Recent warnings and errors in the log (${d.log.length})</h2>
-      ${d.log.length ? html`<ul class="log">${d.log.map(l => html`<li><span class="muted">${l.when}</span>
+      <h2 data-at="log">Recent warnings and errors in the log (${d.log.length})</h2>
+      ${d.log.length ? html`<ul class="log">${d.log.map((l, i) => html`<li data-at="log-${i}"><span class="muted">${l.when}</span>
         <b class="lvl-${l.level.toLowerCase()}">${l.level}</b> ${l.text}</li>`)}</ul>`
       : html`<p class="muted">None.</p>`}`;
   }

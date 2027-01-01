@@ -5,6 +5,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { linked } from '@kept/places.js';
+import { followRows, openAt } from '@kept/address.js';
 
 const count = n => (n || 0).toLocaleString('en-US');
 const plural = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
@@ -70,7 +71,15 @@ class KeptPeople extends LitElement {
 
   key() { return new URLSearchParams(location.search).get('p') || ''; }
 
+  // the address holds the place (60-FRONTEND): the person or face at the top of the window, as ?at=, and back there
+  firstUpdated() { followRows(this.renderRoot, '[data-at]', 'at'); }
+
+  updated() {
+    if (!this.opened && (this.data || this.person)) this.opened = openAt(this.renderRoot, '[data-at]', 'at');
+  }
+
   async route() {
+    this.opened = false;  // drawn anew: back to the place its address names, once drawn
     const key = this.key();
     if (key) {
       const found = await getJSON(`/api/people/person?key=${encodeURIComponent(key)}`, 'People: one person');
@@ -148,7 +157,7 @@ class KeptPeople extends LitElement {
 
   renderCard(p) {
     const on = this.ticked.has(p.key);
-    return html`<div class="card ${on ? 'on' : ''}" @click=${() => this.go(p.key)}
+    return html`<div class="card ${on ? 'on' : ''}" data-at=${p.key} @click=${() => this.go(p.key)}
         title="${p.name || 'not named yet'}: ${plural(p.pictures, 'picture', 'pictures')}">
       <input class="tick" type="checkbox" .checked=${on} @click=${e => this.tick(p.key, e)}
              title="tick two or more to merge them into one person">
@@ -186,7 +195,7 @@ class KeptPeople extends LitElement {
       const key = e.target.value;
       if (key) this.act('/api/people/move', { sha: f.sha, n: f.n, to: key }, () => this.route());
     };
-    return html`<div class="tile">
+    return html`<div class="tile" data-at="${f.sha.slice(0, 12)}-${f.n}">
       <a href=${f.href} title="open its message${f.date ? ` (${f.date})` : ''}"><span class="face"
          style=${faceStyle(f.crop)}></span></a>
       <div class="muted">${f.date}</div>

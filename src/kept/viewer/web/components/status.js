@@ -7,6 +7,7 @@ import { getJSON, post } from '@kept/base.js';
 import { localTime } from '@kept/when.js';
 import { linked } from '@kept/places.js';
 import { on } from '@kept/events.js';
+import { followRows, openAt } from '@kept/address.js';
 
 const count = n => (n || 0).toLocaleString('en');
 const bytes = b => {
@@ -60,6 +61,14 @@ class KeptStatus extends LitElement {
     this.unlisten = on(['kept/run/ended', 'kept/chat/changed'], () => { clearTimeout(this.timer); this.load(); });
   }
 
+  // the address holds the place (60-FRONTEND): the section or chat at the top, as ?at=; back there once both the
+  // sections and the table are drawn (the sections above would push a row drawn first down)
+  firstUpdated() { followRows(this.renderRoot, '[data-at]', 'at'); }
+
+  updated() {
+    if (!this.opened && this.data && this.stats) this.opened = openAt(this.renderRoot, '[data-at]', 'at');
+  }
+
   disconnectedCallback() {
     this.unlisten?.();
     super.disconnectedCallback();
@@ -95,7 +104,7 @@ class KeptStatus extends LitElement {
 
   row(c, total = false) {
     const name = total ? 'All chats' : html`<a href="/chat/${c.container}">${c.title}</a>`;
-    return html`<tr><td>${name}</td><td>${count(c.messages)}</td><td>${count(c.versions)}</td>
+    return html`<tr data-at=${total ? nothing : c.chat_id}><td>${name}</td><td>${count(c.messages)}</td><td>${count(c.versions)}</td>
       <td>${count(c.images)}</td><td>${count(c.videos)}</td><td>${count(c.files)}</td><td>${size(c.stored_mb)}</td>
       <td>${count(c.pending)} (${size(c.pending_mb)})</td><td>${count(c.failed)}</td>
       <td>${count(c.captures_ok)} / ${count(c.captures_none)} / ${count(c.captures_error)}</td>
@@ -107,7 +116,7 @@ class KeptStatus extends LitElement {
     const kinds = {};
     for (const p of c.projections || []) (kinds[p.kind] ||= []).push(p);
     const made = c.made || [];
-    return html`<h2>What kept holds</h2>
+    return html`<h2 data-at="holds">What kept holds</h2>
       <div class="wrap"><table><thead><tr><th>source</th><th>chats</th><th>messages</th><th>versions</th>
         <th>pictures</th><th>videos</th><th>files</th><th>stored</th></tr></thead>
         <tbody>${s.sources.map(r => html`<tr><td>${r.title}</td><td>${count(r.chats)}</td><td>${count(r.messages)}</td>
@@ -123,9 +132,9 @@ class KeptStatus extends LitElement {
 
   left(s) {
     const l = s.left || {};
-    if (!l.checked_at) return html`<h2>What is left</h2><p class="note">Not counted yet: the
+    if (!l.checked_at) return html`<h2 data-at="left">What is left</h2><p class="note">Not counted yet: the
       <a href="/doctor">Doctor page</a> counts it.</p>`;
-    return html`<h2>What is left</h2>
+    return html`<h2 data-at="left">What is left</h2>
       ${l.kinds.length ? html`<ul class="left">${l.kinds.map(k => html`<li>${k.what}: ${k.total
         ? plural(k.total, k.unit, k.plural) : ''}${k.note ? html` <span class="note">(${linked(k.note)})</span>` : nothing}
         </li>`)}</ul>` : html`<p>Nothing: everything kept has what it needs.</p>`}
@@ -133,7 +142,7 @@ class KeptStatus extends LitElement {
   }
 
   places(s) {
-    return html`<h2>Where the files are</h2>
+    return html`<h2 data-at="places">Where the files are</h2>
       <div class="wrap"><table><thead><tr><th>where</th><th>files</th><th>size</th><th>free there</th></tr></thead>
         <tbody>${s.places.map(p => html`<tr><td>${p.title}${p.reachable ? nothing
           : html` <span class="away">(not reachable now)</span>`}</td><td>${count(p.files)}</td><td>${bytes(p.bytes)}</td>
@@ -145,14 +154,14 @@ class KeptStatus extends LitElement {
   saved(s) {
     const d = (s.counted || {}).dedup;
     if (!d) return nothing;
-    return html`<h2>Saved by deduplication</h2>
+    return html`<h2 data-at="saved">Saved by deduplication</h2>
       <p><span class="big">${bytes(d.bytes)}</span> not stored twice: ${plural(d.files, 'file')} held by more than one
         message (${plural(d.messages, 'further message')}), ${count(d.across_chats)} of them in more than one chat.
         Each file is kept once, by its contents.</p>`;
   }
 
   storage(s) {
-    return html`<h2>Storage</h2>
+    return html`<h2 data-at="storage">Storage</h2>
       <div class="wrap"><table><thead><tr><th>level</th><th>size</th></tr></thead>
         <tbody>${s.levels.map(l => html`<tr><td title=${l.about || ''}>${LEVELS[l.name] || l.name}</td>
           <td>${bytes(l.bytes)}</td></tr>`)}</tbody></table></div>
@@ -178,7 +187,7 @@ class KeptStatus extends LitElement {
       <p class="line">${t.line} ${t.syncing ? html`<span class="syncing">● syncing now</span>` : 'idle'}</p>
       ${!s ? html`<p class="note">Counting…</p>` : s.error && !s.sources ? html`<p class="note">${s.error}</p>`
         : html`${this.holds(s)}${this.counted(s)}${this.left(s)}${this.places(s)}${this.saved(s)}${this.storage(s)}`}
-      <h2>By chat</h2>
+      <h2 data-at="chats">By chat</h2>
       <div class="wrap"><table id="status-table">
         <thead><tr><th>chat</th><th>messages</th><th>versions</th><th>images</th><th>videos</th><th>files</th>
           <th>stored</th><th>to download</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr></thead>

@@ -7,6 +7,7 @@ import { getJSON, post } from '@kept/base.js';
 import { linked } from '@kept/places.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/callout/callout.js';
+import { followRows, openAt } from '@kept/address.js';
 
 const FIXED_BY = {
   here: 'Fix makes them in seconds',
@@ -64,6 +65,13 @@ class KeptDoctor extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     clearTimeout(this.timer);
+  }
+
+  // the address holds the place (60-FRONTEND): the kind at the top, as ?at=, and back there once drawn
+  firstUpdated() { followRows(this.renderRoot, '[data-at]', 'at'); }
+
+  updated() {
+    if (!this.opened && this.state) this.opened = openAt(this.renderRoot, '[data-at]', 'at');
   }
 
   async load() {
@@ -144,7 +152,7 @@ class KeptDoctor extends LitElement {
         ${this.fixed(report)}
         <div class="table"><table>
           <tr><th>What</th><th>Missing</th><th>Where</th><th>Fixed by</th></tr>
-          ${report.kinds.map(k => html`<tr class=${k.total ? '' : 'ok'}>
+          ${report.kinds.map(k => html`<tr data-at=${k.key} class=${k.total ? '' : 'ok'}>
             <td>${k.what}${k.telegram ? html`<span class="tg" title="fetched from Telegram">Telegram</span>` : nothing}</td>
             <td class="n">${k.total ? count(k.total, k.unit, k.plural) : k.note ? '–' : '✓ none'}</td>
             <td>${this.where(k)}</td>
