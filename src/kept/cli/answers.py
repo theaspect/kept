@@ -41,6 +41,7 @@ class Command:
     rows: str = ""  # the answer's list that --output table draws
     pages: bool = False  # --max-items, --starting-token
     writes: bool = False  # changes the archive: a writable connection, committed after
+    tells: str = ""  # an event posted once committed (D262), with the command's chat and its name as `what`
 
 
 class Usage(Exception):
@@ -267,6 +268,10 @@ def run(group: str, action: str, rest: list[str]) -> int:
         answer = spec.fn(_reader(db), values)
         if spec.writes:
             db.commit()
+        if spec.tells:  # every open page follows (D262)
+            from kept.core import events
+
+            events.post(spec.tells, chat=values.get("chat"), what=_name(group, action))
     except (archive_view.ReadError, Refused) as e:
         print(str(e), file=sys.stderr)
         return 1

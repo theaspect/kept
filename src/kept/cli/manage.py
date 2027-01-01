@@ -821,6 +821,7 @@ COMMANDS.update(
             chats_set,
             _chat_settings_text,
             writes=True,
+            tells="kept/chat/changed",
         ),
         ("background", "show"): Command(
             "the background work's level in force, and what each level does",
@@ -863,6 +864,7 @@ COMMANDS.update(
             _home_text,
             rows="chats",
             writes=True,
+            tells="kept/chat/changed",
         ),
         ("chats", "unstar"): Command(
             "take a chat's ★ away: to the top of Hidden chats, or off the main page when it is not archived yet",
@@ -871,6 +873,7 @@ COMMANDS.update(
             _home_text,
             rows="chats",
             writes=True,
+            tells="kept/chat/changed",
         ),
         ("chats", "remove"): Command(
             "remove a chat from kept: hidden everywhere, nothing synced or worked on, its jobs stopped; nothing is "
@@ -888,6 +891,7 @@ COMMANDS.update(
             _home_text,
             rows="chats",
             writes=True,
+            tells="kept/chat/changed",
         ),
         ("chats", "move"): Command(
             "a chat to a place on the main page, as dragging it: within its list, or into the other with --hidden or "
@@ -902,6 +906,7 @@ COMMANDS.update(
             _home_text,
             rows="chats",
             writes=True,
+            tells="kept/chat/changed",
         ),
         ("messages", "join"): Command(
             "join messages into the block of another (they then show as one card), before or after it",

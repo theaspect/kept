@@ -10,6 +10,7 @@ import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
+import { on } from '@kept/events.js';
 import '@kept/sync-button.js';
 import '@kept/star-button.js';
 
@@ -34,6 +35,16 @@ class KeptAllChats extends LitElement {
     for (const key of ['place', 'kind', 'folder']) if (param(key)) this.picked[key] = param(key);
     if (param('kept')) this.picked.archived = param('kept') === 'yes';
     this.sort = SORTS[param('sort')] ? param('sort') : 'order';
+    this.load();
+    this.unlisten = on('kept/chat/changed', () => this.load());  // kept, hidden or starred elsewhere (D262)
+  }
+
+  disconnectedCallback() {
+    this.unlisten?.();
+    super.disconnectedCallback();
+  }
+
+  load() {
     getJSON('/api/chats/all', 'All your chats').then(d => { if (d.error) this.error = d.error; else this.data = d; });
   }
 

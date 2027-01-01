@@ -38,6 +38,10 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - SQLite's backup in parts (`backup(pages=N)`) starts again from the first page when another connection writes
   between two parts: the backup's copy of media.sqlite (7.4 GB) never finished while the move and a sync wrote it
   (2027-01-01, D260, a test now writes meanwhile). In one step (`pages=-1`) it reads one snapshot and writers go on.
+- A connection that failed while being set up (`PRAGMA journal_mode = WAL` finding the file locked for a moment as
+  another process set it up) was dropped without `close()`: CPython frees a connection only when the garbage
+  collector breaks its cycle (its statement cache refers back to it), so it held the file meanwhile. The events
+  file stayed locked, the next event was not told, and a page's stream hung (2027-01-01, D262).
 - The opposite: a loop that never waits. The scheduler's `continue` while background work was off jumped past the
   loop's `wait` at its bottom, and serve spun a whole core reopening the archive (2026-12-19).
 
@@ -50,6 +54,9 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
   the number alone (Windows gives numbers again).
 - Every path into a shared native resource (TDLib's `td_receive`) goes through one guard; grep for direct calls.
 - A copy of a database others write is SQLite's backup in one step (or `VACUUM INTO`), never in parts.
+- A SQLite connection is closed on every path, a failed setup's too (`try`/`except`: `close()`, then raise); never
+  left to the garbage collector. A file several processes open is set up idempotently and retried a bounded number
+  of times.
 
 ## 3. An exception of the wrong class escapes its handler
 

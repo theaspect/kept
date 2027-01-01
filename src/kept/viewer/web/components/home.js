@@ -18,6 +18,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
 import { brief, exactly, short } from '@kept/numbers.js';
 import { runTarget } from '@kept/status-bar.js';
+import { on } from '@kept/events.js';
 import './sync-button.js';
 
 // "375k messages · 56k images · 12k videos · 133 GB": what the Timeline holds at a glance (the user, 2026-12-23: "here
@@ -77,6 +78,8 @@ class KeptHome extends LitElement {
     this.filter = param('q');
     this.showHidden = param('hidden') === '1';
     this.load();
+    // a chat hidden, starred or removed on another page or by a command, a sync ended: both lists' counts (D262)
+    this.unlisten = on(['kept/chat/changed', 'kept/run/ended'], () => { if (!this.dragOn) this.load(); });
   }
 
   updated() {
@@ -96,6 +99,7 @@ class KeptHome extends LitElement {
   }
 
   disconnectedCallback() {
+    this.unlisten?.();
     document.removeEventListener('kept-status', this.onStatus);
     super.disconnectedCallback();
   }

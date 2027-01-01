@@ -5,6 +5,7 @@
 // a chat's rail each take their own from it (bug pattern 5c: nothing writes into another's part).
 import { LitElement, html, nothing } from 'lit';
 import { exact, exactly, short } from '@kept/numbers.js';
+import { on } from '@kept/events.js';
 
 const NBSP = ' ';
 
@@ -39,9 +40,12 @@ class KeptStatusBar extends LitElement {
     super.connectedCallback();
     try { this.view = JSON.parse(this.dataset.view || '{}'); } catch (err) { this.view = {}; }
     this.timer = setTimeout(() => this.poll(), this.view.syncing ? 2000 : 15000);
+    // a chat hidden or kept, a run started or ended, on any page or by a command: the totals at once (D262)
+    this.unlisten = on(['kept/chat/*', 'kept/run/*'], () => { clearTimeout(this.timer); this.poll(); });
   }
 
   disconnectedCallback() {
+    this.unlisten?.();
     clearTimeout(this.timer);
     super.disconnectedCallback();
   }

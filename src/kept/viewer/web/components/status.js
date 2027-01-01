@@ -6,6 +6,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { localTime } from '@kept/when.js';
 import { linked } from '@kept/places.js';
+import { on } from '@kept/events.js';
 
 const count = n => (n || 0).toLocaleString('en');
 const bytes = b => {
@@ -56,9 +57,11 @@ class KeptStatus extends LitElement {
     super.connectedCallback();
     this.load();
     this.loadStats();
+    this.unlisten = on(['kept/run/ended', 'kept/chat/changed'], () => { clearTimeout(this.timer); this.load(); });
   }
 
   disconnectedCallback() {
+    this.unlisten?.();
     super.disconnectedCallback();
     clearTimeout(this.timer);
     clearTimeout(this.statsTimer);

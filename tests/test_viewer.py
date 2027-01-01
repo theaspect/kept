@@ -578,6 +578,15 @@ class ViewerTest(unittest.TestCase):
             self.post_home("star", {"chat_id": 7, "on": True})
         self.assertTrue(self.chat_on_home()["favourite"])
 
+    def test_every_open_page_hears_a_chat_hidden_on_the_main_page(self):  # D262: "the archived isn't increased"
+        from kept.core import events
+
+        before = events.bounds()[1]
+        self.post_home("star", {"chat_id": 7, "on": False})
+        self.post_home("star", {"chat_id": 7, "on": True})
+        told = [(e.topic, e.properties["chat"], e.properties["what"]) for e in events.since(before)]
+        self.assertEqual(told, [("kept/chat/changed", 7, "main page star")] * 2)
+
     def test_a_chat_removed_from_kept_is_hidden_everywhere_its_jobs_cancelled_until_kept_again(self):  # Q217
         from kept.runs import jobs
         from kept.store import chat_settings

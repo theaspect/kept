@@ -17,7 +17,7 @@ from kept.core import config
 from kept.core.settings import MediaSettings
 from kept.sources.telegram import raw_messages
 from kept.store import archive, media
-from kept.viewer import viewer
+from kept.viewer import live, viewer
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 CHAT = 7
@@ -152,6 +152,9 @@ class BrowserCardsTest(unittest.TestCase):
         cls.box = ids.container_of(db, CHAT)  # the chat's page names its container (D111)
         db.close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
+        # --dump-dom waits while a request is open, and the pages' event stream (D262) stays open: here it ends at
+        # once, as when serve stops, and the page asks again 3 s later
+        live.STOPPING.set()
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -180,6 +183,7 @@ class BrowserCardsTest(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+            live.STOPPING.clear()
         dom = re.sub(r"<!--.*?-->", "", dom, flags=re.S)  # lit's markers
         cls.cards = {
             int(m.group(1)) >> 20: m.group(2)

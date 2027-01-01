@@ -102,6 +102,7 @@ downloadable\    fetched again when needed
   models\                  Whisper, the embedding and vision models (by SHA-256, from depbook)
 scratch\         temp files, live state, logs, the viewer's cache, Telegram's downloads
   before-upgrade\          the archive copied before each migration (the last two, Q273)
+  events.sqlite            what changed, for serve and the open pages; the last hour (D262)
 test\            the same layout for Telegram's test servers (--test)
 ```
 

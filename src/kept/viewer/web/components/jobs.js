@@ -8,6 +8,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { param, setParams } from '@kept/address.js';
+import { on } from '@kept/events.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/select/select.js';
@@ -145,9 +146,11 @@ class KeptJobs extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.load();
+    this.unlisten = on('kept/run/*', () => this.refresh());  // a run started or ended anywhere (D262)
   }
 
   disconnectedCallback() {
+    this.unlisten?.();
     super.disconnectedCallback();
     clearTimeout(this.timer);
   }

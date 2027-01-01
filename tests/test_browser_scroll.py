@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.core import config
 from kept.sources.telegram import raw_messages
 from kept.store import archive, ids
-from kept.viewer import viewer
+from kept.viewer import live, viewer
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 CHAT = 1111
@@ -145,6 +145,7 @@ class ScrollTest(unittest.TestCase):
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.listening = live.start()  # the pages' event stream, as serve runs it (D262)
         port = free_port()
         cls.edge = subprocess.Popen(
             [
@@ -185,6 +186,7 @@ class ScrollTest(unittest.TestCase):
         cls.cdp.close()
         cls.edge.kill()
         cls.edge.wait(10)
+        live.stop(cls.listening)
         cls.server.shutdown()
         cls.server.server_close()
         config.OUTPUT_DIR, config.DATA_DIR = cls.saved
@@ -276,6 +278,43 @@ class ScrollTest(unittest.TestCase):
         self.assertEqual(
             cdp.js("document.querySelectorAll('kept-home .chats a[data-row]:not(.hidden-chat)').length"), 1
         )
+
+    def test_the_main_page_follows_a_chat_hidden_elsewhere(self):
+        """The user, after dragging a chat into Hidden chats: "the archived isn't increased", then "похоже счетчикам
+        тоже нужна шина событий": a chat hidden by another page or a command, the open page's count follows, no reload."""
+        cdp, base = self.cdp, f"http://127.0.0.1:{self.server.server_address[1]}"
+        cdp.call("Page.navigate", url=base + "/")
+        for _ in range(100):
+            if cdp.js("!!document.querySelector('kept-home .chats a[data-row]')"):
+                break
+            time.sleep(0.2)
+        cdp.js("window.notReloaded = true")
+        hidden = "document.querySelector('kept-home .hidden-toggle')?.textContent.trim() || ''"
+
+        def star(on: bool) -> None:  # as another tab does
+            request = urllib.request.Request(
+                base + "/api/home/star",
+                data=json.dumps({"chat_id": CHAT, "on": on}).encode(),
+                headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+                method="POST",
+            )
+            urllib.request.urlopen(request).read()
+
+        def shown(expected: str) -> str:
+            for _ in range(50):
+                if (said := cdp.js(hidden)) == expected or expected and expected in said:
+                    return said
+                time.sleep(0.1)
+            return cdp.js(hidden)
+
+        self.assertEqual(shown(""), "")
+        star(False)
+        try:
+            self.assertIn("Hidden chats (1)", shown("Hidden chats (1)"))
+        finally:
+            star(True)
+        self.assertEqual(shown(""), "")
+        self.assertTrue(cdp.js("window.notReloaded === true"))  # the same page, its counts followed
 
     def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
         cdp = self.cdp

@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Never
 
-from kept.core import config, limits, registry, units
+from kept.core import config, events, limits, registry, units
 from kept.core.shapes import CHATS, Job, Param  # noqa: F401  (the shapes live beside the registry: lean core item 16)
 from kept.steps import models
 
@@ -329,6 +329,7 @@ def record_start(db: sqlite3.Connection, job: Job, argv: list[str], how: str, pi
     db.commit()
     if run is None:  # an INSERT always gives its row's id
         raise sqlite3.DatabaseError("job_runs: the new run has no id")
+    events.post("kept/run/started", run=run, job=job.name)
     return run
 
 
@@ -338,6 +339,7 @@ def record_finish(db: sqlite3.Connection, run: int, exit_code: int) -> None:
         (_now(), exit_code, run),
     )
     db.commit()
+    events.post("kept/run/ended", run=run, exit_code=exit_code)
 
 
 def alive(pid: int | None, started_at: str | None = None) -> bool:
@@ -368,6 +370,7 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
                 (_now(), row["id"]),
             )
             db.commit()
+            events.post("kept/run/ended", run=row["id"], job=row["job"], exit_code=row["exit_code"])
             if row["exit_code"] is None:
                 _ended_silently(row)
     return found
@@ -717,6 +720,7 @@ def remove_chat(db: sqlite3.Connection, chat: int, how: str = "viewer") -> dict[
     chat_settings.change(db, chat, "kept", False, how)
     chat_settings.change(db, chat, "favourite", False, how)
     db.commit()
+    events.post("kept/chat/changed", chat=chat, what="removed from kept")
     cancelled = 0
     for row in queued(db):
         job = JOBS.get(row["job"])

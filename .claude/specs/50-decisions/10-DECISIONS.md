@@ -2,6 +2,35 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D262 — An event bus: what changed, told once, every open page following (2027-01-01)
+
+Q315 (SQLite), Q316 "a" (Server-Sent Events; WebSockets answered no). The user, after dragging a chat into Hidden
+chats: "the archived isn't increased", then "похоже счетчикам тоже нужна шина событий".
+- **In a process:** plugpoints' `Events`, as OSGi's Event Admin (its D011): a topic (`kept/chat/changed`) and its
+  properties, handlers by topic pattern (`kept/chat/*`), the modules' own as services named `event.handler`.
+- **Between processes:** `core/events.py`. `events.post(topic, **properties)` writes a row of
+  `scratch/events.sqlite` once the change is committed (the caller's: never inside its transaction), opening the
+  file for each event (events are rare; a connection kept open held the data folder). serve's reader looks four
+  times a second (`PRAGMA data_version`: anyone wrote?, nothing read otherwise), hands what is new to `Events`, and
+  trims what is older than an hour. Numbers are never given twice (AUTOINCREMENT).
+- **To the pages:** `/api/events`, Server-Sent Events (`viewer/live.py`): what serve's reader hands on; a page
+  coming back names its last event (Last-Event-ID, or `?since=`) and gets what it missed, or a gap when those are
+  trimmed (it reads everything again). In the browser (`@kept/events.js`, `on(topics, fn)`): one stream per
+  browser, held by the tab holding the Web Lock `kept-events` and passed to the others by a BroadcastChannel (a
+  browser opens at most six connections to one site); a burst calls a listener once.
+- **Told now:** `kept/chat/changed` {chat, what} (the main page's ★, hide and order; a chat's settings; removed from
+  kept or kept again; `kept chats set|star|unstar|keep|move`, by their `tells`), `kept/run/started` {run, job},
+  `kept/run/ended` {run, exit_code}. **Heard now:** the status bar (its totals at once), the main page (both
+  lists' counts, not while a chat is dragged), All your chats, Jobs, Statistics' numbers by chat.
+- **Not yet:** a run's progress (its bars still poll every 2 s while it runs), the settings and model states, the
+  other disk coming back (30-TODO, the event bus).
+*Why:* the state is in the archive, and each page read it once; only a tell says when to read again. Rejected:
+a file of JSON lines tailed by serve (several jobs appending at once interleave on Windows, and a half-written line
+is read); the archive itself (a sync holds its write lock for long: every event would wait for it); a local HTTP
+call to serve (a job run without serve would lose its events, and each job would need serve's address and token);
+WebSockets (the page only listens, the standard library has none, and Server-Sent Events come back by themselves
+naming their last event).
+
 ## D261 — Statistics: what kept holds, what is left, where it lies, what it saved (2027-01-01)
 
 Q303 "a" and the user's two additions (30-TODO): the Status page (`/status`) becomes Statistics, a menu item of its

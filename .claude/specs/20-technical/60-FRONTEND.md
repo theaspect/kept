@@ -187,3 +187,12 @@ shorter program.
 Cancel; Run, Sync and Archive say "queued, number N" instead of a refusal.
 
 **Next:** tag chips (with the message cards, step 4).
+
+## What changed, told to every open page (D262, 2027-01-01)
+
+A component that shows a state someone else may change (a count, a list, a run) reads it again when told:
+`import { on } from '@kept/events.js'`, then `on(['kept/chat/changed', 'kept/run/ended'], () => this.load())` in
+`connectedCallback`, the function it returns called in `disconnectedCallback`. A burst of events calls it once; after
+a gap (the page away longer than serve keeps events) every listener is called. The browser holds one stream for all
+its tabs. A component polls only what has no event yet (a run's progress, every 2 s while it runs), and drops the poll
+once its event exists.

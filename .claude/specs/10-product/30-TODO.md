@@ -592,7 +592,7 @@ What a rename touches:
   the local folder is the user's choice. Commits keep their history.
 - Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 
-## An event bus: what changes, said once, every view following (2027-01-01)
+## An event bus: what changes, said once, every view following (2027-01-01; the bus and the counts built, D262)
 
 The user, after downloading the Faces models: Data and models says "here", while This PC still says "People (faces):
 onnxruntime.dll is not downloaded": "i downloaded faces but stats didn't update", "it's a goodcandidate for event
@@ -612,6 +612,12 @@ reason, the Doctor's count) and nothing tells it when the state changed.
   increased", then "похоже счетчикам тоже нужна шина событий"): a chat hidden, starred, removed from kept or added
   (`kept/chat/changed` {chat, what}) updates every count that holds it (Hidden chats, All your chats' lists and
   folders, the status bar's totals) on every open page, not only the page where it was done.
+- **Built (D262, Q315 SQLite, Q316 Server-Sent Events):** plugpoints' `Events`; `events.post` into
+  `scratch/events.sqlite`, serve's reader, `/api/events`, `@kept/events.js`; the counts above (`kept/chat/changed`)
+  and the runs' start and end, heard by the status bar, the main page, All your chats, Jobs and Statistics.
+- **Left:** `kept/model/*` and `kept/settings/changed` (This PC's list, the module states, the circles' held
+  reasons), `kept/disk/back` (the other disk's step goes on at once), the Doctor's counts, and a run's progress
+  over the stream instead of the 2-second polls; each then drops its poll (85-BUG-PATTERNS 7b).
 - **Until then:** the settings page asks This PC's list again when a model's download ends.
 
 ## Big portraits in previews, and the user's own CSS (2027-01-01)
@@ -619,18 +625,23 @@ reason, the Doctor's count) and nothing tells it when the state changed.
 The user, on a mirror's preview of an X post filling the card's width with the author's profile picture: "we have a
 huge portraits it's useless mostly. i want to be able to have some css overrides to hide it later". Two parts:
 
-1. **The user's own stylesheet:** a `user.css` in the data folder's `crucial/` (kept with the settings, backed up),
-   loaded after kept's own on every page, its path and an Edit button on Settings > Viewer; a broken rule only
-   breaks the look, never a page. The cards carry stable classes to aim at (a preview's picture as `preview-photo`,
-   an author's avatar as `avatar`, a mirror's preview by its mirror's name).
+1. **CSS per kind of projection** (Q317 "b": "more generic, and typical settings written in from the start"): on
+   Settings > Viewer, each kind a card draws (a link preview, a mirror's preview, an article, a thread, a linked
+   video, an X post, text in a picture, a translation...) has a field of CSS applied to it alone, the typical rules
+   offered ready to pick (its pictures small beside the text, hidden, folded). Kept in the settings (backed up with
+   them), applied after kept's own styles on every page; a broken rule only breaks the look, never a page.
+   The cards carry what selectors need (Q318: "by address, better by CSS selectors"): the kind, the site
+   (`data-site`), the picture's size as Telegram gave it, whether Telegram shows it small.
 2. **Portraits told apart:** a preview's picture that is the author's profile picture (an X preview's
    `profile_images` address, a small square picture scaled up) drawn small beside the name, not across the card;
    a CSS rule can then hide it altogether.
 
-3. **A small picture drawn small** (the user, 2027-01-01, "for future", on a Substack preview whose 44 × 44
+3. **Built (Q318, 6e29d41): a small picture drawn small** (the user, 2027-01-01, "for future", on a Substack preview whose 44 × 44
    picture of 1 KB filled the card's width, blurred): a preview's picture far smaller than the card (under about 200
    pixels a side) is drawn at its own size, at most twice it, beside the preview's title at the top right, as
-   Telegram does; a big one keeps the card's width.
+   Telegram does; a big one keeps the card's width. Checked on the archive: Telegram says it itself
+   (`show_large_media` false, 1,330 previews, 1,223 of them 320 px or less); kept had guessed the opposite where the
+   size cannot be changed (`has_large_media` false). Now 96 px at most, at the card's top right.
 
 ## Hide and show a chat in one click (2027-01-01; built the same day: home.js `eye`, a browser test)
 

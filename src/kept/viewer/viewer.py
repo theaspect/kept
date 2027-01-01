@@ -26,7 +26,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import SplitResult, parse_qs, urlencode, urlsplit
 
-from kept.core import build, config, dataflow, dates, message_data, progress, registry, render, units
+from kept.core import build, config, dataflow, dates, events, message_data, progress, registry, render, units
 from kept.core import settings as settings_file
 from kept.core.log import TRACE
 from kept.core.render import esc
@@ -3713,6 +3713,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_events(self, params: dict[str, str]) -> None:
+        """What changes, as it changes (Server-Sent Events, D262); the page names its last event on coming back
+        (Last-Event-ID, or ?since= when a new tab takes the stream over). Open until the page leaves or serve stops:
+        not a slow request, so not logged as one."""
+        from kept.viewer import live
+
+        named = self.headers.get("Last-Event-ID") or params.get("since") or ""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        log.log(TRACE, "viewer: a page listens for events (after %s)", named or "none")
+
+        def write(data: bytes) -> None:
+            self.wfile.write(data)
+            self.wfile.flush()
+
+        live.serve(write, int(named) if named.isdigit() else None)
+
     def send_static(self, path: str) -> None:
         """A file of the frontend (/static/...): only inside the package's web folder, only the types it serves. The
         vendored libraries are pinned (cached a week); our components change with the code (checked each time)."""
@@ -4129,6 +4148,9 @@ class Handler(BaseHTTPRequestHandler):
                 db.commit()
             finally:
                 db.close()
+            events.post(  # every open page's counts follow (D262)
+                "kept/chat/changed", chat=request.get("chat_id", request.get("moved")), what=f"main page {action}"
+            )
         except (ValueError, KeyError, TypeError) as e:
             return self.send_json(json.dumps({"error": f"not understood: {e}"}).encode("utf-8"), 400)
         except sqlite3.OperationalError:
@@ -4164,6 +4186,8 @@ class Handler(BaseHTTPRequestHandler):
                     for chat in values.get("chats") or []:
                         jobs.keep_chat(db, int(chat))
                     db.commit()
+                    for chat in values.get("chats") or []:
+                        events.post("kept/chat/changed", chat=int(chat), what="kept")
                 return self.send_json(json.dumps(jobs.submit(db, name, values)).encode("utf-8"))
             if action == "remove-chat":  # Remove from kept (Q217): hidden, its jobs stopped
                 return self.send_json(json.dumps(jobs.remove_chat(db, int(request["chat"]))).encode("utf-8"))
@@ -4197,6 +4221,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(b'{"error": "no such chat in the archive"}', 400)
             found = chat_settings.change(db, chat_id, name, request.get("value"))
             db.commit()
+            events.post("kept/chat/changed", chat=chat_id, what=name)
         except chat_settings.Invalid as e:
             db.rollback()
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
@@ -4362,6 +4387,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/favicon.png", "/favicon.ico"):  # kept's icon, with what it shows (D172)
             return self.send_icon(url)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        if url.path == "/api/events":  # the pages' event stream (D262): held open, no archive needed
+            return self.send_events(params)
         a = Archive(self.archive_path)
         token = render.MEDIA_CAPTION.set(a.media_caption)
         _BOXES.set(a.box)  # this request's thread: chat_path() names containers
@@ -4717,6 +4744,9 @@ def serve(
         keep_loaded()
     warmer = Warmer()
     warmer.start()
+    from kept.viewer import live
+
+    listening = live.start()  # what jobs and commands tell, to the handlers and the pages (D262)
     ticker = None
     if with_scheduler:
         from kept.runs import scheduler
@@ -4796,6 +4826,7 @@ def serve(
         if ticker is not None:
             ticker.stop()
         warmer.stop()
+        live.stop(listening)
         server.server_close()
         reader.close_all()
         runfiles.remove_own(config.serve_info())
