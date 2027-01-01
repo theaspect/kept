@@ -223,7 +223,9 @@ export function linkPreview(p, card) {
       title="a Telegram ${p.compact}: open for its card">${face}<span class="lp-name">${p.title || p.site || p.url || ''}</span><span
       class="lp-kind">${p.compact}</span></summary>${inner}</details>`;
   }
-  return html`<div class="link-preview" data-type=${p.type ? `linkPreviewType${p.type}` : ''}>${inner}</div>`;
+  // the site and the picture's size as Telegram gave them: what the user's own look aims at (Q318)
+  return html`<div class="link-preview" data-type=${p.type ? `linkPreviewType${p.type}` : ''} data-site=${p.site || ''}
+    data-picture=${p.file ? (p.large ? 'large' : 'small') : 'none'}>${inner}</div>`;
 }
 
 // Tabs over panels: [{name, tip, panel}]; one alone is shown plainly, without a bar (chat.js switches them)
@@ -299,7 +301,9 @@ const ICON = {Photo: '🖼 ', Video: '🎬 ', Animation: '🎬 ', Document: '�
 // window.KEPT_CARD_PARTS, gives its renderers the helpers below; loaded once, at the end of this file
 export const PARTS = {};
 
-export const parts = (list, card) => (list || []).map(p => PARTS[p.type] ? PARTS[p.type](p, card) : nothing);
+// each in an element naming its kind ([data-part="capture:post"]), for the user's own look (Q317); it lays out nothing
+export const parts = (list, card) => (list || []).map(p => PARTS[p.type]
+  ? html`<div class="part" data-part=${p.type}>${PARTS[p.type](p, card)}</div>` : nothing);
 
 
 // ---- around the body (D100 slice 5): where a forward comes from, the quote a reply answers, what Whisper heard

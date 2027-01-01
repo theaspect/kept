@@ -52,7 +52,7 @@ def _described(
         "default_text": _default_text(spec, st["default"]),
         "state": st,
     }
-    for key in ("placeholder", "rows", "unit", "scale", "min", "max", "step"):
+    for key in ("placeholder", "rows", "unit", "scale", "min", "max", "step", "presets"):
         if key in spec:
             found[key] = spec[key]
     if spec["kind"] in ("choice", "gpu"):
@@ -134,6 +134,6 @@ def _default_text(spec: dict[str, Any], default: Any) -> str:
         return f"{len(default)} built in"
     if kind == "prompt":
         return "the built-in question"
-    if kind == "copy_sets":
+    if kind in ("copy_sets", "styles"):
         return "none"
     return str(default) or "empty"

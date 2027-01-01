@@ -754,6 +754,14 @@ CSP = (
 )
 
 
+def user_styles() -> bytes:
+    """Settings > Viewer > Your own look (Q317, Q318): each rule that is on, as `selector { its CSS }`, in their
+    order. Checked when saved (catalog: braces paired, no <); a wrong rule only changes the look."""
+    rules = settings_file.load().viewer.styles
+    said = [f"/* {r.name.replace('*/', '* /')} */\n{r.selector} {{\n{r.css}\n}}\n" for r in rules if r.on]
+    return "".join(said).encode("utf-8")
+
+
 def _components_head() -> str:
     """What a page built from components needs in its head: the import map, Web Awesome's theme, the shared setup."""
     return (
@@ -919,7 +927,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · kept</title>
 <link rel="icon" type="image/png" href="{esc(_page_icon())}">
-{_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
+{_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"><link rel="stylesheet" href="/api/styles.css"></head><body>
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
@@ -4389,6 +4397,8 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         if url.path == "/api/events":  # the pages' event stream (D262): held open, no archive needed
             return self.send_events(params)
+        if url.path == "/api/styles.css":  # the user's own look (Q317), after kept's on every page
+            return self.send_text(user_styles(), "text/css; charset=utf-8")
         a = Archive(self.archive_path)
         token = render.MEDIA_CAPTION.set(a.media_caption)
         _BOXES.set(a.box)  # this request's thread: chat_path() names containers
@@ -4595,9 +4605,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_json(self, body: bytes, status: int = 200) -> None:
+        self.send_text(body, "application/json; charset=utf-8", status)
+
+    def send_text(self, body: bytes, content_type: str, status: int = 200) -> None:
         self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()

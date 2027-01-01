@@ -104,6 +104,28 @@ FILE_NAMES = {"program": "the program's settings.toml", "data": "the data's sett
 LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR"]
 MB = 1 << 20
 
+# The typical rules of the user's own look (Q317 "typical settings written in from the start"), to start from
+STYLE_PRESETS: list[dict[str, str]] = [
+    {
+        "name": "Link previews: every picture small, beside the text",
+        "selector": ".link-preview .lp-media.large",
+        "css": "float: right;\nmargin: 2px 0 6px 10px;\n& .media { max-width: 96px; max-height: 96px; }",
+    },
+    {"name": "Link previews: no pictures", "selector": ".link-preview .lp-media", "css": "display: none;"},
+    {
+        "name": "The previews of one site: no pictures",
+        "selector": '.link-preview[data-site="Example"] .lp-media',
+        "css": "display: none;",
+    },
+    {
+        "name": "A preview's description: at most three lines",
+        "selector": ".link-preview .lp-desc",
+        "css": "display: -webkit-box;\n-webkit-line-clamp: 3;\n-webkit-box-orient: vertical;\noverflow: hidden;",
+    },
+    {"name": "Linked posts: not shown", "selector": '[data-part="capture:post"]', "css": "display: none;"},
+]
+MAX_STYLE = 20_000  # characters of one rule's CSS
+
 # 'section.field': label, help, kind, and per kind: choices, min, max, unit, scale; applies: sync | now | restart
 # A module's setting of its own kind: check (db, value) -> the value kept, or Invalid; extra (db) -> what the page's
 # editor needs beside the value (copies.py: the chats to pick from)
@@ -142,6 +164,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         applies="restart",
         help="The address the browser opens. A name, not a number: passkeys need one. Any name that "
         "points at this PC (e.g. kept.localhost) works.",
+    ),
+    "viewer.styles": dict(
+        label="Your own look",
+        kind="styles",
+        applies="now",
+        presets=STYLE_PRESETS,
+        help="CSS of your own, each rule for what its selector finds: a card's link previews, the previews of one "
+        "site, a module's part (each part of a card is [data-part=\"its kind\"]). Applied after kept's own on every "
+        "page, at its next load; a wrong rule only changes the look. Add a typical one to start from.",
     ),
     # proxy
     "proxy.telegram": dict(
@@ -764,6 +795,20 @@ def _check(name: str, value: Any) -> Any:
                     "refresh_original": bool(rule.get("refresh_original")),
                 }
             )
+        return rules
+    if kind == "styles":
+        if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
+            raise Invalid("a list of rules")
+        rules = []
+        for rule in value:
+            name, selector, css = (str(rule.get(k) or "").strip() for k in ("name", "selector", "css"))
+            if not selector or not css:
+                raise Invalid(f"{name or 'a rule'}: a selector and its CSS")
+            if len(css) > MAX_STYLE or "<" in selector + css:
+                raise Invalid(f"{name or selector}: CSS of at most {MAX_STYLE:,} characters, with no <")
+            if css.count("{") != css.count("}") or any(c in selector for c in "{};"):
+                raise Invalid(f"{name or selector}: its braces do not pair")
+            rules.append({"name": name or selector, "selector": selector, "css": css, "on": bool(rule.get("on", True))})
         return rules
     if kind == "translations":
         if not isinstance(value, list) or not all(

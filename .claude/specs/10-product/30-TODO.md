@@ -625,7 +625,7 @@ reason, the Doctor's count) and nothing tells it when the state changed.
 The user, on a mirror's preview of an X post filling the card's width with the author's profile picture: "we have a
 huge portraits it's useless mostly. i want to be able to have some css overrides to hide it later". Two parts:
 
-1. **CSS per kind of projection** (Q317 "b": "more generic, and typical settings written in from the start"): on
+1. **Built (D263): CSS per kind of projection** (Q317 "b": "more generic, and typical settings written in from the start"): on
    Settings > Viewer, each kind a card draws (a link preview, a mirror's preview, an article, a thread, a linked
    video, an X post, text in a picture, a translation...) has a field of CSS applied to it alone, the typical rules
    offered ready to pick (its pictures small beside the text, hidden, folded). Kept in the settings (backed up with

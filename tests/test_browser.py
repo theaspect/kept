@@ -251,6 +251,7 @@ class BrowserCardsTest(unittest.TestCase):
         card = self.cards[11]
         self.assertIn('class="lp-media small"', card)
         self.assertLess(card.index("lp-media small"), card.index("lp-title"))  # first: floated to the top right
+        self.assertIn('data-site="Example" data-picture="small"', card)  # what the user's own look aims at (Q318)
 
 
 if __name__ == "__main__":

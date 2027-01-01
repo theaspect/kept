@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D263 — Your own look: CSS rules by selector, typical ones to start from (2027-01-01)
+
+Q317 "b" (CSS per kind, "typical settings written in from the start"), Q318 ("better by CSS selectors"). Settings >
+Viewer > Your own look (`viewer.styles`): a list of rules, each a name, a selector, its CSS (nested rules with `&`)
+and on or off; "Add a typical rule" offers five ready ones (a preview's pictures small beside the text, no pictures,
+one site's previews without pictures, a description cut at three lines, linked posts not shown). Served as
+`/api/styles.css`, linked after viewer.css on every page; checked when saved (a selector and CSS, braces paired, no
+`<`), so a wrong rule only changes the look. What selectors aim at: a link preview says its site and whether
+Telegram shows its picture large or small (`data-site`, `data-picture`), and each part a module draws on a card is
+named (`[data-part="capture:post"]`, an element with no box of its own).
+*Why:* a kind is what a selector names, so a selector covers the kinds and anything finer (one site, a module's
+part) without a list kept in step with the modules. Rejected: a choice per kind (as is, small, hidden: the user
+chose the generic field); one user.css file (no typical rules to start from, edited outside kept).
+
 ## D262 — An event bus: what changed, told once, every open page following (2027-01-01)
 
 Q315 (SQLite), Q316 "a" (Server-Sent Events; WebSockets answered no). The user, after dragging a chat into Hidden

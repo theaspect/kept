@@ -90,6 +90,17 @@ class ThrottleSettings:
 
 
 @dataclass(frozen=True)
+class StyleRule:
+    """A rule of the user's own look (Q317, Q318): CSS for whatever a selector finds on the pages, a card's part
+    mostly (a link preview, a site's previews, a module's part)."""
+
+    name: str  # what it is for, in the user's words
+    selector: str  # a CSS selector: `.link-preview[data-site="Example"] .lp-media`
+    css: str  # its declarations; nested rules with & allowed
+    on: bool = True
+
+
+@dataclass(frozen=True)
 class MirrorRule:
     """A link pattern and the mirror ("preview generator") to ask Telegram about instead."""
 
@@ -315,6 +326,7 @@ class ViewerSettings:
     port: int = 8765
     name: str = "localhost"  # the address the browser opens (passkeys need a name, not a number: D070)
     read_memory_mb: int = 2048  # reading the archive: each database file mapped up to this much (D166)
+    styles: tuple[StyleRule, ...] = ()  # the user's own look (Q317): applied after kept's on every page
 
     def url(self) -> str:
         return f"http://{self.name}:{self.port}"
@@ -615,7 +627,12 @@ def _viewer(values: dict[str, Any]) -> ViewerSettings:
         **{
             name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
             for name in ViewerSettings.__dataclass_fields__
-        }
+            if name != "styles"
+        },
+        styles=tuple(
+            StyleRule(str(r["name"]), str(r["selector"]), str(r["css"]), bool(r.get("on", True)))
+            for r in values.get("styles", ())
+        ),
     )
     if not LOOPBACK.match(found.host):
         raise ValueError(

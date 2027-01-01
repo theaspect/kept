@@ -539,6 +539,33 @@ class KeptSettings extends LitElement {
           .filter(r => r.name || r.primary || (r.clean || []).length))}>Save</wa-button></div></div>`;
   }
 
+  // ---- your own look: CSS rules, each for what its selector finds (Q317, Q318) ----
+
+  renderStyles(s) {
+    const rows = this.draftOf(s);
+    const add = preset => this.editDraft(s, [...rows, withId({ on: true, ...preset })]);
+    const body = repeat(rows, r => r._id, row => html`<div class="rule">
+      <div class="rule-top"><wa-input size="s" class="name" .value=${live(row.name || '')} placeholder="What it is for"
+        spellcheck="false" @input=${e => this.setField(s, row, 'name', e.target.value)}></wa-input>
+        <wa-switch size="s" .checked=${live(row.on !== false)}
+          @change=${e => this.setField(s, row, 'on', e.target.checked)}>on</wa-switch>
+        <button type="button" class="remove" title="remove this rule"
+          @click=${() => this.editDraft(s, rows.filter(r => r !== row))}>✕</button></div>
+      <wa-input size="s" class="mono" .value=${live(row.selector || '')} placeholder='.link-preview[data-site="Example"] .lp-media'
+        spellcheck="false" @input=${e => this.setField(s, row, 'selector', e.target.value)}></wa-input>
+      <wa-textarea class="mono" rows="3" resize="vertical" .value=${live(row.css || '')} placeholder="display: none;"
+        spellcheck="false" @input=${e => this.setField(s, row, 'css', e.target.value)}></wa-textarea></div>`);
+    return html`<div class="editor">${body}
+      <div class="actions">
+        <wa-select size="s" class="wide" placeholder="+ Add a typical rule" .value=${live('')}
+          @change=${e => { const p = (s.presets || [])[Number(e.target.value)]; if (p) add({ ...p }); e.target.value = ''; }}>
+          ${(s.presets || []).map((p, i) => html`<wa-option value=${String(i)}>${p.name}</wa-option>`)}</wa-select>
+        <wa-button size="s" appearance="outlined" @click=${() => add({ name: '', selector: '', css: '' })}>+ Add an empty rule</wa-button>
+        <wa-button size="s" variant="brand" @click=${() => this.save(s, this.draftOf(s).map(({ _id, ...r }) => r)
+          .filter(r => r.selector || r.css))}>Save</wa-button></div>
+      <p class="muted">A page shows the rules when it is opened again.</p></div>`;
+  }
+
   // ---- mirrors: what each known one gives, and a Test through Telegram (D088) ----
 
   knownOf(s, row) {  // the catalog's entry for a rule: same mirror address
@@ -663,6 +690,8 @@ class KeptSettings extends LitElement {
         return this.renderRows(s);
       case 'copy_sets':
         return this.renderSets(s);
+      case 'styles':
+        return this.renderStyles(s);
       default:
         return html`${JSON.stringify(value)}`;
     }
@@ -682,7 +711,7 @@ class KeptSettings extends LitElement {
 
   renderSetting(s) {
     const error = this.errors[s.name];
-    const wide = ['mirrors', 'copy_sets'].includes(s.kind) ? 'wide-setting' : '';  // the rules and the known mirrors need the width
+    const wide = ['mirrors', 'copy_sets', 'styles'].includes(s.kind) ? 'wide-setting' : '';  // the rules and the known mirrors need the width
     return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''} ${wide}" id="s-${s.name}"
       data-name=${s.name}>
       <div class="about"><div class="label">${s.label}<a class="anchor" href="#s-${s.name}"

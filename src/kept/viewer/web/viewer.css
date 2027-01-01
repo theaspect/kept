@@ -509,6 +509,7 @@ a.tag:hover { background:var(--line); } a.tag.on { background:var(--accent); col
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
 .lp-author, .lp-iv { font-size:12px; color:var(--muted); } .lp-desc { font-size:14px; }
 .link-preview { display:flow-root; }  /* holds a small picture floated beside the text */
+.part { display:contents; }  /* a card's part named for the user's own look (Q317): no box of its own */
 .lp-media.small { float:right; margin:2px 0 6px 10px; }
 .lp-media.small .media { max-width:96px; max-height:96px; }
 .lp-album { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; align-items:start; }

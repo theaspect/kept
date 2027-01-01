@@ -90,6 +90,28 @@ class SettingsPageTest(unittest.TestCase):
             self.assertIn(reason, str(caught.exception), name)
         self.assertEqual(settings.page_changes(self.db), {})  # nothing kept
 
+    def test_your_own_look_is_kept_and_served_after_kepts(self):  # Q317, Q318
+        from kept.viewer import viewer
+
+        for rules, reason in (
+            ([{"name": "x", "selector": ".a", "css": ""}], "a selector and its CSS"),
+            ([{"name": "x", "selector": ".a", "css": "color: red; }"}], "braces do not pair"),
+            ([{"name": "x", "selector": ".a { }", "css": "color: red;"}], "braces do not pair"),
+            ([{"name": "x", "selector": ".a", "css": "</style><script>"}], "with no <"),
+        ):
+            with self.assertRaises(settings_page.Invalid) as caught:
+                settings_page.change(self.db, "viewer.styles", rules)
+            self.assertIn(reason, str(caught.exception))
+        small = settings_page.SETTINGS["viewer.styles"]["presets"][0]
+        off = {"name": "Off for now", "selector": ".lp-desc", "css": "display: none;", "on": False}
+        settings_page.change(self.db, "viewer.styles", [small, off])
+        self.db.commit()
+        self.assertEqual([(r.name, r.on) for r in settings.load().viewer.styles], [(small["name"], True), (off["name"], False)])  # fmt: skip
+        served = viewer.user_styles().decode()
+        self.assertIn(".link-preview .lp-media.large {\nfloat: right;", served)
+        self.assertNotIn(".lp-desc", served)  # a rule off is not served
+        self.assertIn(b'<link rel="stylesheet" href="/api/styles.css">', viewer.page("A page", "<p>made-up</p>"))
+
     def test_lists_and_rules_round_trip(self):
         rule = {
             "name": "Example",
