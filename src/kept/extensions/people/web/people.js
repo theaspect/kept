@@ -90,8 +90,10 @@ class KeptPeople extends LitElement {
     this.data = await getJSON('/api/people', 'People');
   }
 
-  go(key) {
-    history.pushState(null, '', key ? `/people?p=${encodeURIComponent(key)}` : '/people');
+  // `same`: the same person under its lasting key (named or hidden, an unnamed group's key is gone): the address is
+  // replaced, so Back goes where it came from, not to the key no longer there (2027-01-02: Back showed an error)
+  go(key, same = false) {
+    history[same ? 'replaceState' : 'pushState'](null, '', key ? `/people?p=${encodeURIComponent(key)}` : '/people');
     this.note = '';
     this.route();
   }
@@ -171,7 +173,7 @@ class KeptPeople extends LitElement {
       <p class="err">${p.error}</p>`;
     const save = () => {
       const name = this.renderRoot.querySelector('#name').value;
-      this.act('/api/people/name', { key: p.key, name }, found => this.go(found.key));
+      this.act('/api/people/name', { key: p.key, name }, found => this.go(found.key, true));
     };
     return html`
       <p><a href="/people" @click=${e => { e.preventDefault(); this.go(''); }}>← People</a></p>
@@ -180,7 +182,7 @@ class KeptPeople extends LitElement {
                @keydown=${e => { if (e.key === 'Enter') save(); }}>
         <button class="main" ?disabled=${this.busy} @click=${save}>Save the name</button>
         <button ?disabled=${this.busy} title=${p.hidden ? 'list this person with the others again' : 'list this person under Hidden'}
-                @click=${() => this.act('/api/people/hide', { key: p.key, hidden: !p.hidden }, f => this.go(f.key))}>
+                @click=${() => this.act('/api/people/hide', { key: p.key, hidden: !p.hidden }, f => this.go(f.key, true))}>
           ${p.hidden ? 'Show' : 'Hide'}</button>
         <span class="muted">${plural(p.pictures, 'picture', 'pictures')}${p.total > p.faces.length
           ? `, the ${count(p.faces.length)} largest faces shown` : ''}</span>
