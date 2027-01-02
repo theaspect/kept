@@ -203,6 +203,22 @@ class GroupsTest(unittest.TestCase):
         self.assertNotIn('class="msg collapsed" id="m1"', body)
         self.assertIn(f'<moved id="7" chat="7" container="{box}" kind="dup" anchor="6"', body)  # where 6's copy stood
 
+    def test_a_reply_close_by_stays_in_its_place(self):  # Q321 "a": a quick exchange read in its order (2027-01-02)
+        from kept.core.settings import DuplicateSettings
+
+        asked = text_message(40, "a made-up question", date=1767225600)
+        reply = text_message(42, "a made-up answer", date=1767225600 + 180)  # three minutes later, one message apart
+        reply["reply_to"] = {"@type": "messageReplyToMessage", "chat_id": 7, "message_id": 40}
+        for m in (asked, text_message(41, "something else", date=1767225600 + 60), reply):
+            raw_messages.record(self.db, m, "history")
+        self.db.commit()
+        self.assertEqual(duplicates.reply_links(self.db, 7)[42], 40)  # still a reply: its "reply to" a link
+        self.assertNotIn([40, 42], duplicates.groups(self.db, 7, blocks.empty()))
+        every = DuplicateSettings(reply_join_minutes=0, reply_join_messages=0)
+        self.assertIn([40, 42], duplicates.groups(self.db, 7, blocks.empty(), rules=every))
+        near = DuplicateSettings(reply_join_minutes=0, reply_join_messages=1)  # one message between: far enough
+        self.assertIn([40, 42], duplicates.groups(self.db, 7, blocks.empty(), rules=near))
+
     def test_a_reply_joins_the_message_it_answers_and_stays_open(self):
         reply = text_message(30, "my comment on it")
         reply["reply_to"] = {

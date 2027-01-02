@@ -432,6 +432,27 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "0: only forwards sent at once.",
         applies="now",
     ),
+    "duplicates.reply_join_minutes": dict(
+        label="A reply joins its message after",
+        kind="int",
+        min=0,
+        max=100000,
+        unit="minutes",
+        help="A reply stands with the message it answers when that was sent this long before it, or the messages "
+        'below apart; closer, it stays in its place in the conversation, its "reply to" a link. 0 with 0 messages: '
+        "every reply joins.",
+        applies="now",
+    ),
+    "duplicates.reply_join_messages": dict(
+        label="... or after",
+        kind="int",
+        min=0,
+        max=100000,
+        unit="messages between them",
+        help="A reply stands with the message it answers when this many messages are between them, or the minutes "
+        "above have passed.",
+        applies="now",
+    ),
     "duplicates.forwards_at_original": dict(
         label="Forwards at their original's time",
         kind="bool",

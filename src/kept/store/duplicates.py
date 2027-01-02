@@ -186,6 +186,39 @@ def reply_links(db: sqlite3.Connection, chat_id: int) -> dict[int, int]:
     }
 
 
+def far_replies(
+    db: sqlite3.Connection, chat_id: int, replies: dict[int, int], rules: DuplicateSettings
+) -> dict[int, int]:
+    """The replies that join the message they answer (Q321 "a"): those whose message is far back, sent at least
+    `reply_join_minutes` before, or with `reply_join_messages` messages between them. A reply close by stays in its
+    place in the conversation (moved up, a quick exchange read out of order, 2027-01-02)."""
+    minutes, between = rules.reply_join_minutes, rules.reply_join_messages
+    if not replies or (minutes <= 0 and between <= 0):
+        return dict(replies)
+    import bisect
+    import json
+
+    ids = [
+        m
+        for (m,) in db.execute("SELECT message_id FROM message_facts WHERE chat_id = ? ORDER BY message_id", (chat_id,))
+    ]
+    wanted = json.dumps(sorted({*replies, *replies.values()}))
+    times = dict(
+        db.execute(
+            "SELECT message_id, time FROM message_facts WHERE chat_id = ? AND message_id IN "
+            "(SELECT value FROM json_each(?))",
+            (chat_id, wanted),
+        )
+    )
+    far = {}
+    for reply, answered in replies.items():
+        apart = bisect.bisect_left(ids, reply) - bisect.bisect_right(ids, answered)
+        late = (times.get(reply) or 0) - (times.get(answered) or 0)
+        if (between > 0 and apart >= between) or (minutes > 0 and late >= minutes * 60):
+            far[reply] = answered
+    return far
+
+
 def groups(
     db: sqlite3.Connection,
     chat_id: int,
@@ -232,7 +265,8 @@ def groups(
                 if ra != rb:
                     parent[max(ra, rb)] = min(ra, rb)
     if with_replies:
-        for reply, answered in (replies if replies is not None else reply_links(db, chat_id)).items():
+        joining = far_replies(db, chat_id, replies if replies is not None else reply_links(db, chat_id), rules)
+        for reply, answered in joining.items():
             if reply in parent and answered in parent:
                 ra, rb = root(reply), root(answered)
                 if ra != rb:

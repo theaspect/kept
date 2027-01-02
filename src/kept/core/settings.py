@@ -313,6 +313,10 @@ class DuplicateSettings:
     forwards_within_minutes: int = 5  # forwards one by one from one source join this close (D107); 0: never
     forwards_at_original: bool = True  # a forward stands at its original's time (D165, Q175)
     forwards_max_days: int = 0  # ... when forwarded at most this many days after it; 0: no limit (Q176)
+    # a reply joins the message it answers only when that is far back (Q321 "a"): this many minutes, or this many
+    # messages between them; a reply close by stays in its place, its "reply to" a link (0 and 0: every reply joins)
+    reply_join_minutes: int = 60
+    reply_join_messages: int = 20
 
 
 LOOPBACK = re.compile(r"^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost)$")
