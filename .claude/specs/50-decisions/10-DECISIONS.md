@@ -5,15 +5,15 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 ## D268 — A reply joins its message only when that is far back; the Timeline names the chat again at blocks (2027-01-02)
 
 The user, of a quick exchange whose two answers had moved up to the messages they answered, three minutes earlier:
-"как-то странно порезало сообщения"; and, of a card with no chat named, that it was unclear which chat it was in (Q320, Q321: "a",
-"a"). **A reply joins the message it answers** (a block, D106) only when that was sent at least an hour before it or
-with 20 messages between them (Settings > Copies and similar pictures, "A reply joins its message after": minutes
-and messages; 0 and 0, every reply joins, as before); a reply close by stays in its place in the conversation, its
-"↩ reply to #…" a link as before. **The Timeline names a card's chat** once for a run of one chat within a day and
-a block: again at a block's first card, at the card after one, and on a new day (quiet.js). *Why:* moving a close
-answer up breaks the order the exchange is read in, and a run opened from its middle named no chat anywhere.
-Rejected: never joining replies in the Timeline (a far answer, a comment days later, belongs with its post), and the
-chat on every card (the noise D163 took away).
+"как-то странно порезало сообщения"; and, of a card with no chat named, that it was unclear which chat it was in
+(Q320, Q321: "a", "a"). **A reply joins the message it answers** (a block, D106) only when that was sent at least an
+hour before it or with 20 messages between them (Settings > Copies and similar pictures, "A reply joins its message
+after": minutes and messages; 0 and 0, every reply joins, as before); a reply close by stays in its place in the
+conversation, its "↩ reply to #…" a link as before. **The Timeline names a card's chat** once for a run of one chat
+within a day and a block: again at a block's first card, at the card after one, and on a new day (quiet.js). *Why:*
+moving a close answer up breaks the order the exchange is read in, and a run opened from its middle named no chat
+anywhere. Rejected: never joining replies in the Timeline (a far answer, a comment days later, belongs with its post),
+and the chat on every card (the noise D163 took away).
 
 ## D267 — An embedded player's picture is its link preview's picture, downloaded as one (2027-01-02)
 
