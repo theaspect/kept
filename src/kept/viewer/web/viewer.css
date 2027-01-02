@@ -54,11 +54,12 @@ h1 .chat-filter { font-size:14px; font-weight:400; padding:5px 10px; margin-left
                               cursor:pointer; text-decoration:none; }
 .chats a:hover .app-link, .chats .app-link:focus-visible { opacity:.8; }
 .chats .name-line .app-link:hover { opacity:1; color:var(--accent); }
-/* the eye: hide a chat from the home page; it shows on the row under the pointer, and always on a hidden one */
-.chats .name-line .eye { flex:none; margin-left:-4px; padding:0 2px; border:none; background:none; cursor:pointer;
-                         font-size:13px; line-height:1; opacity:0; }
-.chats a:hover .eye, .chats .home-row:hover .eye, .chats .eye:focus-visible, .chats .eye.shown { opacity:.55; }
-.chats .name-line .eye:hover { opacity:1; }
+/* the eye: hide a chat from the home page; under the drag handle at the row's right edge, in one place on every row;
+   it shows on the row under the pointer, and always on a hidden one */
+.chats .eye { position:absolute; top:40px; right:-27px; padding:2px; border:none; background:none; cursor:pointer;
+              font-size:13px; line-height:1; opacity:0; }
+.chats a:hover > .eye, .chats .home-row:hover > .eye, .chats .eye:focus-visible, .chats .eye.shown { opacity:.55; }
+.chats .eye:hover { opacity:1; }
 /* the messages' drag handle (.handle, below): a bar on the row's right edge, wider under the pointer */
 .chats a, .chats .home-row { position:relative; }
 .chats a:hover > .handle, .chats .home-row:hover > .handle { width:14px; right:-19px; opacity:1; background:var(--muted); }

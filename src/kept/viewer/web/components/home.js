@@ -309,21 +309,22 @@ class KeptHome extends LitElement {
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
       return html`<div class="home-row not-yet" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}>${unsafeHTML(c.avatar)}<span class="chat-info">
-        <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${this.eye(c)}</span>
+        <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span></span>
         <span class="meta"><span>not in kept yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
-        </span>${grip}</div>`;
+        </span>${grip}${this.eye(c)}</div>`;
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${this.eye(c)}<span
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}<span
         class="tg-place">${placeChips(c, true)}</span>${this.status(c)}</span>
       <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} chat-link="/chat/${c.container}" data-view=${JSON.stringify(c.progress ?? null)}
-        ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;
+        ?hidden=${!c.progress}></kept-progress></span>${grip}${this.eye(c)}</a>`;
   }
 
-  /** The eye beside a chat's name (the user: "dragging isn't convenient. we need some kind of icon to quickly hide
+  /** The eye under the row's drag handle, at its right edge: in one place on every row (beside the name it moved
+   * with each name's length: the user, 2027-01-02, "eye dancing around ... put outside under the handle"). The user: "dragging isn't convenient. we need some kind of icon to quickly hide
    * reveal chats"): on a ★ chat it hides it, to the top of Hidden chats (its ★ off, D147); on a hidden one it shows
    * it again, at the end of the ★ list. As a drop across the lists, both counts following at once. */
   eye(c) {
