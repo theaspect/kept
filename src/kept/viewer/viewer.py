@@ -3827,6 +3827,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self) -> None:
         if not self.host_ok() or not hmac.compare_digest(self.headers.get("X-Token", ""), WRITE_TOKEN):
+            length = int(self.headers.get("Content-Length") or 0)
+            if 0 < length <= 1 << 20:  # read before refusing: a body left unread makes Windows reset the connection,
+                self.rfile.read(length)  # and the caller sees no 403 at all (a test failed so, 2027-01-02)
+            self.close_connection = True
             return self.send_json(b'{"error": "forbidden"}', 403)
         if urlsplit(self.path).path == "/api/search/warm":  # the search box focused: its model loads meanwhile (D177)
             threading.Thread(target=_warm_search, name="search-warm", daemon=True).start()
