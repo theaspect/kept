@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D265 — A page's picture in a link preview is small, beside the text (2027-01-02)
+
+The user, with six previews whose banners (1,200 × 630 pictures of the site's name) filled the card: "to the right".
+Telegram asks most pages' pictures large (`show_large_media` on 7,676 of 11,069 previews with a photo in the archive),
+so following it, as the card did, drew almost every banner across the card. Now a page's picture goes to the top
+right beside the text, at most 160 × 120 pixels, a click opening it whole; its codec line and the text read in it
+go under the text at full width. A video or a GIF stays as large as Telegram asks (it plays there), and so does a
+**post's** picture through a mirror (FixupX's preview of a post, a thread's posts, FxEmbed's translations: the
+picture is the post's own, not a banner). The user's own look (D263) still enlarges or hides them
+(`[data-picture]`). *Why:* the banner says what the site's name above it says already; a picture worth seeing opens
+on a click. Rejected: following Telegram's flag (the screenshots), and a preset left for the user to turn on (the
+default is what most cards need).
+
 ## D264 — Download on demand, first for a message's Telegram files (2027-01-02)
 
 The idea of Q305 ("ability to download on-demand"), the user's "делай". A file of a message Telegram still has but

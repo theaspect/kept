@@ -9,8 +9,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config
+from kept.core import config, message_data
 from kept.core.settings import MediaSettings
+from kept.sources.telegram import card, instant_view
 from kept.steps import pipeline
 from kept.store import archive, media, otherdisk, verify
 
@@ -81,7 +82,13 @@ class OtherDiskTest(unittest.TestCase):
             otherdisk.forget()
             self.assertEqual([w.key for w in pipeline.here(self.db, work)], ["b" * 64])  # left for later
             self.assertEqual(verify.check(self.db, elsewhere=True)["missing"], [])  # away is not missing
+            urls = message_data.file_urls(self.db, 7, [1])
+            self.assertEqual(urls, {(1, "U1"): message_data.AWAY + str(self.nas)})
+            found = card.placed(lambda unique_id: urls.get((1, unique_id)), "U1")
+            self.assertEqual(found, {"away": str(self.nas)})  # said as such, and no Download: it is stored
+            self.assertIn("not reachable now", instant_view._failure(urls[(1, "U1")], "video") or "")
         otherdisk.forget()
+        self.assertEqual(message_data.file_urls(self.db, 7, [1]), {(1, "U1"): f"/media/{stored.sha256}"})  # back
         media.file_path(stored.sha256, ".mp4", str(self.nas)).unlink()
         self.assertEqual(len(verify.check(self.db, elsewhere=True)["missing"]), 1)  # there, and gone: missing
 

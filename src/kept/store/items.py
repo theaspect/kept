@@ -132,10 +132,14 @@ def body(message: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
 
 
 def preview(
-    found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] | frozenset[str] = frozenset()
+    found: dict[str, Any] | None,
+    media_url: MediaUrl,
+    shown: set[str] | frozenset[str] = frozenset(),
+    post: bool = False,
 ) -> dict[str, Any] | None:
-    """A link preview, as its source built it, in the card's format (`shown`: the files the message shows itself)."""
-    return registry.service("card-preview")(found, media_url, shown)
+    """A link preview, as its source built it, in the card's format (`shown`: the files the message shows itself;
+    `post`: a post's preview, a mirror's, whose picture is the post's own and stays as large as its source asks)."""
+    return registry.service("card-preview")(found, media_url, shown, post)
 
 
 def change(this: dict[str, Any], before: dict[str, Any] | None) -> str:

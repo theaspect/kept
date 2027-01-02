@@ -110,6 +110,7 @@ export const fetchNow = f => f.fetch
 
 // A file that is not there: why, in its place
 function missing(f, what) {
+  if (f.away !== undefined) return html`<div class="missing away">${what} on ${f.away}, not reachable now · shown once it answers</div>`;
   if (f.gone !== undefined) return html`<div class="missing gone">🚫 ${what} gone: ${f.gone}</div>`;
   if (f.failed !== undefined) return html`<div class="missing failed">⚠ ${what} download failed: ${f.failed} · retried on the next sync${fetchNow(f)}</div>`;
   return f.url ? null : html`<div class="missing">${what} not downloaded${fetchNow(f)}</div>`;
@@ -209,9 +210,13 @@ export function linkPreview(p, card) {
   const media = p.files && p.files.length  // an album: each picture or video with its own reading under it
     ? html`<div class="lp-media lp-album large">${p.files.map(f => html`<div class="lp-album-item">${
         previewFile({...f, title: p.title}, card.files)}</div>`)}</div>`
-    : p.file
-    ? html`<div class="lp-media ${p.large ? 'large' : 'small'}">${previewFile({...p.file, title: p.title}, card.files)}</div>`
+    : p.file && p.large
+    ? html`<div class="lp-media large">${previewFile({...p.file, title: p.title}, card.files)}</div>`
+    : p.file  // small, floated beside the text: its codec line and its reading go under the text, at full width
+    ? html`<div class="lp-media small">${previewFile({...p.file, title: p.title}, {})}</div>`
     : nothing;
+  const below = p.file && !p.large && !(p.files && p.files.length) && p.file.url && !p.file.same
+    ? under(p.file.url, card.files) : nothing;
   const url = safeUrl(p.url || '');
   const parts = html`${p.site ? html`<div class="lp-site">${p.site}</div>` : nothing}${
     p.title ? (url ? html`<a class="lp-title" href=${url} target="_blank" rel="noopener noreferrer">${p.title}</a>`
@@ -223,14 +228,14 @@ export function linkPreview(p, card) {
       : nothing}`;
   // a small picture goes first, floated to the top right beside the text, as Telegram shows it
   const first = p.media_above || (p.file && !p.large && !(p.files && p.files.length));
-  const inner = first ? html`${media}${parts}` : html`${parts}${media}`;
+  const inner = first ? html`${media}${parts}${below}` : html`${parts}${media}`;
   if (p.compact) {  // a channel's or a person's card: one line, its picture small; opens in full
     const face = p.file && p.file.url ? html`<img class="lp-face" src=${p.file.url} alt="" loading="lazy">` : nothing;
     return html`<details class="link-preview lp-compact" data-type="linkPreviewType${p.type}"><summary
       title="a Telegram ${p.compact}: open for its card">${face}<span class="lp-name">${p.title || p.site || p.url || ''}</span><span
       class="lp-kind">${p.compact}</span></summary>${inner}</details>`;
   }
-  // the site and the picture's size as Telegram gave them: what the user's own look aims at (Q318)
+  // the site and the picture's size as shown: what the user's own look aims at (Q318)
   return html`<div class="link-preview" data-type=${p.type ? `linkPreviewType${p.type}` : ''} data-site=${p.site || ''}
     data-picture=${p.file ? (p.large ? 'large' : 'small') : 'none'}>${inner}</div>`;
 }

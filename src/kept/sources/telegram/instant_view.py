@@ -5,7 +5,7 @@ page shows (`page_texts`: a paragraph, a heading, a caption, a cell) in its tran
 
 from typing import Any, Protocol
 
-from kept.core.message_data import FAILED, GONE, MediaUrl
+from kept.core.message_data import AWAY, FAILED, GONE, MediaUrl
 from kept.core.render import MEDIA_CAPTION, esc, safe_url, when
 
 MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
@@ -83,7 +83,9 @@ def _size(width: int | None, height: int | None) -> str:
 
 
 def _failure(url: str | None, what: str) -> str | None:
-    """The in-place note for a file whose download failed or that is gone, or None."""
+    """The in-place note for a file whose download failed, that is gone, or on another disk not answering, or None."""
+    if url and url.startswith(AWAY):
+        return f'<div class="missing away">{esc(what)} on {esc(url[len(AWAY) :])}, not reachable now</div>'
     if url and url.startswith(GONE):
         return f'<div class="missing gone">🚫 {esc(what)} gone: {esc(url[len(GONE) :])}</div>'
     if not (url and url.startswith(FAILED)):

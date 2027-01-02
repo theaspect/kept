@@ -44,8 +44,8 @@ def capture_parts(
     itself = {k: v for k, v in content.items() if k != "link_preview"}
     shown = {url for ref in items.files_in(itself) if (url := media_url(ref.unique_id))}
 
-    def card_of(preview: dict[str, Any], iv: str | None = None) -> dict[str, Any]:  # a tab's preview, as data
-        found = items.preview(preview, media_url, shown) or {}
+    def card_of(preview: dict[str, Any], iv: str | None = None, post: bool = False) -> dict[str, Any]:  # a tab's
+        found = items.preview(preview, media_url, shown, post) or {}
         return {**found, "iv_href": iv} if iv else found
 
     variants: list[Tab] = []
@@ -93,7 +93,7 @@ def capture_parts(
             name = {"link_preview": "Telegram", "translation": c["detail"] or "translation"}.get(
                 c["kind"], c["detail"] or urlsplit(c["url"]).hostname or "mirror"
             )
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]), post=c["kind"] != "link_preview")
             others.setdefault(clean_url(c["source_url"]), []).append(
                 (name, card, f"{c['url']} · captured {render.local(c['captured_at'], day=True)}")
             )
@@ -102,7 +102,7 @@ def capture_parts(
         ok, gone = c["status"] == "ok", c["status"] == "unavailable"
         if c["kind"] == "mirror_preview" and ok:
             preview = render.raw_json(c["raw"])
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]), post=True)
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {render.local(c['captured_at'], day=True)}"))
             scores.append(score(preview, media_url) if score else (0, 0))
@@ -114,7 +114,7 @@ def capture_parts(
             continue  # FxEmbed added no translation (the post is in that language already)
         elif c["kind"] == "translation" and ok:
             preview = render.raw_json(c["raw"])
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]), post=True)  # a post translated
             translated.add(len(scores))
             variants.append(
                 (

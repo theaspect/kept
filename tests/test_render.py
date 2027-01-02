@@ -114,8 +114,10 @@ class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); t
         found = items.body(message, lambda unique_id: {"big": "/media/abc"}.get(unique_id))
         self.assertEqual(found["preview"]["site"], "X <Org>")  # escaped where it is drawn
         self.assertEqual(found["preview"]["file"], {"type": "photo", "url": "/media/abc", "width": 800, "height": 600})
-        self.assertTrue(found["preview"]["large"])
+        self.assertNotIn("large", found["preview"])  # a page's banner: small beside the text (D265), asked large or not
         self.assertNotIn("above", found)  # the card under the text by default
+        post = items.preview(message["content"]["link_preview"], lambda unique_id: "/media/abc", post=True)
+        self.assertTrue(post["large"])  # a post's own picture, through a mirror: as large as Telegram asks
 
     def test_a_picture_telegram_shows_small_stays_small(self):
         """A site's icon or an author's face: Telegram lets no one enlarge it (has_large_media false) and shows it

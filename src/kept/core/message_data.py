@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from typing import Any
 
 FAILED, GONE = "failed:", "gone:"  # a file's "address" when its download failed, or Telegram no longer has it
+AWAY = "away:"  # ... when it is stored on another disk that does not answer now (D256), followed by that folder
 
-MediaUrl = Callable[[str], str | None]  # a file's unique id -> its address, FAILED/GONE + why, or None
+MediaUrl = Callable[[str], str | None]  # a file's unique id -> its address, FAILED/GONE + why, AWAY + where, or None
 
 
 @dataclass(frozen=True)
@@ -25,19 +26,31 @@ class CardContext:
     shown: set[str]
 
 
+def stored_url(sha256: str, place: str) -> str:
+    """A stored file's address (/media/<sha256>), or AWAY and its folder while the other disk holding it does not
+    answer (D256: the card says so rather than drawing a broken picture, and offers no download)."""
+    if place:
+        from kept.store import otherdisk
+
+        if not otherdisk.reachable(place):
+            return AWAY + place
+    return f"/media/{sha256}"
+
+
 def file_urls(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
     """(message id, file unique id) -> its address when stored, else FAILED or GONE and the error."""
     if not message_ids:
         return {}
     marks = ",".join("?" * len(message_ids))
     found: dict[tuple[int, str], str] = {}
-    for message_id, unique_id, sha, status, error in db.execute(
-        f"SELECT message_id, unique_id, sha256, status, error FROM message_files WHERE chat_id = ? AND "
-        f"message_id IN ({marks}) AND status IN ('stored', 'failed', 'gone')",
+    for message_id, unique_id, sha, status, error, place in db.execute(
+        f"SELECT f.message_id, f.unique_id, f.sha256, f.status, f.error, coalesce(m.place, '') FROM message_files f "
+        f"LEFT JOIN media m ON m.sha256 = f.sha256 AND f.status = 'stored' WHERE f.chat_id = ? AND "
+        f"f.message_id IN ({marks}) AND f.status IN ('stored', 'failed', 'gone')",
         (chat_id, *message_ids),
     ):
         if status == "stored":
-            found[(message_id, unique_id)] = f"/media/{sha}"
+            found[(message_id, unique_id)] = stored_url(sha, place)
         else:
             found.setdefault(
                 (message_id, unique_id),
@@ -47,9 +60,12 @@ def file_urls(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> d
 
 
 def where(url: str | None) -> dict[str, str]:
-    """A file's place: {"url"}, {"failed": why} (retried by the next sync), {"gone": why}, or {} (not downloaded)."""
+    """A file's place: {"url"}, {"failed": why} (retried by the next sync), {"gone": why}, {"away": the other disk's
+    folder} (stored there, not reachable now), or {} (not downloaded)."""
     if not url:
         return {}
+    if url.startswith(AWAY):
+        return {"away": url[len(AWAY) :]}
     if url.startswith(GONE):
         return {"gone": url[len(GONE) :]}
     if url.startswith(FAILED):

@@ -107,7 +107,7 @@ MB = 1 << 20
 # The typical rules of the user's own look (Q317 "typical settings written in from the start"), to start from
 STYLE_PRESETS: list[dict[str, str]] = [
     {
-        "name": "Link previews: every picture small, beside the text",
+        "name": "Link previews: every video small too, beside the text",
         "selector": ".link-preview .lp-media.large",
         "css": "float: right;\nmargin: 2px 0 6px 10px;\n& .media { max-width: 96px; max-height: 96px; }",
     },

@@ -24,8 +24,11 @@ The floor of free space is built (D247). Three limits proposed with it, postpone
 
 ## Levels on other disks: the files on a NAS, kept working without it (2027-01-01)
 
-**The stored files first, designed (D256, Q306-Q309):** a setting naming the folder, a background step moving them
-one checked file at a time, a health check job; to build. The rest below stays a sketch.
+**The stored files first, built (D256, D257, Q306-Q309):** a setting naming the folder, a background step moving them
+one checked file at a time, a health check job, the guide; while the folder is away the steps needing its files are
+held, the Doctor skips it, new downloads land on this PC and move later, and a card or an Instant View says of such a
+file "on \\NAS\kept, not reachable now" with no Download (2027-01-02). The rest below (other levels than the stored
+files) stays a sketch.
 
 The user: "what if we move big downloadable file into nas and system should be able to work even if the some of
 database files isn't available. so i will keep only crucial on my laptop and move files onto nas, or even database.

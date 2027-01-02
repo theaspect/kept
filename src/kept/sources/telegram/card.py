@@ -270,7 +270,7 @@ def placed(media_url: MediaUrl, unique_id: str) -> dict[str, Any]:
     """A file's place for its card (message_data.where), and its `fetch` while it is not there but Telegram still has it
     (not downloaded yet, left out by the chat's settings, or failed): the card's Download asks for it by that."""
     found = where(media_url(unique_id))
-    if unique_id and "url" not in found and "gone" not in found:
+    if unique_id and not ({"url", "gone", "away"} & found.keys()):  # away: stored, on a disk not answering now
         found["fetch"] = unique_id  # not "key": X's preview files have one of their own
     return found
 
@@ -334,12 +334,16 @@ COMPACT = {"Chat": "channel or group", "User": "person", "ChannelBoost": "boost"
 
 
 def preview(
-    found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] | frozenset[str] = frozenset()
+    found: dict[str, Any] | None,
+    media_url: MediaUrl,
+    shown: set[str] | frozenset[str] = frozenset(),
+    post: bool = False,
 ) -> dict[str, Any] | None:
     """A link preview as Telegram built it: the site, title, author, description (with its entities), its file,
     where the file goes (`large`, `media_above`), whether Telegram has an Instant View of the page. `shown`: the
     addresses of the files the message shows itself; a preview carrying the same one says so (`same`). A Telegram
-    channel's, person's or boost link's preview is `compact` (one line that opens)."""
+    channel's, person's or boost link's preview is `compact` (one line that opens). A page's picture is small beside
+    the text; a `post`'s (a mirror's preview of a post: the picture is the post's own) as large as Telegram asks."""
     if not found:
         return None
     kind = found.get("type") or {}
@@ -386,7 +390,9 @@ def preview(
         if file.get("url") and file["url"] in shown and file["type"] != "document":
             file["same"] = True  # the message's own file again: said, not shown twice
         out["file"] = file
-    if found.get("show_large_media"):  # otherwise small, as Telegram shows it: a site's icon, an author's face
+    # a page's picture is small, beside the text (D265: Telegram asks most pages' banners large, the user "to the
+    # right"); a post's picture, a video or a GIF large as Telegram asks
+    if found.get("show_large_media") and (post or (file or {}).get("type") != "photo"):
         out["large"] = True
     if found.get("show_media_above_description"):
         out["media_above"] = True

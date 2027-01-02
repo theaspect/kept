@@ -509,20 +509,22 @@ class Archive(Reader):
             return {}
         marks = ",".join("?" * len(message_ids))
         rows = self.db.execute(
-            f"SELECT message_id, unique_id, sha256 FROM message_files WHERE chat_id = ? AND "
-            f"message_id IN ({marks}) AND status = 'stored'",
+            f"SELECT f.message_id, f.unique_id, f.sha256, coalesce(m.place, '') FROM message_files f "
+            f"LEFT JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored'",
             (chat_id, *message_ids),
         )
-        return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
+        return {(r[0], r[1]): message_data.stored_url(r[2], r[3]) for r in rows}
 
     def stored_file(self, unique_id: str) -> str | None:
         """A stored file's address by its id, whichever message downloaded it (D252: a page's file shows on every card
         linking the page); read once a request."""
         if unique_id not in self._stored:
             row = self.db.execute(
-                "SELECT sha256 FROM message_files WHERE unique_id = ? AND status = 'stored' LIMIT 1", (unique_id,)
+                "SELECT f.sha256, coalesce(m.place, '') FROM message_files f LEFT JOIN media m USING (sha256) "
+                "WHERE f.unique_id = ? AND f.status = 'stored' LIMIT 1",
+                (unique_id,),
             ).fetchone()
-            self._stored[unique_id] = f"/media/{row[0]}" if row else None
+            self._stored[unique_id] = message_data.stored_url(row[0], row[1]) if row else None
         return self._stored[unique_id]
 
     def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:

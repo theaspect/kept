@@ -71,9 +71,13 @@ def thread_part(capture: dict[str, Any], card: CardContext) -> dict[str, Any] | 
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None
+    focal = threads.post_id(capture["source_url"])
+    once = f"x-thread:{focal or posts[0]['id']}"  # the post linked twice (x.com and a mirror): its thread shown once
+    if once in card.shown:
+        return None
+    card.shown.add(once)
     elsewhere = capture.get("elsewhere") or {}  # a post's page -> where it is archived apart (Q298)
     previews = {c["url"]: c for c in card.caps if c["kind"] == "thread_post" and c["status"] == "ok"}
-    focal = threads.post_id(capture["source_url"])
     shown = []
     for post in posts:
         mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
@@ -87,7 +91,7 @@ def thread_part(capture: dict[str, Any], card: CardContext) -> dict[str, Any] | 
         if post["id"] == focal:
             item["this"] = True
         elif preview := previews.get(mirror):
-            found = items.preview(render.raw_json(preview["raw"]), card.media_url, card.shown) or {}
+            found = items.preview(render.raw_json(preview["raw"]), card.media_url, card.shown, post=True) or {}
             item["preview"] = {**found, "iv_href": card.iv_by_url[mirror]} if mirror in card.iv_by_url else found
         else:
             item["text"] = post.get("text", "")

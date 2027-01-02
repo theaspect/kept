@@ -255,7 +255,9 @@ class ThreadsTest(unittest.TestCase):
         thread = next(c for c in middle if c["kind"] == "thread")
         self.assertEqual(thread["source_url"], self.post(102))  # its own post
         self.assertIn(self.post(103), thread["elsewhere"])  # archived apart: message 3
-        drawn = module.thread_part(thread, captured_card(middle))
+        card = captured_card(middle)
+        drawn = module.thread_part(thread, card)
+        self.assertIsNone(module.thread_part(thread, card))  # the post linked again (a mirror's address): shown once
         self.assertEqual([p.get("this", False) for p in drawn["posts"]], [False, True, False])
         self.assertEqual(drawn["posts"][2]["preview"]["title"], said["title"])  # in its place, its preview
         self.assertTrue(drawn["posts"][2]["elsewhere"])
