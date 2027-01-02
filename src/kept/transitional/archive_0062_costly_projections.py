@@ -4,7 +4,7 @@ and all; the queries name them alone and SQLite finds them there. The archive's 
 (upgrade._compact). 250,236 projections, 2,310 earlier answers and 71,857 texts on the user's archive, about 340 MB.
 
 - From: schema 61. To: schema 62 (the three tables in costly/projections.sqlite, none in the archive).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

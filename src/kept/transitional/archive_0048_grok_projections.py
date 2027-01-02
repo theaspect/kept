@@ -7,7 +7,7 @@ answers as they came, read by nothing. The word index of the posts with a transl
 20,810 answers of none on the user's archive.
 
 - From: schema 47. To: schema 48 (no table changes: rows of `texts` and `projections`).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

@@ -5,7 +5,7 @@ never answered. The log keeps every attempt, its `raw` emptied. 864 answers on t
 
 - From: schema 55. To: schema 56 (no table changes: rows of `projections`, `projection_history`; `link_captures.raw`
   emptied for its captions).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

@@ -683,7 +683,14 @@ deeper than Settings > Links follows, a chat switched off as a whole (its messag
 
 Built as asked, at `/status` (the menu's 📊 Statistics). Left for later: the files waiting on this PC for their
 steps before they move (each step's own look at what is left: too slow for the page), and the copies joined within a
-chat that share no file (D028's other keys), counted apart from those sharing one.
+chat that share no file (D028's other keys), counted apart from those sharing one. Its top table scrolls sideways
+(seen 2027-01-02: the first column's min-width of 14em): it should fit the page.
+
+## A test that fails only in the whole suite (2027-01-02)
+
+`test_mend.MendTest.test_the_page_says_why_telegrams_part_waits` passes alone and failed once in the full run: the
+live progress states it reads were left by an earlier test, so the step's text came after the note instead of first.
+Each test that publishes a Progress should unpublish it; the test should not depend on which state comes first.
 
 ## Detailed statistics (2026-12-14)
 

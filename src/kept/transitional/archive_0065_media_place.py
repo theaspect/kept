@@ -3,7 +3,7 @@ disk holding it (a NAS), so kept knows where a file is without looking; every fi
 Added only when missing (a media.sqlite made since has it).
 
 - From: schema 64. To: schema 65 (media.sqlite: the column `place`, the index `media_by_place`).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

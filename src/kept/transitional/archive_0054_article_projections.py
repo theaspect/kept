@@ -6,7 +6,7 @@ keeps every attempt, its `raw` emptied. 5,445 articles (116 MB) on the user's ar
 
 - From: schema 53. To: schema 54 (`projection_history` gets `detail`; rows of `projections`, `projection_history`;
   `link_captures.raw` emptied for its articles).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

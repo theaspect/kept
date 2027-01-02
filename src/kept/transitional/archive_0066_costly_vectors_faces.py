@@ -9,7 +9,7 @@ vec1 must be loaded to make or drop its table: without vec1.dll (a build without
 unusable there as here, and the search by meaning makes them again in the new file.
 
 - From: schema 65. To: schema 66 (the tables in their costly files, none in derived.sqlite).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

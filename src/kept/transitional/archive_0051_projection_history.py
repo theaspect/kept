@@ -3,7 +3,7 @@ projections.keep puts an answer it replaces with another (an article looked at a
 Nothing else changes.
 
 - From: schema 50. To: schema 51 (projection_history).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

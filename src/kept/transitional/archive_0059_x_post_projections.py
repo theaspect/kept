@@ -6,7 +6,7 @@ The like's own version keeps its preview, as the card draws it; the log keeps ev
 
 - From: schema 58. To: schema 59 (no table changes: rows of `projections`, `projection_history`; `link_captures.raw`
   emptied for its X posts).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

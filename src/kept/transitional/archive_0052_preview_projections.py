@@ -6,7 +6,7 @@ message linking it alike. 14,091 previews (52 MB) on the user's archive.
 
 - From: schema 51. To: schema 52 (no table changes: rows of `projections`, `projection_history`; `link_captures.raw`
   emptied for its link previews).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

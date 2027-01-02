@@ -4,7 +4,7 @@
 upgrade holds them. About 26,000 rows on the user's archive.
 
 - From: schema 60. To: schema 61 (no table changes: rows of `link_captures` deleted).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

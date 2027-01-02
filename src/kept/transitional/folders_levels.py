@@ -7,7 +7,7 @@ kept starts and before anything opens the data: in the data folder and in `test/
 the archive, and the move is refused untouched; one stopped half way finishes at the next start.
 
 - From: `backup/` and `rebuildable/` (1.3.0). To: the six levels' folders.
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

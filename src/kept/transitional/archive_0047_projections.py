@@ -2,7 +2,7 @@
 translation is their first user (D237). Nothing else changes.
 
 - From: schema 46. To: schema 47 (texts, projections).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

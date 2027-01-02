@@ -9,7 +9,7 @@ file is gone, which the Doctor finds and downloads again.
 
 - From: schema 63. To: schema 64 (no table changes: rows of `message_files`, `link_captures`, `media`,
   `projections` removed; files under media/files removed).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

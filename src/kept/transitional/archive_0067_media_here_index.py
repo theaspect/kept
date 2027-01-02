@@ -5,7 +5,7 @@ the Data folder page's size of media/ (the walk of 27,164 files it replaces took
 "new files since" on This PC.
 
 - From: schema 66. To: schema 67 (media.sqlite: the index `media_here`).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

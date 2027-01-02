@@ -6,7 +6,7 @@ files on the user's archive (45 round videos Whisper had heard as well: Telegram
 `extras.keep_transcripts` did it then, kept here as it was (the core imports no module's code).
 
 - From: schema 62. To: schema 63 (no table changes: rows of `projections`, `texts`).
-- Introduced in: the release after 1.3.0.
+- Introduced in: 1.4.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 
