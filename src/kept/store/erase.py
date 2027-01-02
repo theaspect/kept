@@ -137,7 +137,7 @@ def erase(db: sqlite3.Connection, chat: int, recycle: Callable[[Any], bool] | No
         if container:
             for schema, table in _tables(db, "container_id"):
                 rows += db.execute(f'DELETE FROM {schema}."{table}" WHERE container_id = ?', (container[0],)).rowcount
-        rows += _vectors(db, chat, shas)
+        rows += _modules(db, chat, shas)
         for schema, table in _tables(db, "sha256"):
             if table in ("message_files", "media"):  # by chat below; media once nothing refers to it
                 continue
@@ -160,25 +160,12 @@ def erase(db: sqlite3.Connection, chat: int, recycle: Callable[[Any], bool] | No
     return {**before, "rows": rows, "left": left}
 
 
-def _vectors(db: sqlite3.Connection, chat: int, shas: str) -> int:
-    """The search's vectors of the chat's messages and of its files alone (their passages' rows and the index's)."""
-    if not db.execute("SELECT 1 FROM pragma_database_list WHERE name = 'vectors'").fetchone():
-        return 0
-    ids = [
-        r[0]
-        for r in db.execute(
-            "SELECT id FROM vectors.vector_docs WHERE (kind = 'message' AND ref LIKE ?) "
-            "OR ref IN (SELECT value FROM json_each(?))",
-            (f"{chat}:%", shas),
-        )
-    ]
-    for one in ids:
-        try:
-            db.execute("DELETE FROM vectors.vector_index WHERE rowid = ?", (one,))
-        except sqlite3.OperationalError:  # the index's module not loaded here: rebuilt from vector_docs later
-            break
-    db.executemany("DELETE FROM vectors.vector_docs WHERE id = ?", [(i,) for i in ids])
-    return len(ids)
+def _modules(db: sqlite3.Connection, chat: int, shas: str) -> int:
+    """What a module keeps of the chat in tables only it reads (Q117): each deletes its own (`chat-erase`: the search's
+    vectors of its messages and of its files alone)."""
+    from kept.core import registry
+
+    return sum(int(erase_it(db, chat, shas) or 0) for erase_it in registry.services("chat-erase"))
 
 
 def _files_away(alone: list, inline: dict, recycle: Callable[[Any], bool] | None, otherdisk: Any, media: Any) -> list:

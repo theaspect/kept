@@ -1012,6 +1012,28 @@ CREATE TABLE vectors.vector_docs (
 """
 
 
+def _erase_chat(db: sqlite3.Connection, chat: int, shas: str) -> int:
+    """The vectors of a chat's messages and of its files alone (`shas`: their hashes as a JSON list), deleted: their
+    passages' rows and the index's. How many passages."""
+    if not db.execute("SELECT 1 FROM pragma_database_list WHERE name = ?", (ALIAS,)).fetchone():
+        return 0
+    ids = [
+        r[0]
+        for r in db.execute(
+            f"SELECT id FROM {ALIAS}.vector_docs WHERE (kind = 'message' AND ref LIKE ?) "
+            "OR ref IN (SELECT value FROM json_each(?))",
+            (f"{chat}:%", shas),
+        )
+    ]
+    for one in ids:
+        try:
+            db.execute(f"DELETE FROM {ALIAS}.vector_index WHERE rowid = ?", (one,))
+        except sqlite3.OperationalError:  # the index's module not loaded here: its rows go with the next rebuild
+            break
+    db.executemany(f"DELETE FROM {ALIAS}.vector_docs WHERE id = ?", [(i,) for i in ids])
+    return len(ids)
+
+
 def _settings_now() -> "Settings":
     from kept.core import settings
 
@@ -1204,6 +1226,8 @@ registry.register(
                 _keep_loaded
             ),  # serve: its searches through a model kept loaded (D177)
             "search-warm": registry.Service(lambda: warm(_settings_now())),
+            # a removed chat's data deleted (D266): the vectors of its messages and of its files alone, by this module
+            "chat-erase": registry.Service(lambda db, chat, shas: _erase_chat(db, chat, shas)),
         },  # the search box focused
     )
 )
