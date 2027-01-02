@@ -39,7 +39,7 @@ def _upgrade(db: sqlite3.Connection) -> None:
         thumbnail = kind.get("thumbnail") or {}
         file = _largest(thumbnail) if thumbnail.get("@type") == "photo" else None
         remote = (file or {}).get("remote") or {}
-        if not remote.get("unique_id"):
+        if file is None or not remote.get("unique_id"):
             continue
         db.execute(
             "INSERT OR IGNORE INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "

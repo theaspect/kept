@@ -123,6 +123,17 @@ class XPreviewsTest(unittest.TestCase):
             step.keep(self.db, step.process(self.db, step.pending(self.db)))
         self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")
         self.assertEqual(step.pending(self.db), [])  # deleted: never again
+        self.db.commit()
+        from kept.store import items
+        from kept.viewer import viewer
+
+        a = viewer.Archive(archive.path())
+        try:
+            caps = a.captures(self.like[0], [self.like[1]]).get(self.like[1], [])
+        finally:
+            a.close()
+        notes = items.capture_parts(self.latest(), caps, lambda unique_id: None, None, lambda chat, number: None)[2]
+        self.assertEqual([(n["what"], n["why"]) for n in notes], [("liked post", "deleted: gone")])  # said on its card
 
     def test_a_post_shown_only_when_logged_in_is_not_asked_again(self):  # 133 of 159 answers were 401 (2026-12-25)
         import io

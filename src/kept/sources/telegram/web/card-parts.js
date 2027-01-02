@@ -2,8 +2,8 @@
 // Instant View gone, no preview), drawn by their types. message-body.js loads this file as the page says
 // (window.KEPT_CARD_PARTS) and hands it the card's helpers; it imports nothing of the card's, so no import goes round.
 export const parts = ({ html, nothing, linkPreview, body, ICON }) => ({
-  'capture:none': p => p.what === 'linked post'
-    ? html`<div class="capture none">Linked post not available: ${p.why} (checked on ${p.day})</div>`
+  'capture:none': p => p.why  // a linked post, a liked post: why it is not there
+    ? html`<div class="capture none">${p.what[0].toUpperCase()}${p.what.slice(1)} not available: ${p.why} (checked on ${p.day})</div>`
     : html`<div class="capture none">No ${p.what}: Telegram has none for ${p.url || 'this link'} (checked on ${p.day})</div>`,
   'capture:story-gone': p => html`<div class="capture none">🚫 The story is gone: Telegram no longer has it (checked on ${p.day})</div>`,
   'capture:iv-gone': p => html`<div class="capture gone">Instant View no longer available (checked on ${p.day})</div>`,

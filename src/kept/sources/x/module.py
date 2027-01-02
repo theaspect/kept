@@ -190,6 +190,7 @@ registry.register(
             "message-link": registry.Service(posts.message_link),
             "file-role": registry.Service(posts.file_role),
             "files-of-message": registry.Service(posts.files_of),
+            "capture-parts": registry.Service(posts.capture_parts),
             # X's own translations (Grok, through FxEmbed): the strongest producer of translations (D246)
             projections.SERVICE: (projections.service(post_translations.PRODUCER),),
         },

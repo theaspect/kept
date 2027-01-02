@@ -14,6 +14,7 @@ Telegram's (BAND, below): its posts, its likes, then one per conversation.
 
 import html
 import sqlite3
+from collections.abc import Sequence
 from typing import Any
 
 from kept.core.message_data import MediaUrl, where
@@ -252,6 +253,26 @@ def body(raw: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
     if raw.get("kind") == "like" and (raw.get("record") or {}).get("expandedUrl"):
         found.setdefault("text", {"text": "", "entities": []})
     return found
+
+
+def capture_parts(raw: dict[str, Any], caps: Sequence[Any], media_url: MediaUrl, score: Any = None,
+                  archived: Any = None) -> tuple:  # fmt: skip
+    """What was captured about a post, as its card shows it (items.capture_parts' shape): a liked post FxEmbed has
+    not (deleted, private, suspended: its answer kept, never asked again) says so, as a Telegram message's linked post
+    does; a post FxEmbed has is the like's newer version already."""
+    from kept.core import render
+
+    notes = [
+        {
+            "type": "capture:none",
+            "what": "liked post",
+            "why": c["detail"] or "FxEmbed has none",
+            "day": render.local(c["captured_at"], day=True),
+        }  # fmt: skip
+        for c in caps
+        if c["kind"] == "x_post" and c["status"] == "unavailable"
+    ]
+    return None, [], notes[-1:], 0, []
 
 
 def links_of(raw: dict[str, Any]) -> list[str]:

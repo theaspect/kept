@@ -489,6 +489,7 @@ class RegistryTest(unittest.TestCase):
         "store/archive.py",
         "transitional/archive_0039_places.py",  # a migration's frozen SQL: the forwards' original times (D165)
         "transitional/archive_0042_rich_text.py",  # a migration's frozen code: a rich message's words (D199)
+        "transitional/archive_0068_player_thumbnails.py",  # a migration's frozen code: a player's picture (D267)
     }
 
     def test_only_the_listed_files_read_tdlibs_json(self):
