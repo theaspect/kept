@@ -160,26 +160,36 @@ class BrowserCardsTest(unittest.TestCase):
         try:
             profile = Path(cls.tmp.name) / "edge"
 
-            def dump(path: str) -> str:
-                return subprocess.run(
-                    [
-                        str(EDGE),
-                        "--headless=new",
-                        "--disable-gpu",
-                        f"--user-data-dir={profile}",
-                        "--no-first-run",
-                        "--virtual-time-budget=8000",
-                        "--dump-dom",
-                        f"http://127.0.0.1:{server.server_address[1]}{path}",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    timeout=120,
-                ).stdout
+            def dump(path: str, drawn: str) -> str:
+                # once more when the page was not drawn yet (`drawn` missing): on a busy machine a headless Edge now
+                # and then ends before the cards are (twice in the whole suite on 2027-01-02); what it said goes into
+                # the failure
+                said = ""
+                for _ in range(2):
+                    done = subprocess.run(
+                        [
+                            str(EDGE),
+                            "--headless=new",
+                            "--disable-gpu",
+                            f"--user-data-dir={profile}",
+                            "--no-first-run",
+                            "--virtual-time-budget=8000",
+                            "--dump-dom",
+                            f"http://127.0.0.1:{server.server_address[1]}{path}",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=120,
+                    )
+                    if drawn in done.stdout:
+                        return done.stdout
+                    said = f"Edge ended with {done.returncode}: {done.stderr.strip()[-500:]}"
+                cls.edge_said = said
+                return ""
 
-            dom = dump(f"/chat/{cls.box}")
-            cls.search = re.sub(r"<!--.*?-->", "", dump("/search?q=example+and"), flags=re.S)
+            dom = dump(f"/chat/{cls.box}", "<kept-message ")
+            cls.search = re.sub(r"<!--.*?-->", "", dump("/search?q=example+and", '<mark class="hit">'), flags=re.S)
         finally:
             server.shutdown()
             server.server_close()
@@ -196,7 +206,7 @@ class BrowserCardsTest(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_every_card_is_drawn(self):
-        self.assertEqual(sorted(self.cards), sorted(MESSAGES))
+        self.assertEqual(sorted(self.cards), sorted(MESSAGES), getattr(self, "edge_said", ""))
 
     def test_search_marks_the_words_that_say_something(self):  # "it highlights irrelevant parts" (2026-12-22)
         marked = re.findall(r'<mark class="hit">(.*?)</mark>', self.search)
