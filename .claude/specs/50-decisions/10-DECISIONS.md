@@ -2,6 +2,30 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D266 — A removed chat's data deleted on a second step, the archive copied first (2027-01-02)
+
+The user: "how to remove from sync and cleanup?", "should be in chat settings", then "добавь очистку", "да убрать и
+удалить делай" (Q319). The chat's settings dialog ends with the chat in kept: **Remove from kept** (Q217: hidden
+everywhere, its jobs stopped, nothing deleted), and for a removed chat **Delete its data**, saying first what goes
+("489 messages, 270 files (525 MB); 12 files other chats hold too stay"); each asked twice. Deleting is a job
+(`delete-chat`, `kept chats delete --chat ID`, `--plan` for the numbers alone), refused for a chat still in kept:
+
+- **The archive is copied first**, as before an upgrade (scratch/before-upgrade, the last copies kept).
+- **Deleted:** every row keyed by the chat in every database kept attaches (messages, versions, states, events, link
+  captures, files' records, coverage, import records, facts, the word index, fingerprints, a module's own tables),
+  its items' tags, blocks and views, the search's vectors of its messages.
+- **Its own files:** those no other chat holds, nor a chat's or a person's picture, nor a picture staying as its
+  original (and the originals of its pictures no picture staying has), with what was worked out from them (text
+  read, speech, faces, their vectors). Each goes to the Recycle Bin; one kept inside media.sqlite is written out to
+  it first (so it too can be restored); one on the other disk is deleted there, the NAS's own recycle bin keeping it
+  when set up (D257), and left when the disk is away.
+- **Kept:** the chat in the chat list (its row, picture, names), its settings (so it stays removed), the pages its
+  links led to (shared with every message linking them), the item ids (never reused).
+
+*Why:* removing stays undoable and deleting is its own decision, with the numbers in front of it; whatever is
+deleted can come back (the archive's copy, the Recycle Bin). Rejected: deleting on Remove from kept (Q217's "c for
+now"; a click too far), and deleting without a copy.
+
 ## D265 — A page's picture in a link preview is small, beside the text (2027-01-02)
 
 The user, with six previews whose banners (1,200 × 630 pictures of the site's name) filled the card: "to the right".

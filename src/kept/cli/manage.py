@@ -489,6 +489,33 @@ def chats_remove(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     return {**chats_home(r, a), "removed": a["chat"], **done}
 
 
+def chats_delete(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """Delete a removed chat's data (Q319, D266): the archive copied first, its files no other chat holds to the
+    Recycle Bin; with --plan, only what it would delete. Refused for a chat still in kept."""
+    from kept.store import erase
+
+    chat = _known(r, a["chat"])
+    if a.get("plan"):
+        return erase.plan(r.db, chat)
+    try:
+        return erase.erase(r.db, chat)
+    except ValueError as e:
+        raise Refused(str(e)) from None
+
+
+def _delete_text(answer: dict[str, Any]) -> str:
+    from kept.store import erase
+
+    if "rows" not in answer:
+        return f"Deleting chat {answer['chat']}'s data would delete {erase.said(answer)}" + (
+            "" if answer["removed"] else " (remove it from kept first: kept chats remove)"
+        )
+    left = answer["left"]
+    return f"Chat {answer['chat']}'s data deleted: {erase.said(answer)}" + (
+        f"; {len(left)} files left on disk: " + ", ".join(left[:5]) if left else ""
+    )
+
+
 def chats_keep(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Bring a chat removed from kept back (as Keep, without starting a sync)."""
     from kept.runs import jobs
@@ -883,6 +910,18 @@ COMMANDS.update(
             _home_text,
             rows="chats",
             writes=True,
+        ),
+        ("chats", "delete"): Command(
+            "delete the data of a chat removed from kept: its messages, tags, search entries and the files no other "
+            "chat holds (to the Recycle Bin), the archive copied first; --plan says what it would delete",
+            (
+                Opt("chat", "int", "the chat's id", required=True),
+                Opt("plan", "flag", "only say what would be deleted"),
+            ),
+            chats_delete,
+            _delete_text,
+            writes=True,
+            tells="kept/chat/changed",
         ),
         ("chats", "keep"): Command(
             "bring a chat removed from kept back: shown and worked on again",

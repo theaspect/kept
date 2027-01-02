@@ -3980,6 +3980,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/jobs/stop",
             "/api/jobs/cancel",
             "/api/jobs/remove-chat",
+            "/api/jobs/delete-chat",
         ):
             return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/schedules/add", "/api/schedules/toggle", "/api/schedules/remove"):
@@ -4220,6 +4221,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(jobs.submit(db, name, values)).encode("utf-8"))
             if action == "remove-chat":  # Remove from kept (Q217): hidden, its jobs stopped
                 return self.send_json(json.dumps(jobs.remove_chat(db, int(request["chat"]))).encode("utf-8"))
+            if action == "delete-chat":  # a removed chat's data deleted (Q319, D266): a job, the archive copied first
+                from kept.store import erase
+
+                chat = int(request["chat"])
+                if not erase.plan(db, chat)["removed"]:
+                    return self.send_json(b'{"error": "the chat is still in kept: remove it from kept first"}', 400)
+                return self.send_json(json.dumps(jobs.submit(db, "delete-chat", {"chat": [chat]})).encode("utf-8"))
             if action == "cancel":
                 if not jobs.cancel(db, int(request.get("queued") or 0)):
                     return self.send_json(b'{"error": "no longer queued: it started or was cancelled"}', 400)
@@ -4605,6 +4613,14 @@ class Handler(BaseHTTPRequestHandler):
                 asked = params.get("chat", "")  # not "chat": that is the chat page's function
                 found = chat_settings.catalog_json(a.db, int(asked) if asked.lstrip("-").isdigit() else None)
                 return self.send_json(json.dumps(with_containers(a, found), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/chats/delete-plan":  # what deleting a removed chat's data would delete (D266)
+                from kept.store import erase
+
+                asked = params.get("chat", "")
+                if not asked.lstrip("-").isdigit():
+                    return self.send_json(b'{"error": "which chat?"}', 400)
+                found = erase.plan(a.db, int(asked))
+                return self.send_json(json.dumps({**found, "said": erase.said(found)}).encode("utf-8"))
             if url.path == "/api/settings/health":
                 return self.send_json(json.dumps(settings_page.health(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/mirror-test":

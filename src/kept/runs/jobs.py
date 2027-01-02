@@ -223,6 +223,16 @@ JOBS: dict[str, Job] = _Jobs(
                 holds=("models",),
             ),
             Job(
+                "delete-chat",
+                "Delete a chat's data",
+                "Delete the data of a chat removed from kept: its messages, tags, search entries and the files no other "
+                "chat holds (to the Recycle Bin). The archive is copied first. A chat still in kept is refused.",
+                ("chats", "delete"),
+                (Param("chat", "Chat", "chats", "the chat removed from kept"),),
+                holds=("media",),
+                chats_required=True,
+            ),
+            Job(
                 "chats",
                 "Refresh the chat list",
                 "Ask Telegram for the list of chats and folders again.",
