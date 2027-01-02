@@ -119,6 +119,29 @@ class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); t
         post = items.preview(message["content"]["link_preview"], lambda unique_id: "/media/abc", post=True)
         self.assertTrue(post["large"])  # a post's own picture, through a mirror: as large as Telegram asks
 
+    def test_an_embedded_players_picture_is_the_previews(self):  # 2027-01-02: 3,197 YouTube previews had none
+        from kept.sources.telegram import files
+
+        thumbnail = {"@type": "photo", "sizes": [
+            {"width": 1280, "height": 720, "photo": {"@type": "file", "id": 5, "size": 9, "remote": {"unique_id": "yt"}}}
+        ]}  # fmt: skip
+        preview = {
+            "url": "https://music.example.com/watch?v=made-up",
+            "site_name": "Example Music",
+            "title": "A made-up song",
+            "show_large_media": True,
+            "type": {"@type": "linkPreviewTypeEmbeddedVideoPlayer", "url": "https://music.example.com/embed/made-up",
+                     "thumbnail": thumbnail, "duration": 200, "width": 1280, "height": 720},
+        }  # fmt: skip
+        found = items.preview(preview, lambda unique_id: "/media/yt" if unique_id == "yt" else None)
+        self.assertEqual(found["file"]["url"], "/media/yt")
+        self.assertNotIn("large", found)  # a page's picture: small beside the text (D265)
+        message = {"content": {"@type": "messageText", "text": ft("listen"), "link_preview": preview}}
+        self.assertEqual([r.unique_id for r in files.files_of(message)], ["yt"])  # downloaded as the preview's
+        video_thumb = {"@type": "video", "thumbnail": {"@type": "thumbnail", "file": {"@type": "file", "id": 6,
+                       "remote": {"unique_id": "small"}}}, "video": {"@type": "file", "id": 7, "remote": {"unique_id": "v"}}}  # fmt: skip
+        self.assertEqual([r.unique_id for r in files.files_in(video_thumb)], ["v"])  # a video's own thumbnail: skipped
+
     def test_a_picture_telegram_shows_small_stays_small(self):
         """A site's icon or an author's face: Telegram lets no one enlarge it (has_large_media false) and shows it
         small beside the text; drawn across the card, a 90-pixel face filled the screen."""

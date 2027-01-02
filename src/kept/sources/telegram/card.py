@@ -279,6 +279,13 @@ def _unique_id(file_obj: dict[str, Any] | None) -> str:
     return ((file_obj or {}).get("remote") or {}).get("unique_id", "")
 
 
+def _player_picture(kind: dict[str, Any]) -> dict[str, Any] | None:
+    """An embedded player's picture (linkPreviewTypeEmbeddedVideoPlayer, ...AudioPlayer, ...AnimationPlayer: YouTube's
+    and Spotify's previews), a whole photo Telegram names its `thumbnail`."""
+    thumbnail = kind.get("thumbnail") or {}
+    return thumbnail if thumbnail.get("@type") == "photo" else None
+
+
 def _largest(photo: dict[str, Any] | None) -> dict[str, Any]:
     return max((photo or {}).get("sizes") or [], key=lambda s: s.get("width", 0) * s.get("height", 0), default={})
 
@@ -378,8 +385,8 @@ def preview(
             "name": document.get("file_name") or "document",
             "size": int((document.get("document") or {}).get("size") or 0),
         }
-    elif kind.get("photo"):
-        size = _largest(kind.get("photo"))
+    elif photo := kind.get("photo") or _player_picture(kind):
+        size = _largest(photo)
         file = {
             "type": "photo",
             **placed(media_url, _unique_id(size.get("photo"))),

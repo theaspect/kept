@@ -1,7 +1,8 @@
 """Finding the files a message carries: its media, and the media of its link preview (any of the 41 types).
 
 Walks the content generically instead of listing every content type, so new TDLib types are covered too. A `photo`
-contributes only its largest size; thumbnails and other small helper images are skipped.
+contributes only its largest size; thumbnails and other small helper images are skipped, but a `thumbnail` that is a
+whole photo (an embedded player's picture in a link preview: YouTube's, Spotify's) is the preview's picture and kept.
 """
 
 from collections.abc import Iterator
@@ -68,7 +69,11 @@ def _walk(value: Any, path: str, mime: str) -> Iterator[FileRef]:
         return
     mime = value.get("mime_type", mime)
     for key, child in value.items():
-        if key in SKIPPED_KEYS or key.startswith("@"):
+        if key.startswith("@"):
+            continue
+        if key in SKIPPED_KEYS and not (
+            key == "thumbnail" and isinstance(child, dict) and child.get("@type") == "photo"
+        ):
             continue
         yield from _walk(child, f"{path}.{key}" if path else key, mime)
 

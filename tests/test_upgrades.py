@@ -145,6 +145,30 @@ class UpgradeTest(unittest.TestCase):
         finally:
             db.close()
 
+    def test_archive_68_records_an_embedded_players_picture(self):  # D267: the pictures of YouTube's previews
+        from kept.transitional import archive_0068_player_thumbnails as upgrade
+
+        picture = {"@type": "file", "id": 5, "size": 9, "remote": {"unique_id": "yt", "id": "remote-yt"}}
+        message = {
+            "@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600, "edit_date": 0, "is_outgoing": True,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "listen", "entities": []},
+                        "link_preview": {"url": "https://music.example.com/watch?v=made-up", "type": {
+                            "@type": "linkPreviewTypeEmbeddedVideoPlayer",
+                            "thumbnail": {"@type": "photo", "sizes": [{"width": 1280, "height": 720, "photo": picture}]},
+                        }}},
+        }  # fmt: skip
+        db = archive.connect()
+        try:
+            raw_messages.record(db, message, "history")
+            db.execute("DELETE FROM message_files")  # as an older kept recorded it: without the picture
+            upgrade._upgrade(db)
+            upgrade._upgrade(db)  # twice: once each
+            rows = db.execute("SELECT unique_id, role, status, remote_id FROM message_files").fetchall()
+        finally:
+            db.close()
+        self.assertEqual([tuple(r) for r in rows], [("yt", upgrade.ROLE, "pending", "remote-yt")])
+
     def test_only_the_last_copies_are_kept(self):  # "храним не более двух последних версий" (Q273)
         self.assertEqual(archive.BACKUPS_KEPT, 2)
         archive.backup_dir().mkdir(parents=True, exist_ok=True)

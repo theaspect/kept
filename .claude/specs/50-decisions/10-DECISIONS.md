@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D267 — An embedded player's picture is its link preview's picture, downloaded as one (2027-01-02)
+
+The user, of a music.youtube.com link's preview with no picture: "хорошо бы превью сделать". Telegram sends a
+YouTube or Spotify link's preview as an embedded player (`linkPreviewTypeEmbeddedVideoPlayer`, `...AudioPlayer`,
+`...AnimationPlayer`) whose picture is a whole photo named `thumbnail`; kept skipped every `thumbnail` as a small
+helper image, so 3,197 previews of the archive had no picture downloaded nor shown. Now a `thumbnail` that is a whole
+photo is a file of the message (sources/telegram/files.py) and the preview's picture on the card (small beside the
+text, D265); a video's own thumbnail (a `thumbnail` object, not a photo) is still skipped. Archive 68 records the
+picture of every such preview already kept as pending (3,194 on a copy of the archive, 5 s); the background downloads
+them at its pace. *Why:* the picture is the only one such a preview has; a thumbnail of a video kept whole adds
+nothing. Rejected: drawing the preview's minithumbnail (40 pixels, blurred).
+
 ## D266 — A removed chat's data deleted on a second step, the archive copied first (2027-01-02)
 
 The user: "how to remove from sync and cleanup?", "should be in chat settings", then "добавь очистку", "да убрать и

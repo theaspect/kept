@@ -59,6 +59,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0065_media_place",
     "archive_0066_costly_vectors_faces",
     "archive_0067_media_here_index",
+    "archive_0068_player_thumbnails",
     "folders_levels",
 ]
 
